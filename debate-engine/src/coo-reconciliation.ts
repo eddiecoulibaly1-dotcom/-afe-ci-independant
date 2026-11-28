@@ -204,6 +204,50 @@ export function buildCooRunReconciliation(input: {
       const expectedTasks = dispatchByMission.get(mission.id) ?? (Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null);
       const missionEvents = eventsByMission.get(mission.id) ?? [];
       const hasEvent = (type: string) => missionEvents.some(e => e.event_type === type);
+      // Chronology is checked only when both events carry parseable timestamps.
+      // Legacy rows without timestamps remain unverifiable, not automatically anomalous.
+      const firstTimedEvent = (type: string) => missionEvents
+        .filter(e => e.event_type === type)
+        .map(e => ({ event: e, timestamp: Date.parse(e.created_at ?? "") }))
+        .filter(x => Number.isFinite(x.timestamp))
+        .sort((a, b) => a.timestamp - b.timestamp)[0];
+      const submitted = firstTimedEvent("mission.deliverables.submitted");
+      const reviewed = firstTimedEvent("mission.evidence.reviewed");
+      const awaitingValidation = firstTimedEvent("mission.awaiting_coo_validation");
+      const chronologySeverity = coverage.eventsTruncated ? "medium" : "high";
+      if (submitted && reviewed && reviewed.timestamp < submitted.timestamp) {
+        add({
+          code: "MISSION_REVIEW_BEFORE_DELIVERABLE_SUBMISSION",
+          severity: chronologySeverity,
+          runId: run.id,
+          missionId: mission.id,
+          title: "Revue enregistrée avant la soumission du livrable",
+          details: `La revue (${reviewed.event.created_at}) précède la soumission (${submitted.event.created_at}).`,
+          recommendation: "Vérifier la chronologie et les tentatives worker; ne pas considérer la revue comme valide avant d'avoir relié les événements à la bonne tentative."
+        });
+      }
+      if (submitted && awaitingValidation && awaitingValidation.timestamp < submitted.timestamp) {
+        add({
+          code: "MISSION_VALIDATION_BEFORE_DELIVERABLE_SUBMISSION",
+          severity: chronologySeverity,
+          runId: run.id,
+          missionId: mission.id,
+          title: "Validation COO enregistrée avant la soumission",
+          details: `L'événement de validation (${awaitingValidation.event.created_at}) précède la soumission (${submitted.event.created_at}).`,
+          recommendation: "Inspecter les événements de mission et la reprise worker; confirmer que la validation référence le livrable soumis."
+        });
+      }
+      if (reviewed && awaitingValidation && awaitingValidation.timestamp < reviewed.timestamp) {
+        add({
+          code: "MISSION_VALIDATION_BEFORE_INDEPENDENT_REVIEW",
+          severity: chronologySeverity,
+          runId: run.id,
+          missionId: mission.id,
+          title: "Validation COO enregistrée avant la revue indépendante",
+          details: `L'événement de validation (${awaitingValidation.event.created_at}) précède la revue (${reviewed.event.created_at}).`,
+          recommendation: "Vérifier l'ordre de publication et les identifiants de tentative avant d'accepter la décision COO."
+        });
+      }
       const resultTasks = Array.isArray(mission.result?.task_results) ? mission.result!.task_results! : [];
       const evidenceByTaskId = new Map<string, typeof resultTasks[number]>();
       let duplicateEvidence = false;
