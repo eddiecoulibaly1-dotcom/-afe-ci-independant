@@ -76,3 +76,14 @@ test("downgrades retry-sequence confidence when event retrieval is truncated", (
   assert.equal(finding?.severity, "medium");
   assert.equal(report.coverage.partial, true);
 });
+
+
+test("does not compare retry attempts across different missions", () => {
+  const report = buildCooAttemptIntegrityReport({
+    events: [
+      { id: "retry-mission-a", mission_id: "mission-a", event_type: "mission.retry_scheduled", payload: { attemptNumber: 2, nextAttemptNumber: 3 } },
+      { id: "submit-mission-b", mission_id: "mission-b", event_type: "mission.deliverables.submitted", payload: { attemptNumber: 1 } }
+    ]
+  });
+  assert.equal(report.findings.filter(f => f.code === "COO_STALE_ATTEMPT_EVIDENCE").length, 0);
+});
