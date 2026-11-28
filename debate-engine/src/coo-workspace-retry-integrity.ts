@@ -136,8 +136,6 @@ export function buildCooWorkspaceRetryIntegrityReport(input: {
       const payload = isRecord(event.payload) ? event.payload : {};
       return readIdempotencyKey(event, payload);
     });
-    // Identical keys are already reported by E13.7; this finding targets distinct concurrent schedules.
-    if (keys.every(key => key !== undefined) && new Set(keys).size < keys.length) continue;
     const nextAttempts = group.map(event => {
       const payload = isRecord(event.payload) ? event.payload : {};
       return readAttempt(payload, NEXT_ATTEMPT_FIELDS).attempt;
