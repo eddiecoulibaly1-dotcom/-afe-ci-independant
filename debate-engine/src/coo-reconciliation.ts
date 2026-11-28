@@ -146,7 +146,8 @@ export function buildCooRunReconciliation(input: {
     }
 
     for (const missionId of plannedIds) {
-      if (!actualIds.has(missionId)) {
+      const persistedMission = missionById.get(missionId);
+      if (!persistedMission) {
         add({
           code: "RUN_PLANNED_MISSION_NOT_FOUND",
           severity: coverage.missionsTruncated ? "medium" : "high",
@@ -156,6 +157,33 @@ export function buildCooRunReconciliation(input: {
           details: "Le plan du run référence une mission qui n'a pas été retrouvée dans le périmètre workspace.",
           recommendation: "Inspecter l'état de la transaction atomique et l'historique de reprise avant de créer une mission de remplacement."
         });
+      } else if (persistedMission.input_context?.cooRunId !== run.id) {
+        add({
+          code: "RUN_PLANNED_MISSION_LINK_MISMATCH",
+          severity: coverage.missionsTruncated ? "medium" : "high",
+          runId: run.id,
+          missionId,
+          title: "Mission persistée mais liée à un autre run",
+          details: `La mission existe, mais son cooRunId ne correspond pas au run ${run.id}.`,
+          recommendation: "Vérifier la liaison run/mission et l'historique de création; ne pas redispatcher la mission existante."
+        });
+      }
+    }
+
+    if (dispatches.length > 0) {
+      const plannedMissionSet = new Set(plannedIds);
+      for (const mission of linkedMissions) {
+        if (!plannedMissionSet.has(mission.id)) {
+          add({
+            code: "RUN_UNPLANNED_MISSION_LINKED",
+            severity: coverage.missionsTruncated ? "medium" : "high",
+            runId: run.id,
+            missionId: mission.id,
+            title: "Mission liée au run mais absente du dispatch",
+            details: "Une mission persistée porte le cooRunId de ce run, mais son identifiant ne figure pas dans le plan de dispatch.",
+            recommendation: "Comparer le plan et les écritures persistées; vérifier les reprises et les dispatchs idempotents avant toute correction."
+          });
+        }
       }
     }
 
@@ -177,8 +205,7 @@ export function buildCooRunReconciliation(input: {
         runId: run.id,
         title: "Run en échec avec des missions déjà créées",
         details: `Le run est failed alors que ${linkedMissions.length} mission(s) liée(s) existent.`,
-        recommendation: "Contrôler la reprise partielle et réconcilier le statut du run sans réexécuter les dispatchs déjà persistés."
-      });
+        recommendation: "Contrôler la reprise partielle et réconcilier le statut du run sans réexécuter les dispatchs déjà persistés."      });
     }
   }
 
