@@ -43,6 +43,16 @@ test("detects concurrent duplicate retry schedules for one source attempt", () =
   assert.ok(report.findings.some(f => f.code === "COO_RETRY_DUPLICATE_SCHEDULE_FOR_ATTEMPT"));
 });
 
+test("detects concurrent retry schedules even when they reuse the same idempotency key", () => {
+  const report = buildCooWorkspaceRetryIntegrityReport({
+    events: [
+      { id: "retry-a", mission_id: "mission-a", event_type: "mission.retry_scheduled", payload: { attemptNumber: 2, nextAttemptNumber: 3, idempotencyKey: "same-key" } },
+      { id: "retry-b", mission_id: "mission-a", event_type: "mission.retry_scheduled", payload: { attemptNumber: 2, nextAttemptNumber: 3, idempotencyKey: "same-key" } }
+    ]
+  });
+  assert.ok(report.findings.some(f => f.code === "COO_RETRY_DUPLICATE_SCHEDULE_FOR_ATTEMPT"));
+});
+
 test("flags terminal evidence missing attempt metadata after retry", () => {
   const report = buildCooWorkspaceRetryIntegrityReport({
     events: [
