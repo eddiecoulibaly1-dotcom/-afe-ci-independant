@@ -106,6 +106,19 @@ export function buildCooRunReconciliation(input: {
     const plannedIds = dispatches.map(x => x.missionId).filter((id): id is string => typeof id === "string" && id.length > 0);
     const plannedIdCounts = new Map<string, number>();
     for (const missionId of plannedIds) plannedIdCounts.set(missionId, (plannedIdCounts.get(missionId) ?? 0) + 1);
+    for (const dispatch of dispatches) {
+      if (dispatch.taskCount !== undefined && (!Number.isSafeInteger(Number(dispatch.taskCount)) || Number(dispatch.taskCount) < 1)) {
+        add({
+          code: "RUN_DISPATCH_INVALID_TASK_COUNT",
+          severity: "high",
+          runId: run.id,
+          missionId: typeof dispatch.missionId === "string" ? dispatch.missionId : undefined,
+          title: "Nombre de tâches invalide dans le dispatch",
+          details: "Une entrée de dispatch contient un taskCount explicitement non entier, nul ou négatif.",
+          recommendation: "Corriger le plan de dispatch et vérifier qu'aucune mission sans tâches valides n'a été créée."
+        });
+      }
+    }
     for (const [missionId, count] of plannedIdCounts) {
       if (count > 1) add({
         code: "RUN_DUPLICATE_DISPATCH_MISSION_ID",
@@ -177,8 +190,7 @@ export function buildCooRunReconciliation(input: {
           add({
             code: "RUN_UNPLANNED_MISSION_LINKED",
             severity: coverage.missionsTruncated ? "medium" : "high",
-            runId: run.id,
-            missionId: mission.id,
+            runId: run.id,            missionId: mission.id,
             title: "Mission liée au run mais absente du dispatch",
             details: "Une mission persistée porte le cooRunId de ce run, mais son identifiant ne figure pas dans le plan de dispatch.",
             recommendation: "Comparer le plan et les écritures persistées; vérifier les reprises et les dispatchs idempotents avant toute correction."
@@ -228,7 +240,20 @@ export function buildCooRunReconciliation(input: {
     const linkedMissions = missions.filter(m => m.input_context?.cooRunId === run.id);
     for (const mission of linkedMissions) {
       const linkedTasks = tasksByMission.get(mission.id) ?? [];
-      const expectedTasks = dispatchByMission.get(mission.id) ?? (Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null);
+      const dispatchTaskCount = dispatchByMission.get(mission.id);
+      const missionContextTaskCount = Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null;
+      const expectedTasks = dispatchTaskCount ?? missionContextTaskCount;
+      if (dispatchTaskCount !== undefined && missionContextTaskCount !== null && dispatchTaskCount !== missionContextTaskCount) {
+        add({
+          code: "MISSION_PLAN_TASK_COUNT_MISMATCH",
+          severity: coverage.tasksTruncated ? "medium" : "high",
+          runId: run.id,
+          missionId: mission.id,
+          title: "Le nombre de tâches du plan diffère du contexte mission",
+          details: `Le dispatch prévoit ${dispatchTaskCount} tâche(s), le contexte mission en contient ${missionContextTaskCount}.`,
+          recommendation: "Réconcilier le plan, le contexte de mission et les tâches persistées avant toute reprise."
+        });
+      }
       const missionEvents = eventsByMission.get(mission.id) ?? [];
       const hasEvent = (type: string) => missionEvents.some(e => e.event_type === type);
       const resultTasks = Array.isArray(mission.result?.task_results) ? mission.result!.task_results! : [];
@@ -378,5 +403,3 @@ export function buildCooRunReconciliation(input: {
       findingsTruncated
     },
     findings
-  };
-}
