@@ -57,6 +57,16 @@ export type CooReconciliationCoverage = {
   eventsTruncated?: boolean;
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isSubstantiveText(value: unknown, minimum: number): value is string {
+  if (typeof value !== "string") return false;
+  const text = value.trim();
+  return text.length >= minimum && !/^(fait|terminé|ok|done|aucun|n\\/a|na)$/i.test(text);
+}
+
 function evidenceIsValid(result: unknown): result is { status: "done"; progressPercent: number; deliverable: string } {
   if (!result || typeof result !== "object") return false;
   const item = result as Record<string, unknown>;
@@ -204,6 +214,126 @@ export function buildCooRunReconciliation(input: {
       const expectedTasks = dispatchByMission.get(mission.id) ?? (Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null);
       const missionEvents = eventsByMission.get(mission.id) ?? [];
       const hasEvent = (type: string) => missionEvents.some(e => e.event_type === type);
+      const submissionEvent = missionEvents.find(e => e.event_type === "mission.deliverables.submitted");
+      const reviewEvent = missionEvents.find(e => e.event_type === "mission.evidence.reviewed");
+      const eventContentSeverity = coverage.eventsTruncated ? "medium" : "high";
+
+      if (submissionEvent) {
+        const payload = submissionEvent.payload;
+        const summaryValid = isSubstantiveText(payload?.summary, 20);
+        const analysisValid = isSubstantiveText(payload?.analysis, 40);
+        const deliverables = Array.isArray(payload?.deliverables) ? payload.deliverables : [];
+        const deliverablesValid = deliverables.length > 0 && deliverables.every(item => isSubstantiveText(item, 20));
+        if (!summaryValid || !analysisValid || !deliverablesValid) {
+          add({
+            code: "MISSION_SUBMISSION_EVENT_CONTENT_INCOMPLETE",
+            severity: eventContentSeverity,
+            runId: run.id,
+            missionId: mission.id,
+            title: "Contenu de soumission insuffisant ou non substantiel",
+            details: "L'événement de soumission doit contenir une synthèse (20 caractères minimum), une analyse (40 caractères minimum) et au moins un livrable substantiel (20 caractères minimum chacun).",
+            recommendation: "Vérifier le contenu réel du payload de soumission; ne pas accepter un simple statut comme preuve."
+          });
+        }
+
+        if (linkedTasks.length > 0) {
+          const taskDeliverables = Array.isArray(payload?.taskDeliverables) ? payload.taskDeliverables.filter(isRecord) : [];
+          const taskEvidenceIds = taskDeliverables.map(item => typeof item.taskId === "string" ? item.taskId : "");
+          const expectedTaskIds = linkedTasks.map(task => task.id);
+          const duplicateOrBlankIds = taskEvidenceIds.some(id => !id) || new Set(taskEvidenceIds).size !== taskEvidenceIds.length;
+          const missingTaskIds = expectedTaskIds.filter(id => !taskEvidenceIds.includes(id));
+          const unexpectedTaskIds = taskEvidenceIds.filter(id => !expectedTaskIds.includes(id));
+          const invalidCompletedTaskEvidence = taskDeliverables.some(item =>
+            item.status === "done" && !isSubstantiveText(item.deliverable, 20)
+          );
+          if (duplicateOrBlankIds || missingTaskIds.length > 0 || unexpectedTaskIds.length > 0 || invalidCompletedTaskEvidence) {
+            add({
+              code: "MISSION_SUBMISSION_TASK_EVIDENCE_COVERAGE_GAP",
+              severity: eventContentSeverity,
+              runId: run.id,
+              missionId: mission.id,
+              title: "Preuves de tâches du payload de soumission incohérentes",
+              details: duplicateOrBlankIds ? "Les taskId du payload sont vides ou dupliqués." : missingTaskIds.length > 0 ? "Le payload de soumission ne couvre pas toutes les tâches persistées." : unexpectedTaskIds.length > 0 ? "Le payload référence des tâches non persistées." : "Une tâche déclarée done n'a pas de livrable substantiel.",
+              recommendation: "Rapprocher les taskDeliverables avec les tâches persistées; une tâche done doit fournir une preuve concrète."
+            });
+          }
+        }
+      }
+
+      if (reviewEvent) {
+        const payload = reviewEvent.payload;
+        const validVerdict = ["accepted", "rejected", "revision_required"].includes(String(payload?.verdict ?? ""));
+        if (!validVerdict) {
+          add({
+            code: "MISSION_REVIEW_EVENT_INVALID_VERDICT",
+            severity: eventContentSeverity,
+            runId: run.id,
+            missionId: mission.id,
+            title: "Verdict de revue indépendant absent ou invalide",
+            details: "Le payload de revue doit porter un verdict accepted, rejected ou revision_required.",
+            recommendation: "Vérifier la revue indépendante persistée et son payload avant toute décision COO."
+          });
+        }
+        const semanticReview = isRecord(payload?.semanticReview) ? payload.semanticReview : null;
+        const deterministicGate = isRecord(payload?.deterministicGate) ? payload.deterministicGate : null;
+        const reviewerId = [payload?.reviewerAgentId, semanticReview?.reviewerId, deterministicGate?.reviewerAgentId]
+          .some(value => typeof value === "string" && value.trim().length > 0);
+        if (!reviewerId) {
+          add({
+            code: "MISSION_REVIEW_EVENT_REVIEWER_IDENTITY_MISSING",
+            severity: eventContentSeverity,
+            runId: run.id,
+            missionId: mission.id,
+            title: "Identité du reviewer absente",
+            details: "Le payload ne contient aucune identité exploitable du reviewer indépendant.",
+            recommendation: "Vérifier reviewerAgentId ou semanticReview.reviewerId et conserver l'identité de la revue."
+          });
+        }
+        if (payload?.closureEligible === true) {
+          add({
+            code: "MISSION_REVIEW_EVENT_CLOSURE_ELIGIBLE",
+            severity: "high",
+            runId: run.id,
+            missionId: mission.id,
+            title: "Revue indépendante autorisée à clôturer la mission",
+            details: "La revue doit rester consultative et closureEligible doit être false.",
+            recommendation: "Corriger le payload de revue : seul le COO habilité peut décider de la clôture."
+          });
+        } else if (payload?.closureEligible !== false) {
+          add({
+            code: "MISSION_REVIEW_EVENT_CLOSURE_FLAG_INVALID",
+            severity: "medium",
+            runId: run.id,
+            missionId: mission.id,
+            title: "Flag closureEligible absent ou invalide",
+            details: "Le payload de revue doit explicitement déclarer closureEligible=false.",
+            recommendation: "Persistir explicitement le caractère non clôturant de la revue indépendante."
+          });
+        }
+        if (typeof payload?.missionId === "string" && payload.missionId !== mission.id) {
+          add({
+            code: "MISSION_REVIEW_EVENT_MISSION_ID_MISMATCH",
+            severity: "high",
+            runId: run.id,
+            missionId: mission.id,
+            title: "Identifiant mission incohérent dans la revue",
+            details: "Le missionId du payload ne correspond pas au mission_id de l'événement.",
+            recommendation: "Vérifier le lien mission/revue et ne pas rattacher une décision à une autre mission."
+          });
+        }
+        if (!isSubstantiveText(payload?.reviewerType, 3) || !isSubstantiveText(payload?.semanticReviewerType, 3)) {
+          add({
+            code: "MISSION_REVIEW_EVENT_REVIEWER_METADATA_INCOMPLETE",
+            severity: eventContentSeverity,
+            runId: run.id,
+            missionId: mission.id,
+            title: "Métadonnées de revue indépendante incomplètes",
+            details: "Le payload doit distinguer le reviewer déterministe et le reviewer sémantique.",
+            recommendation: "Conserver reviewerType et semanticReviewerType afin de rendre la provenance de la revue explicite."
+          });
+        }
+      }
+
       const resultTasks = Array.isArray(mission.result?.task_results) ? mission.result!.task_results! : [];
       const evidenceByTaskId = new Map<string, typeof resultTasks[number]>();
       let duplicateEvidence = false;
