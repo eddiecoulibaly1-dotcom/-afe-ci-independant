@@ -83,3 +83,20 @@ test("partial retrieval downgrades missing-record confidence and is surfaced in 
   assert.equal(report.findings.find(f => f.code === "RUN_MISSION_COUNT_MISMATCH")?.severity, "medium");
   assert.equal(report.findings.find(f => f.code === "RUN_MISSION_MISSING")?.severity, "medium");
 });
+
+
+test("detects duplicate dispatch mission references and extra task evidence IDs", () => {
+  const duplicateRun = { ...run, plan: { dispatched: [{ missionId: "mission-1", taskCount: 1 }, { missionId: "mission-1", taskCount: 1 }] } };
+  const missionWithExtraEvidence = { ...mission, result: { task_results: [...mission.result.task_results, { taskId: "unexpected-task", status: "done", progressPercent: 100, deliverable: "Une preuve non reliée à une tâche persistée." }] } };
+  const report = buildCooRunReconciliation({ runs: [duplicateRun], missions: [missionWithExtraEvidence], tasks: [task], events });
+  assert.ok(report.findings.some(f => f.code === "RUN_DUPLICATE_DISPATCH_MISSION_ID"));
+  assert.ok(report.findings.some(f => f.code === "MISSION_TASK_EVIDENCE_COVERAGE_GAP"));
+});
+
+test("finding cap is surfaced as partial coverage", () => {
+  const orphanTasks = Array.from({ length: 501 }, (_, i) => ({ id: `orphan-${i}`, mission_id: `missing-${i}`, status: "queued" }));
+  const report = buildCooRunReconciliation({ runs: [], missions: [], tasks: orphanTasks, events: [] });
+  assert.equal(report.summary.findingCount, 500);
+  assert.equal(report.coverage.findingsTruncated, true);
+  assert.equal(report.coverage.partial, true);
+});

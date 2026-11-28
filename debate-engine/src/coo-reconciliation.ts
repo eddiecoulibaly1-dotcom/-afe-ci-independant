@@ -95,13 +95,28 @@ export function buildCooRunReconciliation(input: {
   }
 
   const runMissionIds = new Set<string>();
+  let findingsTruncated = false;
   const add = (finding: CooReconciliationFinding) => {
     if (findings.length < 500) findings.push(finding);
+    else findingsTruncated = true;
   };
 
   for (const run of runs) {
     const dispatches = plannedDispatches(run);
     const plannedIds = dispatches.map(x => x.missionId).filter((id): id is string => typeof id === "string" && id.length > 0);
+    const plannedIdCounts = new Map<string, number>();
+    for (const missionId of plannedIds) plannedIdCounts.set(missionId, (plannedIdCounts.get(missionId) ?? 0) + 1);
+    for (const [missionId, count] of plannedIdCounts) {
+      if (count > 1) add({
+        code: "RUN_DUPLICATE_DISPATCH_MISSION_ID",
+        severity: "high",
+        runId: run.id,
+        missionId,
+        title: "Mission dupliquée dans le plan de dispatch",
+        details: `Le plan référence la même mission ${count} fois.`,
+        recommendation: "Vérifier le plan et les clés idempotentes avant de reprendre le run."
+      });
+    }
     const linkedMissions = missions.filter(m => m.input_context?.cooRunId === run.id);
     const actualIds = new Set(linkedMissions.map(m => m.id));
     linkedMissions.forEach(m => runMissionIds.add(m.id));
@@ -237,14 +252,18 @@ export function buildCooRunReconciliation(input: {
         }
       }
 
-      if (mission.status === "completed" && (duplicateEvidence || linkedTasks.some(t => !evidenceByTaskId.has(t.id)))) {
+      const taskIds = new Set(linkedTasks.map(t => t.id));
+      const unexpectedEvidenceIds = [...evidenceByTaskId.keys()].filter(id => !taskIds.has(id));
+      const evidenceCoverageGap = duplicateEvidence || unexpectedEvidenceIds.length > 0 ||
+        evidenceByTaskId.size !== linkedTasks.length || linkedTasks.some(t => !evidenceByTaskId.has(t.id));
+      if (mission.status === "completed" && evidenceCoverageGap) {
         add({
           code: "MISSION_TASK_EVIDENCE_COVERAGE_GAP",
           severity: "high",
           runId: run.id,
           missionId: mission.id,
           title: "Couverture des preuves de tâches incomplète",
-          details: duplicateEvidence ? "Le résultat contient des taskId vides ou dupliqués." : "Au moins une tâche n'a pas de résultat correspondant dans task_results.",
+          details: duplicateEvidence ? "Le résultat contient des taskId vides ou dupliqués." : unexpectedEvidenceIds.length > 0 ? "Le résultat contient des taskId qui ne correspondent à aucune tâche persistée." : "Le nombre ou la couverture des task_results ne correspond pas aux tâches persistées.",
           recommendation: "Réconcilier les taskId du résultat avec les tâches persistées avant d'accepter la mission."
         });
       }
@@ -324,11 +343,12 @@ export function buildCooRunReconciliation(input: {
       severityCounts: counts
     },
     coverage: {
-      partial: Boolean(coverage.runsTruncated || coverage.missionsTruncated || coverage.tasksTruncated || coverage.eventsTruncated),
+      partial: Boolean(coverage.runsTruncated || coverage.missionsTruncated || coverage.tasksTruncated || coverage.eventsTruncated || findingsTruncated),
       runsTruncated: Boolean(coverage.runsTruncated),
       missionsTruncated: Boolean(coverage.missionsTruncated),
       tasksTruncated: Boolean(coverage.tasksTruncated),
-      eventsTruncated: Boolean(coverage.eventsTruncated)
+      eventsTruncated: Boolean(coverage.eventsTruncated),
+      findingsTruncated
     },
     findings
   };
