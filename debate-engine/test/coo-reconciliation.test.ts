@@ -129,6 +129,7 @@ test("detects task evidence IDs and completed-task deliverables mismatches in su
     runs: [run], missions: [mission], tasks: [task],
     events: [
       { ...events[0], payload: { ...events[0].payload, taskDeliverables: [
+        { taskId: "task-1", status: "done", deliverable: "OK" },
         { taskId: "unexpected-task", status: "done", deliverable: "A concrete but incorrectly linked deliverable." }
       ] } },
       events[1]
