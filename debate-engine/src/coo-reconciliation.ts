@@ -64,7 +64,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isSubstantiveText(value: unknown, minimum: number): value is string {
   if (typeof value !== "string") return false;
   const text = value.trim();
-  return text.length >= minimum && !/^(fait|terminé|ok|done|aucun|n\\/a|na)$/i.test(text);
+  return text.length >= minimum && !/^(fait|terminé|ok|done|aucun|na)$/i.test(text);
 }
 
 function evidenceIsValid(result: unknown): result is { status: "done"; progressPercent: number; deliverable: string } {
