@@ -1,3 +1,4 @@
+import { buildCooWorkspaceRetryIntegrityReport } from "./coo-workspace-retry-integrity.js";
 export type CooReconciliationSeverity = "critical" | "high" | "medium" | "low";
 
 export type CooReconciliationFinding = {
@@ -100,6 +101,25 @@ export function buildCooRunReconciliation(input: {
     if (findings.length < 500) findings.push(finding);
     else findingsTruncated = true;
   };
+
+  const workspaceRetryIntegrity = buildCooWorkspaceRetryIntegrityReport({
+    events,
+    coverage: { eventsTruncated: Boolean(coverage.eventsTruncated) }
+  });
+  for (const finding of workspaceRetryIntegrity.findings) {
+    const associatedRunIds = new Set(finding.missionIds
+      .map(missionId => missionById.get(missionId)?.input_context?.cooRunId)
+      .filter((runId): runId is string => typeof runId === "string" && runId.trim().length > 0));
+    add({
+      code: finding.code,
+      severity: finding.severity,
+      runId: associatedRunIds.size === 1 ? [...associatedRunIds][0] : undefined,
+      missionId: finding.missionIds.length === 1 ? finding.missionIds[0] : undefined,
+      title: finding.title,
+      details: `${finding.details} Missions: ${finding.missionIds.join(", ")}. Events: ${finding.eventIds.join(", ")}.`,
+      recommendation: finding.recommendation
+    });
+  }
 
   for (const run of runs) {
     const dispatches = plannedDispatches(run);
