@@ -190,7 +190,8 @@ export function buildCooRunReconciliation(input: {
           add({
             code: "RUN_UNPLANNED_MISSION_LINKED",
             severity: coverage.missionsTruncated ? "medium" : "high",
-            runId: run.id,            missionId: mission.id,
+            runId: run.id,
+            missionId: mission.id,
             title: "Mission liée au run mais absente du dispatch",
             details: "Une mission persistée porte le cooRunId de ce run, mais son identifiant ne figure pas dans le plan de dispatch.",
             recommendation: "Comparer le plan et les écritures persistées; vérifier les reprises et les dispatchs idempotents avant toute correction."
@@ -217,7 +218,8 @@ export function buildCooRunReconciliation(input: {
         runId: run.id,
         title: "Run en échec avec des missions déjà créées",
         details: `Le run est failed alors que ${linkedMissions.length} mission(s) liée(s) existent.`,
-        recommendation: "Contrôler la reprise partielle et réconcilier le statut du run sans réexécuter les dispatchs déjà persistés."      });
+        recommendation: "Contrôler la reprise partielle et réconcilier le statut du run sans réexécuter les dispatchs déjà persistés."
+      });
     }
   }
 
@@ -403,3 +405,5 @@ export function buildCooRunReconciliation(input: {
       findingsTruncated
     },
     findings
+  };
+}
