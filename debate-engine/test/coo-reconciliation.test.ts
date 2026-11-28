@@ -18,8 +18,19 @@ const mission = {
 };
 const task = { id: "task-1", mission_id: "mission-1", status: "done", progress_percent: 100 };
 const events = [
-  { mission_id: "mission-1", event_type: "mission.deliverables.submitted" },
-  { mission_id: "mission-1", event_type: "mission.evidence.reviewed" }
+  { mission_id: "mission-1", event_type: "mission.deliverables.submitted", payload: {
+    summary: "Synthèse substantielle du travail et de ses résultats vérifiables.",
+    analysis: "Analyse détaillée des constats, des hypothèses, des limites et des recommandations.",
+    deliverables: ["Livrable concret, documenté et vérifiable pour la mission."],
+    taskDeliverables: [{ taskId: "task-1", status: "done", deliverable: "Preuve concrète de réalisation de la tâche.", summary: "Résumé de la tâche." }],
+    risks: [], assumptions: []
+  } },
+  { mission_id: "mission-1", event_type: "mission.evidence.reviewed", payload: {
+    reviewerAgentId: "reviewer-agent-1", verdict: "accepted", closureEligible: false, missionId: "mission-1",
+    reviewerType: "deterministic_independent_evidence_gate", semanticReviewerType: "independent_ai_semantic_reviewer",
+    deterministicGate: { reviewerAgentId: "system:independent-evidence-gate", verdict: "accepted" },
+    semanticReview: { reviewerId: "reviewer-agent-1" }
+  } }
 ];
 
 test("clean run-to-mission-to-task-to-review chain has no findings", () => {
@@ -99,4 +110,56 @@ test("finding cap is surfaced as partial coverage", () => {
   assert.equal(report.summary.findingCount, 500);
   assert.equal(report.coverage.findingsTruncated, true);
   assert.equal(report.coverage.partial, true);
+});
+
+
+test("detects non-substantive submission payloads", () => {
+  const report = buildCooRunReconciliation({
+    runs: [run], missions: [mission], tasks: [task],
+    events: [
+      { ...events[0], payload: { summary: "OK", analysis: "short", deliverables: [] } },
+      events[1]
+    ]
+  });
+  assert.ok(report.findings.some(f => f.code === "MISSION_SUBMISSION_EVENT_CONTENT_INCOMPLETE"));
+});
+
+test("detects task evidence IDs and completed-task deliverables mismatches in submission payload", () => {
+  const report = buildCooRunReconciliation({
+    runs: [run], missions: [mission], tasks: [task],
+    events: [
+      { ...events[0], payload: { ...events[0].payload, taskDeliverables: [
+        { taskId: "unexpected-task", status: "done", deliverable: "A concrete but incorrectly linked deliverable." }
+      ] } },
+      events[1]
+    ]
+  });
+  assert.ok(report.findings.some(f => f.code === "MISSION_SUBMISSION_TASK_EVIDENCE_COVERAGE_GAP"));
+});
+
+test("detects invalid reviewer payload, closure eligibility and mission identity mismatch", () => {
+  const report = buildCooRunReconciliation({
+    runs: [run], missions: [mission], tasks: [task],
+    events: [
+      events[0],
+      { ...events[1], payload: { verdict: "pending", closureEligible: true, missionId: "other-mission", reviewerType: "", semanticReviewerType: "" } }
+    ]
+  });
+  assert.ok(report.findings.some(f => f.code === "MISSION_REVIEW_EVENT_INVALID_VERDICT"));
+  assert.ok(report.findings.some(f => f.code === "MISSION_REVIEW_EVENT_REVIEWER_IDENTITY_MISSING"));
+  assert.ok(report.findings.some(f => f.code === "MISSION_REVIEW_EVENT_CLOSURE_ELIGIBLE"));
+  assert.ok(report.findings.some(f => f.code === "MISSION_REVIEW_EVENT_MISSION_ID_MISMATCH"));
+  assert.ok(report.findings.some(f => f.code === "MISSION_REVIEW_EVENT_REVIEWER_METADATA_INCOMPLETE"));
+});
+
+test("downgrades event-content anomaly severity when event retrieval is partial", () => {
+  const report = buildCooRunReconciliation({
+    runs: [run], missions: [mission], tasks: [task],
+    events: [
+      { ...events[0], payload: { summary: "OK", analysis: "", deliverables: [] } },
+      events[1]
+    ],
+    coverage: { eventsTruncated: true }
+  });
+  assert.equal(report.findings.find(f => f.code === "MISSION_SUBMISSION_EVENT_CONTENT_INCOMPLETE")?.severity, "medium");
 });
