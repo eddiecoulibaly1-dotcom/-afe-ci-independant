@@ -205,24 +205,32 @@ export function buildCooAttemptIntegrityReport(input: {
     });
   }
 
-  const latestNextAttempt = retryEvents.reduce((max, item) => item.nextAttempt ?? max, 0);
-  if (latestNextAttempt > 0) {
-    for (const event of input.events) {
-      if (!ATTEMPT_TERMINAL_EVENTS.has(event.event_type)) continue;
-      const payload = isRecord(event.payload) ? event.payload : {};
-      const currentAttempt = attemptNumber(payload);
-      if (currentAttempt !== undefined && currentAttempt < latestNextAttempt) {
-        add({
-          code: "COO_STALE_ATTEMPT_EVIDENCE",
-          severity: severity(partial),
-          missionId: event.mission_id ?? input.expectedMissionId,
-          eventId: event.id,
-          attemptNumber: currentAttempt,
-          title: "Preuve terminale issue d'une tentative antérieure",
-          details: `L'événement terminal appartient à la tentative ${currentAttempt}, alors qu'une reprise vers la tentative ${latestNextAttempt} a été enregistrée.`,
-          recommendation: "Comparer les preuves des tentatives; ne pas considérer l'ancien livrable comme résultat de la tentative reprise."
-        });
-      }
+  const latestNextAttemptByMission = new Map<string, number>();
+  for (const retry of retryEvents) {
+    const missionId = retry.event.mission_id ?? input.expectedMissionId;
+    if (!missionId || retry.nextAttempt === undefined) continue;
+    const previous = latestNextAttemptByMission.get(missionId) ?? 0;
+    latestNextAttemptByMission.set(missionId, Math.max(previous, retry.nextAttempt));
+  }
+  for (const event of input.events) {
+    if (!ATTEMPT_TERMINAL_EVENTS.has(event.event_type)) continue;
+    const missionId = event.mission_id ?? input.expectedMissionId;
+    if (!missionId) continue;
+    const latestNextAttempt = latestNextAttemptByMission.get(missionId);
+    if (latestNextAttempt === undefined) continue;
+    const payload = isRecord(event.payload) ? event.payload : {};
+    const currentAttempt = attemptNumber(payload);
+    if (currentAttempt !== undefined && currentAttempt < latestNextAttempt) {
+      add({
+        code: "COO_STALE_ATTEMPT_EVIDENCE",
+        severity: severity(partial),
+        missionId,
+        eventId: event.id,
+        attemptNumber: currentAttempt,
+        title: "Preuve terminale issue d'une tentative antérieure",
+        details: `L'événement terminal appartient à la tentative ${currentAttempt}, alors qu'une reprise vers la tentative ${latestNextAttempt} a été enregistrée.`,
+        recommendation: "Comparer les preuves des tentatives; ne pas considérer l'ancien livrable comme résultat de la tentative reprise."
+      });
     }
   }
 
