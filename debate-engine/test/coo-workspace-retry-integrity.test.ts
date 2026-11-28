@@ -23,7 +23,8 @@ test("does not report same-mission key reuse as cross-mission collision", () => 
       { id: "retry-b", mission_id: "mission-a", event_type: "mission.retry_scheduled", idempotency_key: "same-key" }
     ]
   });
-  assert.equal(report.summary.findingCount, 0);
+  assert.equal(report.findings.filter(f => f.code === "COO_WORKSPACE_IDEMPOTENCY_KEY_CROSS_MISSION_COLLISION").length, 0);
+  assert.equal(report.findings.filter(f => f.code === "COO_RETRY_EVENT_ATTEMPT_METADATA_MISSING").length, 2);
 });
 
 test("flags retry events with no attempt metadata", () => {
