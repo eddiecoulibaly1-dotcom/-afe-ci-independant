@@ -946,3 +946,14 @@ test("E13.43 atomic dispatch persists task catalogue title and description", () 
   assert.ok(taskDispatchMigration.includes("task->>'title'"));
   assert.ok(taskDispatchMigration.includes("COALESCE(task->>'description','')"));
 });
+
+
+test("E13.43 recovery rejects invalid task catalogue title and description metadata", () => {
+  const missingTitle = completeMission();
+  missingTitle.input_context.cooTasks[0].title = " ";
+  assert.equal(verifyPublicationSnapshot(missingTitle, completeEvents()), null);
+
+  const invalidDescription = completeMission();
+  invalidDescription.input_context.cooTasks[0].description = { unexpected: true };
+  assert.equal(verifyPublicationSnapshot(invalidDescription, completeEvents()), null);
+});
