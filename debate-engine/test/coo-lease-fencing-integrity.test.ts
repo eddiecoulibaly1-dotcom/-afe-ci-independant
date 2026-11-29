@@ -140,3 +140,14 @@ test("does not treat opaque lease identifiers as numeric fencing tokens", () => 
   assert.equal(report.findings.some(f => f.code === "COO_LEASE_FENCING_TOKEN_INVALID"), false);
   assert.ok(report.findings.some(f => f.code === "COO_LEASE_CLAIM_FENCING_TOKEN_MISSING"));
 });
+
+
+test("reports missing acquisition/renewal event coverage instead of silently passing", () => {
+  const report = buildCooLeaseFencingIntegrityReport({ events: [
+    { id: "reaper", mission_id: "m1", event_type: "mission.lease_expired_retry_scheduled", created_at: at(0), payload: { attempt: 1, maxAttempts: 3, recoveredStatus: "queued" } },
+    { id: "noise", mission_id: "m1", event_type: "mission.note_added", created_at: at(1), payload: {} }
+  ] });
+  const finding = report.findings.find(f => f.code === "COO_LEASE_FENCING_LIFECYCLE_EVENT_COVERAGE_MISSING");
+  assert.equal(finding?.severity, "medium");
+  assert.equal(finding?.missionIds.length, 0);
+});

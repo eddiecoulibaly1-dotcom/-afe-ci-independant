@@ -133,6 +133,19 @@ export function buildCooLeaseFencingIntegrityReport(input: {
     }
   }
 
+  if (claimsByMission.size === 0) {
+    add({
+      code: "COO_LEASE_FENCING_LIFECYCLE_EVENT_COVERAGE_MISSING",
+      severity: "medium",
+      missionIds: [],
+      eventIds: [],
+      title: "Audit des acquisitions/renouvellements de lease non couvert",
+      details: "Aucun événement d'acquisition ou de renouvellement de lease n'est présent dans le flux borné. L'audit ne peut donc pas confirmer la monotonie du fencing token ni l'identité du worker; le contrôle d'état courant ne vérifie que la présence et l'expiration de lease.",
+      recommendation: "Ajouter une instrumentation d'événements de claim/renewal/release/reaper et les inclure dans la réconciliation. La vérification côté RPC/DB du fencing reste requise."
+    });
+  }
+
+
   for (const [missionId, claims] of claimsByMission) {
     const timedClaims = claims.filter(item => item.time !== undefined).sort((a, b) => (a.time as number) - (b.time as number));
     let previousToken: number | undefined;
