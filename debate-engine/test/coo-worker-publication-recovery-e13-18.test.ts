@@ -7,6 +7,8 @@ const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", impo
 const recovery = await readFile(new URL("../src/autonomous-agents/publication-recovery.ts", import.meta.url), "utf8");
 const publicationMigration = await readFile(new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql", import.meta.url), "utf8");
 const taskDispatchMigration = await readFile(new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url), "utf8");
+const taskMetadataMigration = await readFile(new URL("../supabase/migrations/20261129132100_coo_task_metadata_reconciliation_e13_46.sql", import.meta.url), "utf8");
+const taskMetadataRollback = await readFile(new URL("../supabase/rollback/20261129132100_coo_task_metadata_reconciliation_e13_46.sql", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -44,7 +46,7 @@ const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic
 const resultCompleteFixture = () => ({...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
 const resultPartialFixture = () => ({...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
-  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", created_by: "user-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
+  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", created_by: "user-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1", priority: 3, dueAt: null }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
   blocked_reason: "Livrables soumis — validation indépendante et décision COO requises avant clôture.",
   result: {...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
@@ -54,7 +56,7 @@ const completeEvents = () => [
   event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false,atomic:true,deliverableCount:1,taskCount:1}),
 ];
 const partialMission = () => ({
-  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", created_by: "user-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1" }, { id: "task-2", title: "Task 2", taskKey: "task-key-2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
+  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", created_by: "user-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1" }, { id: "task-2", title: "Task 2", taskKey: "task-key-2", priority: 3, dueAt: null }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
   blocked_reason: "Blocages à traiter : Task 2",
   result: {...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
@@ -67,7 +69,7 @@ const operationalTaskRows = (mission: any) => (Array.isArray(mission.input_conte
   const task = (Array.isArray(mission.result?.task_results) ? mission.result.task_results : []).find((item: any) => item.taskId === expectedTask.id);
   return {
     id: expectedTask.id, workspace_id: mission.workspace_id, mission_id: mission.id,
-    department_id: mission.department_id, assigned_agent_id: mission.agent_id, coo_task_key: expectedTask.taskKey ?? null, created_by: mission.created_by, created_at: publishedAt,
+    department_id: mission.department_id, assigned_agent_id: mission.agent_id, coo_task_key: expectedTask.taskKey ?? null, created_by: mission.created_by, created_at: publishedAt, priority: expectedTask.priority ?? 3, due_at: expectedTask.dueAt ?? null,
     title: expectedTask.title, description: expectedTask.description ?? "",
     status: task?.status ?? "in_progress", progress_percent: task?.progressPercent ?? 0,
     blocked_reason: task?.status === "blocked" ? task.blockedReason.slice(0, 3000) : null,
@@ -820,7 +822,7 @@ test("E13.40 partial recovery reconciles blocked and in-progress operational tas
 });
 
 test("E13.40 worker reads operational task state fields needed for post-commit recovery", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,priority,due_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 
@@ -1064,4 +1066,49 @@ test("E13.45 worker reads mission and operational task creation provenance", () 
 test("E13.45 atomic COO dispatch binds mission and task creator", () => {
   assert.ok(taskDispatchMigration.includes("created_by"));
   assert.ok(taskDispatchMigration.includes("p_created_by"));
+});
+
+test("E13.46 recovery reconciles operational task priority and due date", () => {
+  const mission = completeMission();
+  mission.input_context.cooTasks[0].priority = 4;
+  mission.input_context.cooTasks[0].dueAt = "2026-11-29T07:00:00.000Z";
+  const rows = operationalTaskRows(mission);
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows)?.complete, true);
+  rows[0].priority = 5;
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows), null);
+  rows[0].priority = 4;
+  rows[0].due_at = "2026-11-29T07:01:00.000Z";
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows), null);
+  rows[0].due_at = "invalid-date";
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows), null);
+});
+test("E13.46 rejects malformed task priority or due-date catalogue metadata", () => {
+  const invalidPriority = completeMission();
+  invalidPriority.input_context.cooTasks[0].priority = 0;
+  assert.equal(verifyPublicationSnapshot(invalidPriority, completeEvents()), null);
+  const invalidDueAt = completeMission();
+  invalidDueAt.input_context.cooTasks[0].dueAt = "not-a-date";
+  assert.equal(verifyPublicationSnapshot(invalidDueAt, completeEvents()), null);
+});
+test("E13.46 legacy catalogue without priority or due date remains compatible", () => {
+  const mission = completeMission();
+  delete mission.input_context.cooTasks[0].priority;
+  delete mission.input_context.cooTasks[0].dueAt;
+  const rows = operationalTaskRows(mission);
+  rows[0].priority = 2;
+  rows[0].due_at = "2026-12-02T07:00:00.000Z";
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows)?.complete, true);
+});
+test("E13.46 worker selects priority and due_at for read-only recovery", () => {
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,priority,due_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+});
+test("E13.46 migration persists task priority and resolved due date in the COO catalogue", () => {
+  assert.ok(taskMetadataMigration.includes("'priority',expected_priority"));
+  assert.ok(taskMetadataMigration.includes("'dueAt',expected_due_at"));
+  assert.ok(taskMetadataMigration.includes("expected_priority:=GREATEST(1,LEAST(5,COALESCE((task->>'priority')::integer,3)))"));
+  assert.ok(taskMetadataMigration.includes("expected_due_at:=COALESCE((task->>'due_at')::timestamptz,p_due_at)"));
+  assert.ok(taskMetadataMigration.includes("priority=expected_priority AND due_at IS NOT DISTINCT FROM expected_due_at"));
+  assert.ok(taskMetadataMigration.includes("Task metadata mismatch"));
+  assert.ok(taskMetadataRollback.includes("task->>'title'"));
+  assert.ok(!taskMetadataRollback.includes("'dueAt'"));
 });
