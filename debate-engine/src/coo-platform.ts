@@ -1194,7 +1194,6 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       if (!["approve","reject"].includes(decision)) throw fail("Décision invalide : approve ou reject attendu.");
       if (note.length < 8) throw fail("La note DG doit contenir au moins 8 caractères.");
       const plan = run.plan ?? {};
-      const expectedRegister = expectedCooDecisionRegister(run.id, plan);
       const hasStoredRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
       const existingRegister = assertPersistedCooDecisionRegister(run.id, plan, hasStoredRegister, plan.decisionRegister);
       const applied = applyCooDecisionRegister(existingRegister, p[8], decision as "approve" | "reject", note, user.id, nowIso());
