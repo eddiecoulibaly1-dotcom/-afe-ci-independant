@@ -5,6 +5,7 @@ import {
   parseCooEvidenceCsv,
   validateCooEvidenceCsvStructure,
   validateCooEvidenceJsonStructure,
+  validateCooEvidenceManifestStructure,
 } from "../src/coo-decision-audit-evidence-export-validation.js";
 
 const ref = {
@@ -120,4 +121,46 @@ test("E13.66 CSV parser handles quoted commas, quotes and line breaks", () => {
   const parsed = parseCooEvidenceCsv('a,b\r\n"line 1\nline 2","a""b"\r\n');
   assert.equal(parsed.errors.length, 0);
   assert.deepEqual(parsed.rows, [["a","b"],["line 1\nline 2",'a"b']]);
+});
+
+const validManifest = (format: "json" | "csv" = "json") => ({
+  manifestVersion: 1,
+  scope: "workspace-scoped-run-inventory",
+  runId: "run-1",
+  format,
+  filename: format === "json" ? "report.json" : "report.csv",
+  exportedAt: "2026-11-29T20:00:00.000Z",
+  sha256: "a".repeat(64),
+  byteLength: 100,
+  inventoryStatus: "consistent",
+  coverageTruncated: false,
+  orphanEvidenceTruncated: false,
+  exportTruncated: false,
+  decisionCount: 1,
+  decidedCount: 1,
+  totalEventEvidence: 1,
+  totalAuditEvidence: 0,
+});
+test("E13.66 accepts a well-formed allowlisted manifest", () => {
+  assert.equal(validateCooEvidenceManifestStructure(validManifest()).valid, true);
+});
+test("E13.66 rejects extra manifest fields and unsafe filenames", () => {
+  const manifest = { ...validManifest(), payload: { secret: "x" }, filename: "../report.json" };
+  const result = validateCooEvidenceManifestStructure(manifest);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("manifest:unexpected-field:payload"));
+  assert.ok(result.errors.includes("manifest:filename"));
+});
+test("E13.66 JSON metadata must match the sidecar manifest", () => {
+  const result = validateCooEvidenceJsonStructure(validJson(), validManifest("json"));
+  assert.equal(result.valid, true);
+  const mismatch = validateCooEvidenceJsonStructure(validJson(), { ...validManifest("json"), runId: "other-run" });
+  assert.equal(mismatch.valid, false);
+  assert.ok(mismatch.errors.includes("payload:manifest-runId"));
+});
+test("E13.66 CSV counts and metadata must match the sidecar manifest", () => {
+  assert.equal(validateCooEvidenceCsvStructure(csv(), validManifest("csv")).valid, true);
+  const mismatch = validateCooEvidenceCsvStructure(csv(), { ...validManifest("csv"), totalEventEvidence: 2 });
+  assert.equal(mismatch.valid, false);
+  assert.ok(mismatch.errors.includes("csv:event-count-mismatch"));
 });
