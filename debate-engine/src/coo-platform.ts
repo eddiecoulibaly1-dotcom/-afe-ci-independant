@@ -828,9 +828,11 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
   const priorPlan = priorRun?.plan ?? {};
   const priorExpectedDecisionRegister = priorRun ? expectedCooDecisionRegister(priorRun.id, priorPlan) : [];
   const priorHasDecisionRegister = Boolean(priorRun && Object.prototype.hasOwnProperty.call(priorPlan, "decisionRegister"));
-  const priorDecisionRegister: CooDecisionRegisterEntry[] = priorHasDecisionRegister
-    ? assertCooDecisionRegister(priorRun.id, priorPlan, priorPlan.decisionRegister)
-    : assertCooDecisionRegister(priorRun?.id ?? "", priorPlan, priorExpectedDecisionRegister);
+  const priorDecisionRegister: CooDecisionRegisterEntry[] = priorRun
+    ? (priorHasDecisionRegister
+      ? assertCooDecisionRegister(priorRun.id, priorPlan, priorPlan.decisionRegister)
+      : assertCooDecisionRegister(priorRun.id, priorPlan, priorExpectedDecisionRegister))
+    : [];
   const priorApprovalPending = priorRun?.status === "approval_required" && (priorDecisionRegister.length === 0 || hasPendingRequiredCooDecisions(priorDecisionRegister) || hasRejectedRequiredCooDecisions(priorDecisionRegister));
   if (priorRun && (["dispatched","cancelled"].includes(priorRun.status) || priorApprovalPending)) return { run: priorRun, replayed: true };
   const dayStart = new Date(Date.now() - 86400000).toISOString();
