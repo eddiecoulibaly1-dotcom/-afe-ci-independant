@@ -900,7 +900,7 @@ test("E13.42 partial recovery requires mission updated_at to match the publicati
 });
 
 test("E13.42 worker reads the mission update timestamp for recovery validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
 });
 
 test("E13.42 atomic publication updates the mission timestamp in the same transaction as the publication event", () => {
