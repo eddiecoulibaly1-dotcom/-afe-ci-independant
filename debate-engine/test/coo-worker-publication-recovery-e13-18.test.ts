@@ -288,4 +288,5 @@ test("worker reads one row above the recovery ceiling and binds the recovery que
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
   assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id})"));
+  assert.ok(worker.includes("deterministicGate:report"));
 });
