@@ -18,7 +18,7 @@ test("mission worker requires a substantive summary, analysis and concrete deliv
 
 test("a completed operational task must provide a concrete task-level deliverable", async () => {
   const source = await readFile(workerUrl, "utf8");
-  assert.ok(source.includes("deliverable: string"));
+  assert.ok(source.includes("deliverable:string"));
   assert.ok(source.includes('deliverable:{type:"string"}'));
   assert.ok(source.includes("Chaque tâche terminée doit fournir un livrable concret"));
 });
