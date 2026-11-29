@@ -559,7 +559,11 @@ test("recovery revalidates mission-level deliverable quality and list types", ()
   assert.ok(recovery.includes("result.analysis.trim().length < 40"));
   assert.ok(recovery.includes("result.deliverables.length === 0"));
   assert.ok(recovery.includes('result.risks.some(item => typeof item !== "string")'));
-  assert.ok(recovery.includes('result.assumptions.some(item => typeof item !== "string")'));
+  assert.ok(recovery.includes("result.next_steps.length === 0"));
+  assert.ok(recovery.includes("result.next_steps.some(item => typeof item !== \"string\" || item.trim().length < 10)"));
+  assert.ok(recovery.includes('result.risks.some(item => typeof item !== "string" || !item.trim())'));
+  assert.ok(recovery.includes('result.assumptions.some(item => typeof item !== "string" || !item.trim())'));
+  assert.ok(worker.includes("Array.isArray(output.next_steps)"));
   assert.ok(worker.includes("Array.isArray(output.risks)"));
   assert.ok(worker.includes("Array.isArray(output.assumptions)"));
 
@@ -575,6 +579,18 @@ test("recovery revalidates mission-level deliverable quality and list types", ()
   const malformedAssumptions = completeMission();
   malformedAssumptions.result.assumptions = { invented: true } as any;
   assert.equal(verifyPublicationSnapshot(malformedAssumptions, completeEvents()), null);
+  const missingNextSteps = completeMission();
+  missingNextSteps.result.next_steps = [];
+  assert.equal(verifyPublicationSnapshot(missingNextSteps, completeEvents()), null);
+  const weakNextStep = completeMission();
+  weakNextStep.result.next_steps = ["OK"];
+  assert.equal(verifyPublicationSnapshot(weakNextStep, completeEvents()), null);
+  const blankRisk = completeMission();
+  blankRisk.result.risks = ["  "];
+  assert.equal(verifyPublicationSnapshot(blankRisk, completeEvents()), null);
+  const blankAssumption = completeMission();
+  blankAssumption.result.assumptions = [" "];
+  assert.equal(verifyPublicationSnapshot(blankAssumption, completeEvents()), null);
 
   const weakSummary = completeMission();
   weakSummary.result.summary = "short";
