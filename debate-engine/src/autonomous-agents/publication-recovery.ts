@@ -55,7 +55,7 @@ function sameTimestamp(left: unknown, right: unknown): boolean {
   return validAuditTimestamp(left) && validAuditTimestamp(right) && Date.parse(left) === Date.parse(right);
 }
 function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean, mission: PublicationRecoveryMission): {
-  blockedCount: number; incompleteCount: number; progressPercent: number; incompleteTaskTitles: string[] | null; expectedTaskIds: Set<string>; expectedTaskTitles: Map<string, string>; expectedTaskDescriptions: Map<string, string>; expectedTaskKeys: Map<string, string | null>;
+  blockedCount: number; incompleteCount: number; progressPercent: number; incompleteTaskTitles: string[] | null; expectedTaskIds: Set<string>; expectedTaskTitles: Map<string, string>; expectedTaskDescriptions: Map<string, string>; expectedTaskKeys: Map<string, string | null>; expectedTaskPriorities: Map<string, number>; expectedTaskDueDates: Map<string, string | null>;
 } | null {
   const expectedTasks = mission.input_context?.cooTasks;
   if (!Array.isArray(expectedTasks) || !Array.isArray(result.task_results)) return null;
@@ -66,6 +66,8 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
   const expectedTitles = new Map<string, string>();
   const expectedDescriptions = new Map<string, string>();
   const expectedTaskKeys = new Map<string, string | null>();
+  const expectedTaskPriorities = new Map<string, number>();
+  const expectedTaskDueDates = new Map<string, string | null>();
   const seenTaskKeys = new Set<string>();
   for (const expected of expectedTasks) {
     if (!expected || typeof expected !== "object" || Array.isArray(expected)) return null;
@@ -74,13 +76,17 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
     expectedTaskIds.add(item.id);
     if (typeof item.title !== "string" || !item.title.trim() ||
         (item.description !== undefined && item.description !== null && typeof item.description !== "string") ||
-        (item.taskKey !== undefined && item.taskKey !== null && (typeof item.taskKey !== "string" || !item.taskKey.trim()))) return null;
+        (item.taskKey !== undefined && item.taskKey !== null && (typeof item.taskKey !== "string" || !item.taskKey.trim())) ||
+        (item.priority !== undefined && (typeof item.priority !== "number" || !Number.isInteger(item.priority) || item.priority < 1 || item.priority > 5)) ||
+        (item.dueAt !== undefined && item.dueAt !== null && (typeof item.dueAt !== "string" || !validAuditTimestamp(item.dueAt)))) return null;
     const taskKey = typeof item.taskKey === "string" ? item.taskKey : null;
     if (taskKey !== null && seenTaskKeys.has(taskKey)) return null;
     if (taskKey !== null) seenTaskKeys.add(taskKey);
     expectedTitles.set(item.id, item.title);
     expectedDescriptions.set(item.id, typeof item.description === "string" ? item.description : "");
     expectedTaskKeys.set(item.id, taskKey);
+    if (typeof item.priority === "number") expectedTaskPriorities.set(item.id, item.priority);
+    if (item.dueAt !== undefined) expectedTaskDueDates.set(item.id, typeof item.dueAt === "string" ? item.dueAt : null);
   }
   if (tasks.length !== expectedTaskIds.size) return null;
   for (const task of tasks) {
@@ -120,11 +126,11 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
     .map(expected => expected as Record<string, unknown>)
     .filter(expected => taskById.get(String(expected.id))?.status !== "done")
     .map(expected => expectedTitles.get(String(expected.id)) ?? "");
-  return { blockedCount, incompleteCount, progressPercent, incompleteTaskTitles, expectedTaskIds, expectedTaskTitles: expectedTitles, expectedTaskDescriptions: expectedDescriptions, expectedTaskKeys };
+  return { blockedCount, incompleteCount, progressPercent, incompleteTaskTitles, expectedTaskIds, expectedTaskTitles: expectedTitles, expectedTaskDescriptions: expectedDescriptions, expectedTaskKeys, expectedTaskPriorities, expectedTaskDueDates };
 }
 function validateOperationalTaskEvidence(
   mission: PublicationRecoveryMission,
-  taskSnapshot: { expectedTaskIds: Set<string>; expectedTaskTitles: Map<string, string>; expectedTaskDescriptions: Map<string, string>; expectedTaskKeys: Map<string, string | null> },
+  taskSnapshot: { expectedTaskIds: Set<string>; expectedTaskTitles: Map<string, string>; expectedTaskDescriptions: Map<string, string>; expectedTaskKeys: Map<string, string | null>; expectedTaskPriorities: Map<string, number>; expectedTaskDueDates: Map<string, string | null> },
   rows: unknown,
   publicationId: string,
   publishedAt: string,
@@ -135,7 +141,7 @@ function validateOperationalTaskEvidence(
   for (const rawRow of rows) {
     if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) return false;
     const row = rawRow as Record<string, unknown>;
-    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "department_id", "assigned_agent_id", "coo_task_key", "created_by", "created_at", "title", "description", "status", "progress_percent", "blocked_reason", "completed_at", "updated_at", "completion_exception_reason", "completion_evidence"]) ||
+    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "department_id", "assigned_agent_id", "coo_task_key", "created_by", "created_at", "priority", "due_at", "title", "description", "status", "progress_percent", "blocked_reason", "completed_at", "updated_at", "completion_exception_reason", "completion_evidence"]) ||
         typeof row.id !== "string" || !row.id.trim() || rowById.has(row.id) ||
         row.workspace_id !== mission.workspace_id || row.mission_id !== mission.id ||
         row.department_id !== mission.department_id || row.assigned_agent_id !== mission.agent_id ||
@@ -147,7 +153,13 @@ function validateOperationalTaskEvidence(
     const row = rowById.get(rawTask.taskId);
     if (!row || row.title !== taskSnapshot.expectedTaskTitles.get(rawTask.taskId) ||
         row.description !== taskSnapshot.expectedTaskDescriptions.get(rawTask.taskId) ||
-        row.coo_task_key !== taskSnapshot.expectedTaskKeys.get(rawTask.taskId)) return false;
+        row.coo_task_key !== taskSnapshot.expectedTaskKeys.get(rawTask.taskId) ||
+        typeof row.priority !== "number" || !Number.isInteger(row.priority) || row.priority < 1 || row.priority > 5 ||
+        (taskSnapshot.expectedTaskPriorities.has(rawTask.taskId) && row.priority !== taskSnapshot.expectedTaskPriorities.get(rawTask.taskId)) ||
+        (row.due_at !== null && !validAuditTimestamp(row.due_at)) ||
+        (taskSnapshot.expectedTaskDueDates.has(rawTask.taskId) && (taskSnapshot.expectedTaskDueDates.get(rawTask.taskId) === null
+          ? row.due_at !== null
+          : !validAuditTimestamp(row.due_at) || !sameTimestamp(row.due_at, taskSnapshot.expectedTaskDueDates.get(rawTask.taskId))))) return false;
     if (!validAuditTimestamp(row.created_at) || Date.parse(row.created_at) > Date.parse(publishedAt) ||
         !validAuditTimestamp(row.updated_at) || !sameTimestamp(row.updated_at, publishedAt) ||
         row.completion_exception_reason !== null) return false;
