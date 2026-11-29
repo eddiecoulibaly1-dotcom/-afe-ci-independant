@@ -153,7 +153,7 @@ test("E13.66 rejects extra manifest fields and unsafe filenames", () => {
 });
 test("E13.66 JSON metadata must match the sidecar manifest", () => {
   const result = validateCooEvidenceJsonStructure(validJson(), validManifest("json"));
-  assert.equal(result.valid, true);
+  assert.equal(result.valid, true, result.errors.join("; "));
   const mismatch = validateCooEvidenceJsonStructure(validJson(), { ...validManifest("json"), runId: "other-run" });
   assert.equal(mismatch.valid, false);
   assert.ok(mismatch.errors.includes("payload:manifest-runId"));
