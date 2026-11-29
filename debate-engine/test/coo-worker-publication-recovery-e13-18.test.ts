@@ -863,7 +863,7 @@ test("E13.41 partial recovery requires transaction-matched task updates and clea
 });
 
 test("E13.41 worker reads task update timestamp and exception columns for recovery validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.41 atomic publication clears completion exceptions and stamps task rows inside the same transaction", () => {
