@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+
+test("post-publication recovery verifies paused mission, cleared lease and publication correlation", () => {
+  assert.match(worker, /async function reconcileCommittedPublication\(claim:Claim\)/);
+  assert.match(worker, /mission\.status!=="paused"/);
+  assert.match(worker, /mission\.lease_token/);
+  assert.match(worker, /mission\.lease_expires_at/);
+  assert.match(worker, /result\.publication_id/);
+  assert.match(worker, /mission\.deliverables\.submitted/);
+  assert.match(worker, /mission\.evidence\.reviewed/);
+});
+
+test("complete publication recovery requires exactly one COO handoff event", () => {
+  assert.match(worker, /complete&&count\("mission\.awaiting_coo_validation"\)===1/);
+  assert.match(worker, /result\.coo_review\?\.status==="pending"/);
+  assert.match(worker, /result\.coo_review\?\.closureEligible===false/);
+});
+
+test("partial publication recovery requires atomic incomplete-task event and no COO handoff", () => {
+  assert.match(worker, /partial&&\(count\("mission\.awaiting_coo_validation"\)!==0/);
+  assert.match(worker, /event\.event_type==="coo\.tasks\.incomplete"&&event\.payload\?\.atomic===true/);
+  assert.match(worker, /result\.execution_state==="partial"/);
+});
+
+test("both global and workspace worker catch paths reconcile committed publication before retry/failure", () => {
+  assert.equal((worker.match(/const committedPublication=await reconcileCommittedPublication\(claim\)/g) || []).length, 2);
+  assert.match(worker, /publicationRecovered:true/);
+  assert.match(worker, /awaitingCooValidation:committedPublication\.complete/);
+  assert.match(worker, /paused:!committedPublication\.complete/);
+  assert.match(worker, /blockedTasks:committedPublication\.blockedCount/);
+  assert.match(worker, /progressPercent:committedPublication\.progressPercent/);
+});
