@@ -56,7 +56,7 @@ const csvRow = (overrides: Record<string, string> = {}) => {
     "decision_evidence", "decision", "decision-1", "2026-11-29T20:00:00.000Z", "matched", "false",
   ];
   const indexes: Record<string, number> = { runId: 1, exportedAt: 2, inventoryStatus: 3, decisionStatus: 9, decision: 10, required: 11, evidenceSource: 14, evidenceId: 15, evidenceCreatedAt: 22, evidenceMatchStatus: 23 };
-  for (const [key, value] of Object.entries(overrides)) row[indexes[key]] = value;
+  for (const [key, value] of Object.entries(overrides)) { const index = indexes[key]; if (index !== undefined) row[index] = value; }
   return row;
 };
 const csv = (row = csvRow()) => COO_EVIDENCE_STRUCTURE_CSV_HEADERS.join(",") + "\r\n" + row.map(value => /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value).join(",") + "\r\n";
@@ -163,4 +163,12 @@ test("E13.66 CSV counts and metadata must match the sidecar manifest", () => {
   const mismatch = validateCooEvidenceCsvStructure(csv(), { ...validManifest("csv"), totalEventEvidence: 2 });
   assert.equal(mismatch.valid, false);
   assert.ok(mismatch.errors.includes("csv:event-count-mismatch"));
+});
+
+test("E13.66 rejects evidence placed in the wrong orphan source bucket", () => {
+  const payload = validJson();
+  payload.orphanEvents.push({ ...ref, source: "workspace_audit" });
+  const result = validateCooEvidenceJsonStructure(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("orphanEvents[0]:source-mismatch"));
 });
