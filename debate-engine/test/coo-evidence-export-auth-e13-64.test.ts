@@ -32,4 +32,6 @@ test("E13.64 UI downloads from server endpoint and no longer embeds export paylo
   assert.match(platform, /fetch\(url/);
   assert.doesNotMatch(platform, /data-coo-evidence-export-payload/);
   assert.match(platform, /canExportCooEvidence\(role\)/);
+  assert.match(platform, /data-coo-evidence-verify/);
+  assert.match(platform, /X-COO-Export-Manifest/);
 });
