@@ -11,6 +11,8 @@ const taskMetadataMigration = await readFile(new URL("../supabase/migrations/202
 const taskMetadataRollback = await readFile(new URL("../supabase/rollback/20261129132100_coo_task_metadata_reconciliation_e13_46.sql", import.meta.url), "utf8");
 const dispatchReplayMetadataMigration = await readFile(new URL("../supabase/migrations/20261129133400_coo_dispatch_replay_metadata_integrity_e13_47.sql", import.meta.url), "utf8");
 const dispatchReplayMetadataRollback = await readFile(new URL("../supabase/rollback/20261129133400_coo_dispatch_replay_metadata_integrity_e13_47.sql", import.meta.url), "utf8");
+const taskCatalogIdempotencyMigration = await readFile(new URL("../supabase/migrations/20261129133800_coo_dispatch_task_catalog_idempotency_e13_48.sql", import.meta.url), "utf8");
+const taskCatalogIdempotencyRollback = await readFile(new URL("../supabase/rollback/20261129133800_coo_dispatch_task_catalog_idempotency_e13_48.sql", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -1130,4 +1132,18 @@ test("E13.47 atomic dispatch rejects idempotent mission and task metadata drift"
   assert.ok(dispatchReplayMetadataMigration.includes("Task metadata mismatch"));
   assert.ok(dispatchReplayMetadataRollback.includes("expected_priority"));
   assert.ok(!dispatchReplayMetadataRollback.includes("Mission metadata mismatch"));
+});
+test("E13.48 dispatch rejects task catalogue count and metadata drift on idempotent reuse", () => {
+  assert.ok(taskCatalogIdempotencyMigration.includes("jsonb_array_length(old_tasks)<>jsonb_array_length(p_tasks)"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("Mission task catalogue must be an array"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("old_task->>'id' IS NULL"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("old_task->>'title' IS DISTINCT FROM task->>'title'"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("old_task->>'description' IS DISTINCT FROM COALESCE(task->>'description','')"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("old_task->>'taskKey' IS DISTINCT FROM tkey"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("old_task->>'priority'"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("old_task->>'dueAt'"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("Task catalogue count mismatch"));
+  assert.ok(taskCatalogIdempotencyMigration.includes("Task catalogue metadata mismatch"));
+  assert.ok(taskCatalogIdempotencyRollback.includes("Mission metadata mismatch"));
+  assert.ok(!taskCatalogIdempotencyRollback.includes("Task catalogue count mismatch"));
 });
