@@ -121,3 +121,12 @@ test("flags malformed fencing token on a lease-context mutation", () => {
   ] });
   assert.ok(report.findings.some(f => f.code === "COO_LEASE_MUTATION_FENCING_TOKEN_INVALID"));
 });
+
+
+test("does not treat opaque lease identifiers as numeric fencing tokens", () => {
+  const report = buildCooLeaseFencingIntegrityReport({ events: [
+    { id: "claim", mission_id: "m1", event_type: "mission.lease_acquired", created_at: at(0), payload: { workerId: "worker-a", leaseToken: "opaque-lease-id" } }
+  ] });
+  assert.equal(report.findings.some(f => f.code === "COO_LEASE_FENCING_TOKEN_INVALID"), false);
+  assert.ok(report.findings.some(f => f.code === "COO_LEASE_CLAIM_FENCING_TOKEN_MISSING"));
+});
