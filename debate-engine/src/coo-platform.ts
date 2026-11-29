@@ -12,6 +12,7 @@ import { diagnoseCooDecisionAuditRecovery } from "./coo-decision-audit-recovery.
 import { buildCooDecisionAuditEvidenceInventory } from "./coo-decision-audit-evidence-inventory.js";
 import { buildCooDecisionAuditEvidenceExportPayload, buildCooDecisionAuditEvidenceExportCsv, buildCooDecisionAuditEvidenceExportManifest } from "./coo-decision-audit-evidence-export.js";
 import { canExportCooEvidence, isCooEvidenceExportFormat, cooEvidenceExportFilename } from "./coo-evidence-export-auth.js";
+import { readBoundedCooEvidencePages } from "./coo-evidence-export-pagination.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -1269,11 +1270,18 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       const registerCandidate = hasRegister ? plan.decisionRegister : expectedRegister;
       const registerIssues = cooDecisionRegisterIssues(runId, plan, registerCandidate, run.created_at);
       if (!hasRegister && expectedRegister.length) registerIssues.push({ code: "decision_register_missing", message: "Le registre DG attendu n'est pas persisté." });
-      const [decisionEvents, decisionAuditRows] = await Promise.all([
-        db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=eq." + enc(runId) + "&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&limit=1000"),
-        db<any[]>("debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=eq." + enc(runId) + "&select=id,actor_id,action,entity_type,entity_id,details,created_at&limit=1000")
+      const evidenceReadStartedAt = new Date().toISOString();
+      const [eventRead, auditRead] = await Promise.all([
+        readBoundedCooEvidencePages((offset, limit) => db<any[]>(
+          "afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=eq." + enc(runId) + "&created_at=lte." + enc(evidenceReadStartedAt) + "&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&order=created_at.asc,id.asc&limit=" + limit + "&offset=" + offset
+        )),
+        readBoundedCooEvidencePages((offset, limit) => db<any[]>(
+          "debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=eq." + enc(runId) + "&created_at=lte." + enc(evidenceReadStartedAt) + "&select=id,actor_id,action,entity_type,entity_id,details,created_at&order=created_at.asc,id.asc&limit=" + limit + "&offset=" + offset
+        ))
       ]);
-      const coverageTruncated = decisionEvents.length >= 1000 || decisionAuditRows.length >= 1000;
+      const decisionEvents = eventRead.rows;
+      const decisionAuditRows = auditRead.rows;
+      const coverageTruncated = eventRead.coverageTruncated || auditRead.coverageTruncated;
       const integrity = reconcileCooDecisionAudit(runId, run.coo_agent_id, registerCandidate, decisionEvents, decisionAuditRows, coverageTruncated);
       const inventory = buildCooDecisionAuditEvidenceInventory(runId, registerCandidate, decisionEvents, decisionAuditRows, integrity, coverageTruncated);
       if (registerIssues.length) inventory.status = "inconsistent";
