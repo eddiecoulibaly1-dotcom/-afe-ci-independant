@@ -831,7 +831,6 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
   const prior = await db<any[]>("afe_coo_runs?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(idempotencyKey) + "&limit=1");
   const priorRun = prior[0] ?? null;
   const priorPlan = priorRun?.plan ?? {};
-  const priorExpectedDecisionRegister = priorRun ? expectedCooDecisionRegister(priorRun.id, priorPlan) : [];
   const priorHasDecisionRegister = Boolean(priorRun && Object.prototype.hasOwnProperty.call(priorPlan, "decisionRegister"));
   const priorDecisionRegister: CooDecisionRegisterEntry[] = priorRun
     ? assertPersistedCooDecisionRegister(priorRun.id, priorPlan, priorHasDecisionRegister, priorPlan.decisionRegister)
