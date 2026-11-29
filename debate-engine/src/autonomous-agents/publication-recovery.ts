@@ -5,6 +5,7 @@ export type PublicationRecoveryMission = {
   workspace_id?: unknown;
   agent_id?: unknown;
   department_id?: unknown;
+  created_by?: unknown;
   input_context?: Record<string, unknown> | null;
   status?: unknown;
   lease_token?: unknown;
@@ -134,10 +135,11 @@ function validateOperationalTaskEvidence(
   for (const rawRow of rows) {
     if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) return false;
     const row = rawRow as Record<string, unknown>;
-    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "department_id", "assigned_agent_id", "coo_task_key", "title", "description", "status", "progress_percent", "blocked_reason", "completed_at", "updated_at", "completion_exception_reason", "completion_evidence"]) ||
+    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "department_id", "assigned_agent_id", "coo_task_key", "created_by", "created_at", "title", "description", "status", "progress_percent", "blocked_reason", "completed_at", "updated_at", "completion_exception_reason", "completion_evidence"]) ||
         typeof row.id !== "string" || !row.id.trim() || rowById.has(row.id) ||
         row.workspace_id !== mission.workspace_id || row.mission_id !== mission.id ||
-        row.department_id !== mission.department_id || row.assigned_agent_id !== mission.agent_id) return false;
+        row.department_id !== mission.department_id || row.assigned_agent_id !== mission.agent_id ||
+        (mission.created_by != null && (typeof mission.created_by !== "string" || !mission.created_by.trim() || row.created_by !== mission.created_by))) return false;
     rowById.set(row.id, row);
   }
   for (const rawTask of mission.result.task_results as Array<Record<string, unknown>>) {
@@ -146,7 +148,8 @@ function validateOperationalTaskEvidence(
     if (!row || row.title !== taskSnapshot.expectedTaskTitles.get(rawTask.taskId) ||
         row.description !== taskSnapshot.expectedTaskDescriptions.get(rawTask.taskId) ||
         row.coo_task_key !== taskSnapshot.expectedTaskKeys.get(rawTask.taskId)) return false;
-    if (!validAuditTimestamp(row.updated_at) || !sameTimestamp(row.updated_at, publishedAt) ||
+    if (!validAuditTimestamp(row.created_at) || Date.parse(row.created_at) > Date.parse(publishedAt) ||
+        !validAuditTimestamp(row.updated_at) || !sameTimestamp(row.updated_at, publishedAt) ||
         row.completion_exception_reason !== null) return false;
     if (row.status !== rawTask.status ||
         typeof row.progress_percent !== "number" || !Number.isInteger(row.progress_percent) ||
