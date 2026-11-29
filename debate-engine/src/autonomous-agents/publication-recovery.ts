@@ -110,14 +110,19 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
 function validateDeliverablesPayload(result: Record<string, unknown>, payload: Record<string, unknown>): boolean {
   if (!hasExactKeys(payload, ["publicationId", "summary", "analysis", "deliverables", "taskDeliverables", "risks", "assumptions"])) return false;
   const taskResults = Array.isArray(result.task_results) ? result.task_results as Array<Record<string, unknown>> : null;
-  if (!taskResults || typeof result.summary !== "string" || typeof result.analysis !== "string" || !Array.isArray(result.deliverables)) return false;
+  if (!taskResults || typeof result.summary !== "string" || result.summary.trim().length < 20 ||
+      typeof result.analysis !== "string" || result.analysis.trim().length < 40 ||
+      !Array.isArray(result.deliverables) || result.deliverables.length === 0 ||
+      result.deliverables.some(item => typeof item !== "string" || item.trim().length < 20 || /^(fait|terminé|ok|done|aucun)$/i.test(item.trim())) ||
+      !Array.isArray(result.risks) || result.risks.some(item => typeof item !== "string") ||
+      !Array.isArray(result.assumptions) || result.assumptions.some(item => typeof item !== "string")) return false;
   const expectedTaskDeliverables = taskResults.map(task => ({
     taskId: task.taskId, status: task.status, deliverable: task.deliverable, summary: task.summary,
   }));
   return payload.summary === result.summary && payload.analysis === result.analysis &&
     sameJson(payload.deliverables, result.deliverables) &&
-    sameJson(payload.risks, Array.isArray(result.risks) ? result.risks : []) &&
-    sameJson(payload.assumptions, Array.isArray(result.assumptions) ? result.assumptions : []) &&
+    sameJson(payload.risks, result.risks) &&
+    sameJson(payload.assumptions, result.assumptions) &&
     sameJson(payload.taskDeliverables, expectedTaskDeliverables);
 }
 function validVerdict(value: unknown): value is "accepted" | "revision_required" | "rejected" {
