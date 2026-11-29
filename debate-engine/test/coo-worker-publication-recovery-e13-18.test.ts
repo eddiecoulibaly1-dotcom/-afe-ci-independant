@@ -9,6 +9,8 @@ const publicationMigration = await readFile(new URL("../supabase/migrations/2026
 const taskDispatchMigration = await readFile(new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url), "utf8");
 const taskMetadataMigration = await readFile(new URL("../supabase/migrations/20261129132100_coo_task_metadata_reconciliation_e13_46.sql", import.meta.url), "utf8");
 const taskMetadataRollback = await readFile(new URL("../supabase/rollback/20261129132100_coo_task_metadata_reconciliation_e13_46.sql", import.meta.url), "utf8");
+const dispatchReplayMetadataMigration = await readFile(new URL("../supabase/migrations/20261129133400_coo_dispatch_replay_metadata_integrity_e13_47.sql", import.meta.url), "utf8");
+const dispatchReplayMetadataRollback = await readFile(new URL("../supabase/rollback/20261129133400_coo_dispatch_replay_metadata_integrity_e13_47.sql", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -1111,4 +1113,21 @@ test("E13.46 migration persists task priority and resolved due date in the COO c
   assert.ok(taskMetadataMigration.includes("Task metadata mismatch"));
   assert.ok(taskMetadataRollback.includes("task->>'title'"));
   assert.ok(!taskMetadataRollback.includes("'dueAt'"));
+});
+test("E13.47 atomic dispatch rejects idempotent mission and task metadata drift", () => {
+  assert.ok(dispatchReplayMetadataMigration.includes("m.agent_id IS DISTINCT FROM p_director_id"));
+  assert.ok(dispatchReplayMetadataMigration.includes("m.department_id IS DISTINCT FROM p_department_id"));
+  assert.ok(dispatchReplayMetadataMigration.includes("m.created_by IS DISTINCT FROM p_created_by"));
+  assert.ok(dispatchReplayMetadataMigration.includes("m.title IS DISTINCT FROM p_mission_title"));
+  assert.ok(dispatchReplayMetadataMigration.includes("m.objective IS DISTINCT FROM p_objective"));
+  assert.ok(dispatchReplayMetadataMigration.includes("department_id=p_department_id AND assigned_agent_id=p_director_id"));
+  assert.ok(dispatchReplayMetadataMigration.includes("created_by IS NOT DISTINCT FROM p_created_by"));
+  assert.ok(dispatchReplayMetadataMigration.includes("coo_task_key=tkey"));
+  assert.ok(dispatchReplayMetadataMigration.includes("title IS NOT DISTINCT FROM task->>'title'"));
+  assert.ok(dispatchReplayMetadataMigration.includes("description IS NOT DISTINCT FROM COALESCE(task->>'description','')"));
+  assert.ok(dispatchReplayMetadataMigration.includes("priority=expected_priority AND due_at IS NOT DISTINCT FROM expected_due_at"));
+  assert.ok(dispatchReplayMetadataMigration.includes("Mission metadata mismatch"));
+  assert.ok(dispatchReplayMetadataMigration.includes("Task metadata mismatch"));
+  assert.ok(dispatchReplayMetadataRollback.includes("expected_priority"));
+  assert.ok(!dispatchReplayMetadataRollback.includes("Mission metadata mismatch"));
 });
