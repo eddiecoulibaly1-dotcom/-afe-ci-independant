@@ -222,13 +222,37 @@ export function buildCooLeaseFencingIntegrityReport(input: {
           recommendation: "Vérifier l'identité du worker et l'application du fencing avant d'accepter la mutation."
         });
       }
-      const expiry = expiryTime(item.payload);
-      if (expiry !== undefined && expiry < (item.time as number)) {
+      const hasLeaseContext = Boolean(itemOwner || readToken(item.payload).present || expiryTime(item.payload) !== undefined);
+      const itemTokenData = readToken(item.payload);
+      if (hasLeaseContext && itemTokenData.present && itemTokenData.token === undefined) {
+        add({
+          code: "COO_LEASE_MUTATION_FENCING_TOKEN_INVALID",
+          severity: severity(partial),
+          missionIds: [missionId],
+          eventIds: item.event.id ? [item.event.id] : [],
+          title: "Fencing token de mutation invalide",
+          details: `L'événement ${item.event.event_type} contient un token non entier sûr ou négatif.`,
+          recommendation: "Vérifier le token transmis par le worker et refuser les mutations avec un fencing token invalide."
+        });
+      }
+      if (hasLeaseContext && !itemTokenData.present) {
+        add({
+          code: "COO_LEASE_MUTATION_FENCING_TOKEN_MISSING",
+          severity: "medium",
+          missionIds: [missionId],
+          eventIds: item.event.id ? [item.event.id] : [],
+          title: "Mutation liée à un worker sans fencing token",
+          details: `L'événement ${item.event.event_type} est attribué ou associé à un lease mais ne porte aucun fencing token.`,
+          recommendation: "Inclure le fencing token courant dans les mutations worker et vérifier sa valeur côté serveur."
+        });
+      }
+      const expiry = expiryTime(item.payload) ?? (hasLeaseContext ? expiryTime(latest.payload) : undefined);
+      if (hasLeaseContext && expiry !== undefined && expiry < (item.time as number)) {
         add({
           code: "COO_LEASE_EXPIRED_AT_MUTATION",
           severity: severity(partial),
           missionIds: [missionId],
-          eventIds: item.event.id ? [item.event.id] : [],
+          eventIds: [latest.event.id, item.event.id].filter((id): id is string => Boolean(id)),
           title: "Mutation après expiration de lease",
           details: `L'événement ${item.event.event_type} est daté après l'expiration de lease enregistrée.`,
           recommendation: "Vérifier le renouvellement du lease et le fencing côté serveur; ne pas accepter une écriture après expiration."
