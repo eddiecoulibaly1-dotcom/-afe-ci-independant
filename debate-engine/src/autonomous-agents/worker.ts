@@ -74,9 +74,11 @@ function validateMissionDeliverables(output:MissionResult){
  if(!Array.isArray(output.deliverables)||output.deliverables.length===0||output.deliverables.some(x=>typeof x!=="string"||x.trim().length<20))throw new Error("Livrable absent ou trop sommaire : la mission ne peut pas être clôturée.");
  for(const item of output.deliverables)if(/^(fait|terminé|ok|done|aucun)$/i.test(item.trim()))throw new Error("Un livrable doit décrire un résultat concret, pas un simple statut.");
  for(const task of output.task_results??[]){
-  if(task.status==="done"&&(!task.deliverable||task.deliverable.trim().length<20))throw new Error("Chaque tâche terminée doit fournir un livrable concret : "+task.taskId);
+  if(!task||typeof task.summary!=="string"||task.summary.trim().length<10)throw new Error("Chaque tâche doit fournir un résumé de progression substantiel : "+(task?.taskId??"unknown"));
+  if(task.status==="done"&&task.summary.trim().length<20)throw new Error("Une tâche terminée doit fournir un résumé substantiel : "+task.taskId);
+  if(task.status==="done"&&(typeof task.deliverable!=="string"||task.deliverable.trim().length<20))throw new Error("Chaque tâche terminée doit fournir un livrable concret : "+task.taskId);
   if(task.status==="done"&&task.progressPercent!==100)throw new Error("Une tâche terminée doit être à 100 % : "+task.taskId);
-  if(task.status==="blocked"&&!task.blockedReason.trim())throw new Error("Une tâche bloquée doit comporter un motif : "+task.taskId);
+  if(task.status==="blocked"&&(typeof task.blockedReason!=="string"||!task.blockedReason.trim()))throw new Error("Une tâche bloquée doit comporter un motif : "+task.taskId);
  }
 }
 const INDEPENDENT_REVIEWER_ID = "system:independent-evidence-gate";
