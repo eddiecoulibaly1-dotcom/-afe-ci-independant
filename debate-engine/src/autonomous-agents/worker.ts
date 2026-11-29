@@ -154,7 +154,9 @@ async function reconcileCommittedPublication(claim:Claim):Promise<{complete:bool
   const mission=missions?.[0];
   if(!mission||mission.status!=="paused"||mission.lease_token!=null||mission.lease_expires_at!=null||!mission.result?.publication_id)return null;
   const events=await db<any[]>("afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&mission_id=eq."+encodeURIComponent(claim.mission_id)+"&event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=workspace_id,mission_id,event_type,payload,created_at&limit=501");
-  return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id});
+  const operationalTasks=await db<any[]>("afe_operational_tasks?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&mission_id=eq."+encodeURIComponent(claim.mission_id)+"&select=id,workspace_id,mission_id,completion_evidence&limit=501");
+  if(operationalTasks.length>500)return null;
+  return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id},operationalTasks);
  }catch{return null;}
 }
 async function recordFailure(claim:Claim,error:unknown){

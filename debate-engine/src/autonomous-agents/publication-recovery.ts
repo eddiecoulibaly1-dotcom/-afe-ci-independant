@@ -54,7 +54,7 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
   blockedCount: number; incompleteCount: number; progressPercent: number; incompleteTaskTitles: string[] | null; expectedTaskIds: Set<string>;
 } | null {
   const expectedTasks = mission.input_context?.cooTasks;
-  if (!Array.isArray(expectedTasks) || expectedTasks.length === 0 || !Array.isArray(result.task_results)) return null;
+  if (!Array.isArray(expectedTasks) || !Array.isArray(result.task_results)) return null;
   const tasks = result.task_results as Array<Record<string, unknown>>;
   let blockedCount = 0, incompleteCount = 0, sumProgress = 0;
   const seenTaskIds = new Set<string>();
@@ -107,6 +107,43 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
     .map(expected => expectedTitles.get(String(expected.id)) ?? "");
   return { blockedCount, incompleteCount, progressPercent, incompleteTaskTitles, expectedTaskIds };
 }
+function validateOperationalTaskEvidence(
+  mission: PublicationRecoveryMission,
+  taskSnapshot: { expectedTaskIds: Set<string> },
+  rows: unknown,
+  publicationId: string,
+  publishedAt: string,
+): boolean {
+  if (!Array.isArray(rows) || rows.length > 500 || rows.length !== taskSnapshot.expectedTaskIds.size ||
+      !Array.isArray(mission.result?.task_results) || mission.result.task_results.length !== taskSnapshot.expectedTaskIds.size) return false;
+  const rowById = new Map<string, Record<string, unknown>>();
+  for (const rawRow of rows) {
+    if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) return false;
+    const row = rawRow as Record<string, unknown>;
+    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "completion_evidence"]) ||
+        typeof row.id !== "string" || !row.id.trim() || rowById.has(row.id) ||
+        row.workspace_id !== mission.workspace_id || row.mission_id !== mission.id) return false;
+    rowById.set(row.id, row);
+  }
+  for (const rawTask of mission.result.task_results as Array<Record<string, unknown>>) {
+    if (!rawTask || typeof rawTask.taskId !== "string" || !taskSnapshot.expectedTaskIds.has(rawTask.taskId)) return false;
+    const row = rowById.get(rawTask.taskId);
+    if (!row) return false;
+    const evidence = row.completion_evidence;
+    if (rawTask.status === "done") {
+      if (!hasExactKeys(evidence, ["source", "workspaceId", "missionId", "taskId", "publicationId", "summary", "deliverable", "submittedAt"])) return false;
+      const evidenceRecord = evidence as Record<string, unknown>;
+      if (evidenceRecord.source !== "coo_agent_result" || evidenceRecord.workspaceId !== mission.workspace_id ||
+          evidenceRecord.missionId !== mission.id || evidenceRecord.taskId !== rawTask.taskId || evidenceRecord.publicationId !== publicationId ||
+          evidenceRecord.summary !== rawTask.summary || evidenceRecord.deliverable !== rawTask.deliverable ||
+          !validAuditTimestamp(evidenceRecord.submittedAt) || !sameTimestamp(evidenceRecord.submittedAt, publishedAt)) return false;
+    } else if (evidence != null) {
+      if (typeof evidence !== "object" || Array.isArray(evidence) || (evidence as Record<string, unknown>).publicationId === publicationId) return false;
+    }
+  }
+  return true;
+}
+
 function validateDeliverablesPayload(result: Record<string, unknown>, payload: Record<string, unknown>): boolean {
   if (!hasExactKeys(payload, ["publicationId", "summary", "analysis", "deliverables", "taskDeliverables", "risks", "assumptions"])) return false;
   const taskResults = Array.isArray(result.task_results) ? result.task_results as Array<Record<string, unknown>> : null;
@@ -306,6 +343,7 @@ export function verifyCommittedPublicationSnapshot(
   mission: PublicationRecoveryMission | null | undefined,
   events: PublicationRecoveryEvent[] | null | undefined,
   expectedScope: PublicationRecoveryScope,
+  operationalTasks: unknown,
 ): RecoveredPublication | null {
   if (!expectedScope || typeof expectedScope.missionId !== "string" || !expectedScope.missionId.trim() || typeof expectedScope.workspaceId !== "string" || !expectedScope.workspaceId.trim() || typeof expectedScope.submittingAgentId !== "string" || !expectedScope.submittingAgentId.trim()) return null;
   if (!mission || mission.id !== expectedScope.missionId || mission.workspace_id !== expectedScope.workspaceId || mission.status !== "paused" || mission.lease_token != null || mission.lease_expires_at != null) return null;
@@ -338,7 +376,9 @@ export function verifyCommittedPublicationSnapshot(
   if (deliverables.length !== 1 || reviews.length !== 1) return null;
   const publishedAt = deliverables[0].created_at;
   if (!validAuditTimestamp(publishedAt) || !sameTimestamp(reviews[0].created_at, publishedAt)) return null;
-  if (!deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) || !validateReviewPayload(reviews[0].payload, result, publishedAt, expectedScope, taskSnapshot.expectedTaskIds)) return null;
+  if (!validateOperationalTaskEvidence(mission, taskSnapshot, operationalTasks, publicationId, publishedAt) ||
+      !deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) ||
+      !validateReviewPayload(reviews[0].payload, result, publishedAt, expectedScope, taskSnapshot.expectedTaskIds)) return null;
   if (complete && !validateCompleteReviewResult(result, reviews[0].payload, publicationId, publishedAt)) return null;
 
   const handoffs = correlated(COO_HANDOFF_EVENT);
