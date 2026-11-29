@@ -1,4 +1,4 @@
-export type PublicationRecoveryScope = { missionId: string; workspaceId: string };
+export type PublicationRecoveryScope = { missionId: string; workspaceId: string; submittingAgentId: string };
 
 export type PublicationRecoveryMission = {
   id?: unknown;
@@ -208,9 +208,10 @@ function validateSemanticReviewEvidence(payload: Record<string, unknown>, result
       !hasExactKeys(semantic, ["reviewerId", "reviewerProvider", "reviewerModel", "verdict", "findings", "citationsVerified", "reviewedAt", "closureEligible"]) ||
       payload.workspaceId !== scope.workspaceId || payload.missionId !== scope.missionId ||
       typeof payload.submittingAgentId !== "string" || !payload.submittingAgentId.trim() ||
+      payload.submittingAgentId !== scope.submittingAgentId || semantic.reviewerId === scope.submittingAgentId ||
       gate.workspaceId !== scope.workspaceId || gate.missionId !== scope.missionId ||
-      gate.submittingAgentId !== payload.submittingAgentId ||
-      gate.reviewerAgentId !== "system:independent-evidence-gate" || gate.closureEligible !== false ||
+      gate.submittingAgentId !== scope.submittingAgentId ||
+      gate.reviewerAgentId !== "system:independent-evidence-gate" || gate.reviewerAgentId === scope.submittingAgentId || gate.closureEligible !== false ||
       !validateDeterministicGateConsistency(gate, publishedAt, expectedTaskIds)) return false;
   const provider = semantic.reviewerProvider;
   const model = semantic.reviewerModel;
@@ -303,7 +304,7 @@ export function verifyCommittedPublicationSnapshot(
   events: PublicationRecoveryEvent[] | null | undefined,
   expectedScope: PublicationRecoveryScope,
 ): RecoveredPublication | null {
-  if (!expectedScope || typeof expectedScope.missionId !== "string" || !expectedScope.missionId.trim() || typeof expectedScope.workspaceId !== "string" || !expectedScope.workspaceId.trim()) return null;
+  if (!expectedScope || typeof expectedScope.missionId !== "string" || !expectedScope.missionId.trim() || typeof expectedScope.workspaceId !== "string" || !expectedScope.workspaceId.trim() || typeof expectedScope.submittingAgentId !== "string" || !expectedScope.submittingAgentId.trim()) return null;
   if (!mission || mission.id !== expectedScope.missionId || mission.workspace_id !== expectedScope.workspaceId || mission.status !== "paused" || mission.lease_token != null || mission.lease_expires_at != null) return null;
   const result = mission.result;
   if (!result || typeof result !== "object") return null;

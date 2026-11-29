@@ -8,7 +8,7 @@ const outcome = await readFile(new URL("../src/autonomous-agents/publication-rec
 
 test("worker delegates post-commit recovery to the shared pure snapshot verifier", () => {
   assert.match(worker, /verifyCommittedPublicationSnapshot/);
-  assert.match(worker, /return verifyCommittedPublicationSnapshot\(mission,events,\{missionId:claim\.mission_id,workspaceId:claim\.workspace_id\}\)/);
+  assert.match(worker, /return verifyCommittedPublicationSnapshot\(mission,events,\{missionId:claim\.mission_id,workspaceId:claim\.workspace_id,submittingAgentId:claim\.agent_id\}\)/);
   assert.match(worker, /async function reconcileCommittedPublication\(claim:Claim\)/);
   assert.match(worker, /catch\{return null;\}/);
   assert.match(verifier, /export function verifyCommittedPublicationSnapshot/);
