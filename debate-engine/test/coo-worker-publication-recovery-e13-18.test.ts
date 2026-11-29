@@ -27,11 +27,12 @@ const reviewReport = {
 const commonResult = {"summary":"Mission summary with verifiable content.","analysis":"Detailed analysis with concrete reasoning and observations.","deliverables":["Concrete deliverable with verification details."],"risks":[],"assumptions":[]};
 const completeTaskResults = [{"taskId":"task-1","status":"done","progressPercent":100,"blockedReason":"","summary":"Completed task summary.","deliverable":"Task 1 concrete output with evidence."}];
 const partialTaskResults = [{"taskId":"task-1","status":"done","progressPercent":100,"blockedReason":"","summary":"Completed task summary.","deliverable":"Task 1 concrete output with evidence."},{"taskId":"task-2","status":"blocked","progressPercent":20,"blockedReason":"External prerequisite missing.","summary":"Task 2 partial summary.","deliverable":"Task 2 partial output."}];
+const cloneFixture = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const event = (event_type: string, payload: Record<string, unknown> = {}, created_at = publishedAt) =>
-  ({ mission_id: missionId, workspace_id: workspaceId, event_type, payload: { publicationId, ...payload }, created_at });
+  ({ mission_id: missionId, workspace_id: workspaceId, event_type, payload: { publicationId, ...cloneFixture(payload) }, created_at });
 const deliverablesPayload = (result: any) => ({publicationId,summary:result.summary,analysis:result.analysis,deliverables:result.deliverables,taskDeliverables:result.task_results.map((x:any)=>({taskId:x.taskId,status:x.status,deliverable:x.deliverable,summary:x.summary})),risks:result.risks,assumptions:result.assumptions});
 const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic_independent_evidence_gate",semanticReviewerType:"independent_ai_semantic_reviewer",deterministicGate:reviewReport.deterministicGate};
-const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:reviewReport,submittedAt:publishedAt,publicationId}});
+const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
 const resultPartialFixture = () => ({...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
   id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
