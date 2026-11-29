@@ -21,6 +21,7 @@ test("a completed operational task must provide a concrete task-level deliverabl
   assert.ok(source.includes("deliverable:string"));
   assert.ok(source.includes('deliverable:{type:"string"}'));
   assert.ok(source.includes("Chaque tâche terminée doit fournir un livrable concret"));
+  assert.ok(source.includes("Chaque tâche terminée doit fournir un livrable concret : "));
 });
 
 test("deliverables, independent review, task state and COO handoff use one atomic publication RPC", async () => {
@@ -57,4 +58,15 @@ test("partial or blocked task results are atomically paused and not handed to CO
   assert.ok(taskSyncMigration.includes("coo.tasks.incomplete"));
   assert.ok(migration.includes("p_submission_mode='partial'"));
   assert.ok(migration.includes("p_submission_mode='awaiting_validation'"));
+});
+
+test("independent review is returned to the atomic publisher in both worker paths", async () => {
+  const source = await readFile(workerUrl, "utf8");
+  const migration = await readFile(publicationMigrationUrl, "utf8");
+  assert.ok(source.includes('import { reviewMissionEvidence } from "./review.js"'));
+  assert.ok(source.includes('const INDEPENDENT_REVIEWER_ID = "system:independent-evidence-gate"'));
+  assert.ok(source.includes("missionReviewEventPayload(reviewReport,publicationId)"));
+  assert.equal(source.split("const reviewReport=await recordMissionReview(claim,mission,output,provider)").length - 1, 2);
+  assert.ok(migration.includes("mission.evidence.reviewed"));
+  assert.ok(source.includes("closureEligible:false"));
 });
