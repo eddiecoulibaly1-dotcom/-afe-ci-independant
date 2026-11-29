@@ -30,7 +30,6 @@ DECLARE
  v_matching_task_count integer;
  v_updated_count integer;
  r jsonb;
- v_task_id uuid;
  v_status text;
  v_progress_numeric numeric;
  v_progress_int integer;
@@ -116,7 +115,6 @@ BEGIN
  END IF;
 
  FOR r IN SELECT value FROM jsonb_array_elements(p_task_results) LOOP
-  v_task_id:=(r->>'taskId')::uuid;
   v_status:=r->>'status';
   v_progress_numeric:=(r->>'progressPercent')::numeric;
   IF v_progress_numeric<>trunc(v_progress_numeric) OR v_progress_numeric<0 OR v_progress_numeric>100 THEN
@@ -142,8 +140,7 @@ BEGIN
  IF p_submission_mode='awaiting_validation' THEN
   IF v_incomplete<>0 OR p_mission_result->'coo_review'->>'status' IS DISTINCT FROM 'pending'
      OR p_mission_result->'coo_review'->>'closureEligible' IS DISTINCT FROM 'false'
-     OR p_mission_result->>'execution_state' IS DISTINCT FROM NULL
-     AND p_mission_result->>'execution_state'='partial' THEN
+     OR p_mission_result->>'execution_state'='partial' THEN
    RAISE EXCEPTION 'Complete publication must remain pending COO validation';
   END IF;
  ELSE
