@@ -1,0 +1,55 @@
+name: AFE-CI COO Evidence Verifier CI
+
+on:
+  push:
+    branches:
+      - fix/coo-manifest-verifier-e13-73
+      - feature/autonomous-organization-v1
+    paths:
+      - debate-engine/src/coo-local-verifier-*.ts
+      - debate-engine/src/coo-platform.ts
+      - debate-engine/test/coo-local-verifier-*.test.ts
+      - debate-engine/package.json
+      - debate-engine/package-lock.json
+      - .github/workflows/coo-evidence-verifier-ci.yml
+  pull_request:
+    branches:
+      - feature/autonomous-organization-v1
+      - fix/coo-local-verifier-utf8-e13-72
+    paths:
+      - debate-engine/src/coo-local-verifier-*.ts
+      - debate-engine/src/coo-platform.ts
+      - debate-engine/test/coo-local-verifier-*.test.ts
+      - debate-engine/package.json
+      - debate-engine/package-lock.json
+      - .github/workflows/coo-evidence-verifier-ci.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coo-evidence-verifier-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: COO evidence verifier typecheck and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: debate-engine
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: debate-engine/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Unit and integration tests
+        run: npm test
