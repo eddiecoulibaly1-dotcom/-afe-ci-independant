@@ -17,7 +17,12 @@ const semanticReviewFixture = {
 };
 const deterministicGateFixture = {
   workspaceId,missionId,submittingAgentId:"executor-018",reviewerAgentId:"system:independent-evidence-gate",
-  verdict:"accepted",findings:[],reviewedAt:publishedAt,closureEligible:false,qualityScore:100,qualityChecks:[]
+  verdict:"accepted",findings:[],reviewedAt:publishedAt,closureEligible:false,qualityScore:100,
+  qualityChecks:[
+    {criterion:"objective_alignment",passed:true,detail:"Objective coverage verified."},
+    {criterion:"traceability",passed:true,detail:"Evidence traceability verified."},
+    {criterion:"analytical_depth",passed:true,detail:"Analytical depth verified."}
+  ]
 };
 const reviewReport = {
   workspaceId,missionId,submittingAgentId:"executor-018",verdict:"accepted",reviewerAgentId:semanticReviewFixture.reviewerId,
@@ -283,6 +288,52 @@ test("partial recovery accepts citations to task evidence and blocked reasons on
   invalidTaskSource[1].payload.semanticReview.findings[0].citations = [{sourceId:"task.task-3.blocked_reason",quote:"External prerequisite missing."}];
   invalidTaskSource[1].payload.findings[0].citations = [{sourceId:"task.task-3.blocked_reason",quote:"External prerequisite missing."}];
   assert.equal(verifyPublicationSnapshot(partialMission(), invalidTaskSource), null);
+});
+
+test("recovery rejects deterministic-gate verdict and quality-score contradictions", () => {
+  const gateVerdict = partialEvents();
+  gateVerdict[1].payload.deterministicGate.verdict = "revision_required";
+  assert.equal(verifyPublicationSnapshot(partialMission(), gateVerdict), null);
+  const gateFindingMismatch = partialEvents();
+  gateFindingMismatch[1].payload.deterministicGate.findings = [{code:"GATE_MAJOR",severity:"major",message:"Major gate finding."}];
+  assert.equal(verifyPublicationSnapshot(partialMission(), gateFindingMismatch), null);
+  const wrongScore = partialEvents();
+  wrongScore[1].payload.deterministicGate.qualityScore = 90;
+  assert.equal(verifyPublicationSnapshot(partialMission(), wrongScore), null);
+  const missingQualityFinding = partialEvents();
+  missingQualityFinding[1].payload.deterministicGate.qualityChecks[1].passed = false;
+  missingQualityFinding[1].payload.deterministicGate.qualityScore = 67;
+  missingQualityFinding[1].payload.deterministicGate.verdict = "revision_required";
+  missingQualityFinding[1].payload.verdict = "revision_required";
+  missingQualityFinding[1].payload.findings.unshift({code:"QUALITY_TRACEABILITY",severity:"major",message:"Evidence traceability verified.",taskId:undefined});
+  assert.equal(verifyPublicationSnapshot(partialMission(), missingQualityFinding), null);
+});
+
+test("recovery requires semantic-review severity to support its verdict", () => {
+  const majorAccepted = partialEvents();
+  majorAccepted[1].payload.semanticReview.findings[0].severity = "major";
+  majorAccepted[1].payload.findings[0].severity = "major";
+  assert.equal(verifyPublicationSnapshot(partialMission(), majorAccepted), null);
+  const blockingRevision = partialEvents();
+  blockingRevision[1].payload.semanticReview.findings[0].severity = "blocking";
+  blockingRevision[1].payload.semanticReview.verdict = "revision_required";
+  blockingRevision[1].payload.findings[0].severity = "blocking";
+  blockingRevision[1].payload.verdict = "revision_required";
+  assert.equal(verifyPublicationSnapshot(partialMission(), blockingRevision), null);
+});
+
+test("recovery accepts a deterministic quality finding only when score, finding, and verdict agree", () => {
+  const consistent = partialEvents();
+  const gate = consistent[1].payload.deterministicGate;
+  gate.qualityChecks[1].passed = false;
+  gate.qualityScore = 67;
+  gate.findings = [{code:"QUALITY_TRACEABILITY",severity:"major",message:"Evidence traceability verified."}];
+  gate.verdict = "revision_required";
+  consistent[1].payload.findings.unshift({code:"QUALITY_TRACEABILITY",severity:"major",message:"Evidence traceability verified."});
+  consistent[1].payload.verdict = "revision_required";
+  assert.deepEqual(verifyPublicationSnapshot(partialMission(), consistent), {
+    complete:false,publicationId,blockedCount:1,progressPercent:60
+  });
 });
 
 test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
