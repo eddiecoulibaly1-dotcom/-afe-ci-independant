@@ -15,6 +15,12 @@ test("COO reconciliation endpoint is workspace-scoped, read-only and bounded", a
   assert.match(source, /afe_agent_events\?workspace_id=eq\./);
   assert.match(source, /mission\.lease_expired_retry_scheduled/);
   assert.match(source, /mission\.lease_expired_failed/);
+  assert.match(source, /mission\.lease_acquired/);
+  assert.match(source, /mission\.lease_replaced/);
+  assert.match(source, /mission\.lease_renewed/);
+  assert.match(source, /mission\.lease_released/);
+  assert.match(source, /mission\.lease_state_changed/);
+  assert.match(source, /mission\.claimed/);
   assert.match(source, /lease_token,lease_expires_at/);
   assert.match(source, /Math\.max\(7, Math\.min\(180/);
   assert.match(source, /buildCooRunReconciliation\(/);

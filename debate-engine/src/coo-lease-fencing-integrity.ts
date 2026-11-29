@@ -21,7 +21,7 @@ export type CooLeaseFencingFinding = {
 type RecordValue = Record<string, unknown>;
 
 const TOKEN_FIELDS = ["fencingToken", "fencing_token", "fenceToken", "fence_token"] as const;
-const OWNER_FIELDS = ["leaseOwner", "lease_owner", "workerId", "worker_id", "claimedBy", "claimed_by", "leaseHolder", "lease_holder", "ownerId", "owner_id"] as const;
+const OWNER_FIELDS = ["leaseOwner", "lease_owner", "workerId", "worker_id", "claimedBy", "claimed_by", "leaseHolder", "lease_holder", "ownerId", "owner_id", "leaseOwnerId", "lease_owner_id"] as const;
 const EXPIRY_FIELDS = ["leaseExpiresAt", "lease_expires_at", "leaseUntil", "lease_until", "leaseExpiry", "lease_expiry", "expiresAt", "expires_at"] as const;
 
 function isRecord(value: unknown): value is RecordValue {
@@ -57,7 +57,7 @@ function eventTime(event: CooLeaseFencingEvent): number | undefined {
 function leaseClaim(event: CooLeaseFencingEvent): boolean {
   const type = event.event_type.toLowerCase();
   return /(lease|claim|fenc)/.test(type) &&
-    /(claim|acquir|renew|reclaim|heartbeat|issued|worker_started|lease_started)/.test(type);
+    /(claim|acquir|renew|reclaim|heartbeat|issued|worker_started|lease_started|replace)/.test(type);
 }
 
 function leaseLifecycle(event: CooLeaseFencingEvent): boolean {
@@ -84,12 +84,26 @@ export function buildCooLeaseFencingIntegrityReport(input: {
   const partial = Boolean(input.coverage?.eventsTruncated);
   const findings: CooLeaseFencingFinding[] = [];
   const add = (finding: CooLeaseFencingFinding) => findings.push(finding);
-  const events = input.events.map(event => ({
+  const normalizedEvents = input.events.map(event => ({
     event,
     time: eventTime(event),
     payload: isRecord(event.payload) ? event.payload : {},
     missionId: typeof event.mission_id === "string" && event.mission_id.trim() ? event.mission_id.trim() : undefined
   })).filter(item => item.missionId);
+  const enrichedAcquisitions = normalizedEvents.filter(item =>
+    ["mission.lease_acquired", "mission.lease_replaced"].includes(item.event.event_type) && readToken(item.payload).token !== undefined
+  );
+  const events = normalizedEvents.filter(item => {
+    if (item.event.event_type !== "mission.claimed") return true;
+    const attempt = item.payload.attempt ?? item.payload.attemptNumber ?? item.payload.attempt_number;
+    return !enrichedAcquisitions.some(acquisition => {
+      if (acquisition.missionId !== item.missionId) return false;
+      const enrichedAttempt = acquisition.payload.attempt ?? acquisition.payload.attemptNumber ?? acquisition.payload.attempt_number;
+      if (attempt !== undefined && enrichedAttempt !== undefined && Number(attempt) !== Number(enrichedAttempt)) return false;
+      if (item.time !== undefined && acquisition.time !== undefined && Math.abs(item.time - acquisition.time) > 60_000) return false;
+      return true;
+    });
+  });
 
   const claimsByMission = new Map<string, typeof events>();
   for (const item of events) {
