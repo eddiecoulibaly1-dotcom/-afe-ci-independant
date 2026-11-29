@@ -4,11 +4,14 @@ on:
   push:
     branches:
       - fix/coo-manifest-verifier-e13-73
+      - fix/coo-evidence-uniqueness-e13-74
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
+      - debate-engine/src/coo-evidence-export-browser-validation.ts
       - debate-engine/src/coo-platform.ts
       - debate-engine/test/coo-local-verifier-*.test.ts
+      - debate-engine/test/coo-evidence-export-browser-validation-*.test.ts
       - debate-engine/package.json
       - debate-engine/package-lock.json
       - .github/workflows/coo-evidence-verifier-ci.yml
@@ -16,6 +19,7 @@ on:
     branches:
       - feature/autonomous-organization-v1
       - fix/coo-local-verifier-utf8-e13-72
+      - fix/coo-manifest-verifier-e13-73
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
       - debate-engine/src/coo-platform.ts
