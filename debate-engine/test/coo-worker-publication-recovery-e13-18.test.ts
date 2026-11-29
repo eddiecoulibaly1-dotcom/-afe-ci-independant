@@ -13,6 +13,8 @@ const dispatchReplayMetadataMigration = await readFile(new URL("../supabase/migr
 const dispatchReplayMetadataRollback = await readFile(new URL("../supabase/rollback/20261129133400_coo_dispatch_replay_metadata_integrity_e13_47.sql", import.meta.url), "utf8");
 const taskCatalogIdempotencyMigration = await readFile(new URL("../supabase/migrations/20261129133800_coo_dispatch_task_catalog_idempotency_e13_48.sql", import.meta.url), "utf8");
 const taskCatalogIdempotencyRollback = await readFile(new URL("../supabase/rollback/20261129133800_coo_dispatch_task_catalog_idempotency_e13_48.sql", import.meta.url), "utf8");
+const taskKeyValidationMigration = await readFile(new URL("../supabase/migrations/20261129134200_coo_dispatch_task_key_validation_e13_49.sql", import.meta.url), "utf8");
+const taskKeyValidationRollback = await readFile(new URL("../supabase/rollback/20261129134200_coo_dispatch_task_key_validation_e13_49.sql", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -1146,4 +1148,15 @@ test("E13.48 dispatch rejects task catalogue count and metadata drift on idempot
   assert.ok(taskCatalogIdempotencyMigration.includes("Task catalogue metadata mismatch"));
   assert.ok(taskCatalogIdempotencyRollback.includes("Mission metadata mismatch"));
   assert.ok(!taskCatalogIdempotencyRollback.includes("Task catalogue count mismatch"));
+});
+test("E13.49 atomic dispatch rejects missing, malformed and duplicate task keys", () => {
+  assert.ok(taskKeyValidationMigration.includes("jsonb_typeof(task->'task_key')<>'string'"));
+  assert.ok(taskKeyValidationMigration.includes("tkey IS NULL OR tkey<>btrim(tkey)"));
+  assert.ok(taskKeyValidationMigration.includes("tkey=ANY(seen_task_keys)"));
+  assert.ok(taskKeyValidationMigration.includes("seen_task_keys:=array_append(seen_task_keys,tkey)"));
+  assert.ok(taskKeyValidationMigration.includes("Duplicate task key"));
+  assert.ok(taskKeyValidationMigration.includes("Invalid task title"));
+  assert.ok(taskKeyValidationMigration.includes("Invalid task description"));
+  assert.ok(taskKeyValidationRollback.includes("Task catalogue count mismatch"));
+  assert.ok(!taskKeyValidationRollback.includes("Duplicate task key"));
 });
