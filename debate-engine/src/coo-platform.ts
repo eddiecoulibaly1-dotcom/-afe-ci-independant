@@ -1225,10 +1225,14 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       if (applied.changed) {
         const nextPlan = { ...plan, decisionRegister: applied.entries };
         const rejectedRequired = Boolean(applied.target.required && decision === "reject");
-        const updatedRun = await db<any[]>("afe_coo_runs?id=eq." + enc(run.id) + "&workspace_id=eq." + enc(workspaceId), {
+        const decisionRegisterCompare = Array.isArray(plan.decisionRegister)
+          ? "&plan->decisionRegister=eq." + enc(JSON.stringify(plan.decisionRegister))
+          : "&plan->decisionRegister=is.null";
+        const updatedRun = await db<any[]>("afe_coo_runs?id=eq." + enc(run.id) + "&workspace_id=eq." + enc(workspaceId) + "&status=eq." + enc(String(run.status)) + decisionRegisterCompare, {
           method: "PATCH", headers: { Prefer: "return=representation" },
           body: JSON.stringify({ plan: nextPlan, status: rejectedRequired ? "cancelled" : run.status, completed_at: rejectedRequired ? nowIso() : run.completed_at })
         });
+        if (!updatedRun?.length) throw fail("decision_register_conflict: une autre décision ou transition a modifié le registre; relire avant de réessayer.", 409);
         await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
           workspace_id: workspaceId, agent_id: run.coo_agent_id, actor_type: "human", actor_id: user.id,
           event_type: "coo.orchestration.dg_decision", payload: { cooRunId: run.id, decisionId: p[8], decision, required: Boolean(applied.target.required), note, status: applied.target.status }
