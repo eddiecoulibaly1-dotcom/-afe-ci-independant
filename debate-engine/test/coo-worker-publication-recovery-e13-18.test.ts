@@ -478,6 +478,7 @@ test("recovery accepts a coherent in-progress partial task snapshot", () => {
   mission.blocked_reason = "Execution continues.";
   mission.result.blocked_task_count = 0;
   const events = partialEvents();
+  events[0].payload.taskDeliverables[1].status = "in_progress";
   events[2].payload.blockedCount = 0;
   events[2].payload.reason = "Execution continues.";
   assert.deepEqual(verifyPublicationSnapshot(mission, events), {
