@@ -3,6 +3,7 @@ export type PublicationRecoveryScope = { missionId: string; workspaceId: string 
 export type PublicationRecoveryMission = {
   id?: unknown;
   workspace_id?: unknown;
+  input_context?: Record<string, unknown> | null;
   status?: unknown;
   lease_token?: unknown;
   lease_expires_at?: unknown;
@@ -50,18 +51,30 @@ function sameTimestamp(left: unknown, right: unknown): boolean {
   return validAuditTimestamp(left) && validAuditTimestamp(right) && Date.parse(left) === Date.parse(right);
 }
 function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean, mission: PublicationRecoveryMission): {
-  blockedCount: number; incompleteCount: number; progressPercent: number;
+  blockedCount: number; incompleteCount: number; progressPercent: number; incompleteTaskTitles: string[] | null;
 } | null {
-  if (!Array.isArray(result.task_results)) return null;
+  const expectedTasks = mission.input_context?.cooTasks;
+  if (!Array.isArray(expectedTasks) || expectedTasks.length === 0 || !Array.isArray(result.task_results)) return null;
   const tasks = result.task_results as Array<Record<string, unknown>>;
   let blockedCount = 0, incompleteCount = 0, sumProgress = 0;
   const seenTaskIds = new Set<string>();
+  const expectedTaskIds = new Set<string>();
+  const expectedTitles = new Map<string, string>();
+  for (const expected of expectedTasks) {
+    if (!expected || typeof expected !== "object" || Array.isArray(expected)) return null;
+    const item = expected as Record<string, unknown>;
+    if (typeof item.id !== "string" || !item.id.trim() || expectedTaskIds.has(item.id)) return null;
+    expectedTaskIds.add(item.id);
+    if (typeof item.title === "string" && item.title.trim()) expectedTitles.set(item.id, item.title);
+  }
+  if (tasks.length !== expectedTaskIds.size) return null;
   for (const task of tasks) {
     if (!task || !hasExactKeys(task, ["taskId", "status", "progressPercent", "blockedReason", "summary", "deliverable"]) ||
         typeof task.taskId !== "string" || !task.taskId.trim() || seenTaskIds.has(task.taskId) ||
         !["done", "in_progress", "blocked"].includes(String(task.status)) ||
         typeof task.progressPercent !== "number" || !Number.isInteger(task.progressPercent) || task.progressPercent < 0 || task.progressPercent > 100 ||
         typeof task.blockedReason !== "string" || typeof task.summary !== "string" || typeof task.deliverable !== "string") return null;
+    if (!expectedTaskIds.has(task.taskId)) return null;
     seenTaskIds.add(task.taskId);
     const progress = task.progressPercent;
     sumProgress += progress;
@@ -76,6 +89,7 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
       } else if (task.blockedReason.trim() !== "") return null;
     }
   }
+  if (seenTaskIds.size !== expectedTaskIds.size || [...expectedTaskIds].some(id => !seenTaskIds.has(id))) return null;
   const progressPercent = tasks.length ? Math.round(sumProgress / tasks.length) : 100;
   if (complete) {
     if (incompleteCount !== 0 || blockedCount !== 0 || progressPercent !== 100 || Number(mission.progress_percent) !== 100 ||
@@ -86,7 +100,12 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
     if (incompleteCount === 0 || Number(result.blocked_task_count) !== blockedCount ||
         Number(result.mission_progress_percent) !== progressPercent || Number(mission.progress_percent) !== progressPercent) return null;
   }
-  return { blockedCount, incompleteCount, progressPercent };
+  const taskById = new Map(tasks.map(task => [task.taskId, task]));
+  const incompleteTaskTitles = expectedTasks
+    .map(expected => expected as Record<string, unknown>)
+    .filter(expected => taskById.get(String(expected.id))?.status !== "done")
+    .map(expected => expectedTitles.get(String(expected.id)) ?? "");
+  return { blockedCount, incompleteCount, progressPercent, incompleteTaskTitles };
 }
 function validateDeliverablesPayload(result: Record<string, unknown>, payload: Record<string, unknown>): boolean {
   if (!hasExactKeys(payload, ["publicationId", "summary", "analysis", "deliverables", "taskDeliverables", "risks", "assumptions"])) return false;
@@ -325,6 +344,7 @@ export function verifyCommittedPublicationSnapshot(
         incompletePayload?.atomic !== true || !sameTimestamp(incomplete[0].created_at, publishedAt) ||
         Number(incompletePayload.blockedCount) !== taskSnapshot.blockedCount || Number(incompletePayload.progressPercent) !== taskSnapshot.progressPercent ||
         !Array.isArray(incompletePayload.incompleteTasks) || incompletePayload.incompleteTasks.length !== taskSnapshot.incompleteCount ||
+        !taskSnapshot.incompleteTaskTitles || !sameJson(incompletePayload.incompleteTasks, taskSnapshot.incompleteTaskTitles) ||
         !incompletePayload.incompleteTasks.every(task => typeof task === "string" && task.trim().length > 0) ||
         typeof incompletePayload.reason !== "string" || !incompletePayload.reason.trim() || incompletePayload.reason !== mission.blocked_reason) return null;
   }

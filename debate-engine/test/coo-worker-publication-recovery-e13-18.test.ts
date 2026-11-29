@@ -41,7 +41,7 @@ const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic
 const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
 const resultPartialFixture = () => ({...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
-  id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
+  id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
   result: {...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
 const completeEvents = () => [
@@ -50,7 +50,7 @@ const completeEvents = () => [
   event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false,atomic:true,deliverableCount:1,taskCount:1}),
 ];
 const partialMission = () => ({
-  id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
+  id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }, { id: "task-2", title: "Task 2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
   blocked_reason: "External prerequisite missing.",
   result: {...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
@@ -470,9 +470,42 @@ test("recovery rejects blocked tasks without a reason and in-progress tasks mark
   assert.equal(verifyPublicationSnapshot(inProgressAt100, partialEvents()), null);
 });
 
-test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
+test("recovery binds published task results to the exact declared COO task catalogue", () => {
+  const missingExpected = completeMission();
+  missingExpected.input_context.cooTasks = [];
+  assert.equal(verifyPublicationSnapshot(missingExpected, completeEvents()), null);
+  const duplicateExpected = completeMission();
+  duplicateExpected.input_context.cooTasks.push({ id: "task-1", title: "Duplicate task" });
+  assert.equal(verifyPublicationSnapshot(duplicateExpected, completeEvents()), null);
+  const blankExpectedId = completeMission();
+  blankExpectedId.input_context.cooTasks[0].id = " ";
+  assert.equal(verifyPublicationSnapshot(blankExpectedId, completeEvents()), null);
+  const missingResult = completeMission();
+  missingResult.result.task_results = [];
+  assert.equal(verifyPublicationSnapshot(missingResult, completeEvents()), null);
+  const extraResult = completeMission();
+  extraResult.result.task_results.push({ taskId: "task-extra", status: "done", progressPercent: 100, blockedReason: "", summary: "Extra task", deliverable: "Extra task concrete deliverable evidence." });
+  assert.equal(verifyPublicationSnapshot(extraResult, completeEvents()), null);
+  const mismatchedId = completeMission();
+  mismatchedId.result.task_results[0].taskId = "task-other";
+  assert.equal(verifyPublicationSnapshot(mismatchedId, completeEvents()), null);
+});
+
+test("partial recovery requires incomplete-task evidence to match declared task titles and order", () => {
+  const wrongTitle = partialEvents();
+  wrongTitle[2].payload.incompleteTasks = ["Renamed task"];
+  assert.equal(verifyPublicationSnapshot(partialMission(), wrongTitle), null);
+  const extraTitle = partialEvents();
+  extraTitle[2].payload.incompleteTasks = ["Task 2", "Undeclared task"];
+  assert.equal(verifyPublicationSnapshot(partialMission(), extraTitle), null);
+  const missingTitle = partialMission();
+  missingTitle.input_context.cooTasks[1].title = "";
+  assert.equal(verifyPublicationSnapshot(missingTitle, partialEvents()), null);
+});
+
+test("worker recovery query includes the declared COO task catalogue", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
-  assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
   assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id})"));
   assert.ok(worker.includes("deterministicGate:report"));
 });
