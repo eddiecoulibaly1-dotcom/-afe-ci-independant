@@ -172,6 +172,80 @@ export type CooDecisionRegisterEntry = {
   decidedAt: string | null;
 };
 
+export type CooDecisionRegisterValidationIssue = { code: string; message: string };
+
+const isCooDecisionTimestamp = (value: unknown): value is string =>
+  typeof value === "string" &&
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/.test(value) &&
+  Number.isFinite(Date.parse(value));
+
+export function validateCooDecisionRegister(
+  runId: string,
+  entries: unknown,
+  expectedEntries?: CooDecisionRegisterEntry[]
+): CooDecisionRegisterValidationIssue[] {
+  const issues: CooDecisionRegisterValidationIssue[] = [];
+  const add = (code: string, message: string) => issues.push({ code, message });
+  if (typeof runId !== "string" || !runId.trim() || runId.length > 160) {
+    add("decision_register_run_id_invalid", "L'identifiant de run du registre DG est invalide.");
+    return issues;
+  }
+  if (!Array.isArray(entries) || entries.length > 21) {
+    add("decision_register_shape", "Le registre DG doit être un tableau de 0 à 21 entrées.");
+    return issues;
+  }
+  const prefix = runId + ":dg:";
+  const ids = new Set<string>();
+  const allowedFields = new Set(["id", "label", "detail", "required", "status", "decision", "note", "decidedBy", "decidedAt"]);
+  for (const [index, raw] of entries.entries()) {
+    const label = "Décision " + (index + 1);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      add("decision_register_entry_shape", label + " doit être un objet.");
+      continue;
+    }
+    const entry = raw as any;
+    if (Object.keys(entry).some(key => !allowedFields.has(key))) add("decision_register_field_unknown", label + " contient un champ non autorisé.");
+    const id = entry.id;
+    if (typeof id !== "string" || id.length > 200 || !id.startsWith(prefix)) {
+      add("decision_register_id_invalid", label + " : ID hors périmètre du run.");
+    } else {
+      const suffix = id.slice(prefix.length);
+      if (!(suffix === "sensitive" || (/^(?:0|[1-9]\d*)$/.test(suffix) && Number.isSafeInteger(Number(suffix))))) add("decision_register_id_invalid", label + " : suffixe d'ID invalide.");
+      if (ids.has(id)) add("decision_register_id_duplicate", label + " : ID dupliqué.");
+      ids.add(id);
+      if (suffix === "sensitive" && entry.required !== true) add("decision_register_required_mismatch", "L'entrée sensible doit être obligatoire.");
+      if (suffix !== "sensitive" && entry.required !== false) add("decision_register_required_mismatch", "Une entrée de suivi ordinaire ne peut pas être obligatoire.");
+    }
+    if (typeof entry.label !== "string" || !entry.label.trim() || entry.label.length > 1200) add("decision_register_label_invalid", label + " : libellé invalide.");
+    if (typeof entry.detail !== "string" || entry.detail.length > 12000) add("decision_register_detail_invalid", label + " : détail invalide.");
+    if (typeof entry.required !== "boolean") add("decision_register_required_invalid", label + " : required doit être booléen.");
+    if (!["pending", "approved", "rejected"].includes(entry.status)) add("decision_register_status_invalid", label + " : statut invalide.");
+    if (![null, "approve", "reject"].includes(entry.decision)) add("decision_register_decision_invalid", label + " : décision invalide.");
+    if (typeof entry.note !== "string" || entry.note.length > 2000) add("decision_register_note_invalid", label + " : note invalide.");
+    if (entry.status === "pending") {
+      if (entry.decision !== null || entry.note !== "" || entry.decidedBy !== null || entry.decidedAt !== null) {
+        add("decision_register_pending_metadata_invalid", label + " : une décision en attente ne peut contenir de métadonnées de décision.");
+      }
+    } else if (entry.status === "approved" || entry.status === "rejected") {
+      const expectedDecision = entry.status === "approved" ? "approve" : "reject";
+      if (entry.decision !== expectedDecision) add("decision_register_status_decision_mismatch", label + " : statut et décision contradictoires.");
+      if (typeof entry.note !== "string" || entry.note.trim().length < 8 || entry.note.length > 2000) add("decision_register_note_invalid", label + " : motif de décision de 8 à 2 000 caractères requis.");
+      if (typeof entry.decidedBy !== "string" || !entry.decidedBy.trim() || entry.decidedBy.length > 128) add("decision_register_decider_invalid", label + " : décideur invalide.");
+      if (!isCooDecisionTimestamp(entry.decidedAt)) add("decision_register_timestamp_invalid", label + " : timestamp de décision invalide.");
+    }
+  }
+  if (expectedEntries) {
+    if (entries.length !== expectedEntries.length) add("decision_register_expected_count_mismatch", "Le nombre d'entrées ne correspond pas aux décisions attendues.");
+    for (const [index, expected] of expectedEntries.entries()) {
+      const actual = entries[index] as any;
+      if (!actual || actual.id !== expected.id || actual.label !== expected.label || actual.detail !== expected.detail || actual.required !== expected.required) {
+        add("decision_register_expected_entry_mismatch", "L'entrée " + (index + 1) + " ne correspond pas au registre attendu pour ce run.");
+      }
+    }
+  }
+  return issues;
+}
+
 export function createCooDecisionRegister(
   runId: string,
   decisionsRequired: string[] = [],
@@ -214,6 +288,10 @@ export function applyCooDecisionRegister(
 ): { entries: CooDecisionRegisterEntry[]; changed: boolean; target: CooDecisionRegisterEntry | null } {
   const target = entries.find(entry => entry.id === decisionId) ?? null;
   if (!target) return { entries, changed: false, target: null };
+  const delimiter = decisionId.lastIndexOf(":dg:");
+  const runId = delimiter > 0 ? decisionId.slice(0, delimiter) : "";
+  const integrityIssues = validateCooDecisionRegister(runId, entries);
+  if (integrityIssues.length) throw new Error("Registre DG invalide : " + integrityIssues.map(issue => issue.code).join(", "));
   if (target.status !== "pending") {
     if (target.decision === decision) return { entries, changed: false, target };
     throw new Error("Une décision DG déjà enregistrée ne peut pas être inversée.");
