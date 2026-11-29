@@ -160,7 +160,7 @@ export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown
     if (values[22] !== "" && !dateString(values[22])) errors.push(label + ":evidenceCreatedAt");
     if (values[23] !== "" && !matchStatus(values[23])) errors.push(label + ":evidenceMatchStatus");
     if (values[24] !== "" && values[24] !== "true" && values[24] !== "false") errors.push(label + ":evidenceTruncated");
-    for (const cell of values) if (/^[\\uFEFF\\u0000-\\u001f\\u007f]|^\\s*[=+\\-@]/.test(cell) && !cell.startsWith("'")) errors.push(label + ":formula-risk");
+    for (const cell of values) if (/^[\u0000-\u001f\u007f\uFEFF]|^\s*[=+\-@]/.test(cell) && !cell.startsWith("'")) errors.push(label + ":formula-risk");
     const id = values[7], decisionStatus = values[9], source = values[14];
     if (id && decisionStatus !== "orphan") decisionIds.add(id);
     if (id && (decisionStatus === "approved" || decisionStatus === "rejected")) decidedIds.add(id);
