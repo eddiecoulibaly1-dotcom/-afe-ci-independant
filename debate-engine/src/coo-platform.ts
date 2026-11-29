@@ -780,6 +780,11 @@ function assertCooDecisionRegister(runId: string, plan: any, entries: unknown) {
   if (issues.length) throw fail("Registre DG invalide : " + issues.map(issue => issue.code).join(", "), 409);
   return entries as CooDecisionRegisterEntry[];
 }
+function assertPersistedCooDecisionRegister(runId: string, plan: any, hasRegister: boolean, entries: unknown) {
+  const expected = expectedCooDecisionRegister(runId, plan);
+  if (!hasRegister && expected.length) throw fail("Registre DG manquant pour les décisions attendues : " + expected.length + " entrée(s).", 409);
+  return assertCooDecisionRegister(runId, plan, hasRegister ? entries : expected);
+}
 function sensitiveItemsForPlan(plan: CooPlan) {
   const sensitiveAction = /\b(?:payer|autoriser un paiement|effectuer un paiement|initier un virement|transférer des fonds|engager une dépense|signer un contrat|conclure un contrat|publier un contenu|déployer en production|mettre en production|lancer une migration|modifier les accès|changer les habilitations|supprimer définitivement|effacer définitivement)\b/i;
   return (plan.workstreams ?? []).flatMap(stream => [stream.missionTitle, stream.objective, ...(stream.tasks ?? []).flatMap(task => [task.title, task.description])]).filter(value => sensitiveAction.test(String(value ?? "")));
@@ -829,9 +834,7 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
   const priorExpectedDecisionRegister = priorRun ? expectedCooDecisionRegister(priorRun.id, priorPlan) : [];
   const priorHasDecisionRegister = Boolean(priorRun && Object.prototype.hasOwnProperty.call(priorPlan, "decisionRegister"));
   const priorDecisionRegister: CooDecisionRegisterEntry[] = priorRun
-    ? (priorHasDecisionRegister
-      ? assertCooDecisionRegister(priorRun.id, priorPlan, priorPlan.decisionRegister)
-      : assertCooDecisionRegister(priorRun.id, priorPlan, priorExpectedDecisionRegister))
+    ? assertPersistedCooDecisionRegister(priorRun.id, priorPlan, priorHasDecisionRegister, priorPlan.decisionRegister)
     : [];
   const priorApprovalPending = priorRun?.status === "approval_required" && (priorDecisionRegister.length === 0 || hasPendingRequiredCooDecisions(priorDecisionRegister) || hasRejectedRequiredCooDecisions(priorDecisionRegister));
   if (priorRun && (["dispatched","cancelled"].includes(priorRun.status) || priorApprovalPending)) return { run: priorRun, replayed: true };
@@ -1193,9 +1196,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       if (note.length < 8) throw fail("La note DG doit contenir au moins 8 caractères.");
       const plan = run.plan ?? {};
       const expectedRegister = expectedCooDecisionRegister(run.id, plan);
-      const existingRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister")
-        ? assertCooDecisionRegister(run.id, plan, plan.decisionRegister)
-        : assertCooDecisionRegister(run.id, plan, expectedRegister);
+      const hasStoredRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
+      const existingRegister = assertPersistedCooDecisionRegister(run.id, plan, hasStoredRegister, plan.decisionRegister);
       const applied = applyCooDecisionRegister(existingRegister, p[8], decision as "approve" | "reject", note, user.id, nowIso());
       if (!applied.target) throw fail("Décision DG introuvable dans le registre.", 404);
       if (applied.changed) {
@@ -1246,6 +1248,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
         const hasRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
         const registerCandidate = hasRegister ? plan.decisionRegister : expectedRegister;
         const decisionRegisterIssues = validateCooDecisionRegister(run.id, registerCandidate, expectedRegister);
+        if (!hasRegister && expectedRegister.length) decisionRegisterIssues.push({ code: "decision_register_missing", message: "Le registre DG attendu n'est pas persisté." });
         if (!hasRegister && run.status === "approval_required" && decisionRegisterIssues.length === 0) plan.decisionRegister = expectedRegister;
         const reconciliation = reconcileCooRun(run, missions, tasks, departmentSlugs);
         if (decisionRegisterIssues.length) {
