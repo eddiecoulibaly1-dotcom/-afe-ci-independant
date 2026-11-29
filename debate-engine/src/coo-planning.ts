@@ -248,6 +248,8 @@ export function validateCooPlan(
   const issues: CooPlanValidationIssue[] = [];
   const add = (code: string, message: string) => issues.push({ code, message });
   const eligible = new Set(eligibleDepartmentSlugs);
+  const allowedPlanFields = new Set(["summary", "priority", "workstreams", "decisionsRequired", "assumptions", "decisionRegister"]);
+  if (Object.keys(plan).some(key => !allowedPlanFields.has(key))) add("plan_field_unknown", "Le plan contient un champ non autorisé.");
   if (!plan || typeof plan !== "object" || Array.isArray(plan)) return [{ code: "plan_shape", message: "Le plan COO doit être un objet." }];
   if (typeof plan.summary !== "string" || plan.summary.trim().length < 10 || plan.summary.length > 1200) add("summary_invalid", "Le résumé doit contenir entre 10 et 1 200 caractères.");
   if (!Number.isInteger(plan.priority) || plan.priority < 1 || plan.priority > 5) add("priority_invalid", "La priorité globale doit être un entier de 1 à 5.");
@@ -259,6 +261,8 @@ export function validateCooPlan(
   let totalTasks = 0;
   for (const [index, stream] of plan.workstreams.entries()) {
     const label = "Chantier " + (index + 1);
+    const allowedWorkstreamFields = new Set(["departmentSlug", "missionTitle", "objective", "priority", "dueInHours", "tasks"]);
+    if (Object.keys(stream).some(key => !allowedWorkstreamFields.has(key))) add("workstream_field_unknown", label + " : champ non autorisé.");
     if (!stream || typeof stream !== "object" || Array.isArray(stream)) {
       add("workstream_shape", label + " doit être un objet.");
       continue;
@@ -280,6 +284,8 @@ export function validateCooPlan(
     const taskTitles = new Set<string>();
     for (const [taskIndex, task] of stream.tasks.entries()) {
       const taskLabel = label + ", tâche " + (taskIndex + 1);
+      const allowedTaskFields = new Set(["title", "description", "priority", "dueInHours"]);
+      if (Object.keys(task).some(key => !allowedTaskFields.has(key))) add("task_field_unknown", taskLabel + " : champ non autorisé.");
       if (!task || typeof task !== "object" || Array.isArray(task)) {
         add("task_shape", taskLabel + " doit être un objet.");
         continue;
