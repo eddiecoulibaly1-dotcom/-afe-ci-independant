@@ -2,13 +2,6 @@
  * Adversarial, pure validation for the local COO evidence sidecar manifest.
  * This function is serialized into the browser verifier; keep it dependency-free.
  */
-const LOCAL_COO_EVIDENCE_MANIFEST_KEYS = [
-  "manifestVersion", "scope", "runId", "format", "filename", "exportedAt",
-  "sha256", "byteLength", "inventoryStatus", "coverageTruncated",
-  "orphanEvidenceTruncated", "exportTruncated", "decisionCount", "decidedCount",
-  "totalEventEvidence", "totalAuditEvidence"
-];
-
 export function verifyLocalCooEvidenceManifest(
   value: unknown,
   dataFilename: string,
@@ -20,7 +13,12 @@ export function verifyLocalCooEvidenceManifest(
   const manifest = value && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
     : {};
-  const allowed = LOCAL_COO_EVIDENCE_MANIFEST_KEYS;
+  const allowed = [
+    "manifestVersion", "scope", "runId", "format", "filename", "exportedAt",
+    "sha256", "byteLength", "inventoryStatus", "coverageTruncated",
+    "orphanEvidenceTruncated", "exportTruncated", "decisionCount", "decidedCount",
+    "totalEventEvidence", "totalAuditEvidence"
+  ];
   for (const key of allowed) {
     if (!Object.prototype.hasOwnProperty.call(manifest, key)) errors.push("manifest:missing:" + key);
   }
