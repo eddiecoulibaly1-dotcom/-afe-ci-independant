@@ -30,6 +30,7 @@ const validate = (m = manifest(), name = filename, sidecar = name + ".manifest.j
 
 test("E13.73 accepts a fully matching strict manifest and sidecar pair", () => {
   assert.deepEqual(validate(), []);
+  assert.ok(validate({ ...manifest(), exportedAt: "2026-11-29T20:00:00Z" }).includes("manifest:exportedAt"));
 });
 
 test("E13.73 rejects missing and unexpected manifest keys", () => {
