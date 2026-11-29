@@ -148,7 +148,7 @@ async function reconcileCommittedPublication(claim:Claim):Promise<{complete:bool
   const missions=await db<any[]>("afe_agent_missions?id=eq."+encodeURIComponent(claim.mission_id)+"&workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&select=status,result,progress_percent,lease_token,lease_expires_at&limit=1");
   const mission=missions?.[0];
   if(!mission||mission.status!=="paused"||mission.lease_token!=null||mission.lease_expires_at!=null||!mission.result?.publication_id)return null;
-  const events=await db<any[]>("afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&mission_id=eq."+encodeURIComponent(claim.mission_id)+"&event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=event_type,payload,created_at&limit=500");
+  const events=await db<any[]>("afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&mission_id=eq."+encodeURIComponent(claim.mission_id)+"&event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=event_type,payload,created_at&limit=501");
   return verifyCommittedPublicationSnapshot(mission,events);
  }catch{return null;}
 }

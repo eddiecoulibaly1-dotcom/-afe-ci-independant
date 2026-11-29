@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { verifyCommittedPublicationSnapshot } from "../src/autonomous-agents/publication-recovery.js";
+
+const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -99,4 +102,14 @@ test("recovery is deterministic and idempotent across repeated read-only checks"
   const second = verifyCommittedPublicationSnapshot(snapshot, events);
   assert.deepEqual(second, first);
   assert.equal(events.length, 3);
+});
+
+test("recovery rejects an event page over the 500-row safety ceiling", () => {
+  const noisy = [...completeEvents(), ...Array.from({ length: 498 }, (_, i) => event("unrelated.audit.event", { sequence: i })), event("unrelated.audit.event", { sequence: 499 })];
+  assert.equal(noisy.length, 502);
+  assert.equal(verifyCommittedPublicationSnapshot(completeMission(), noisy), null);
+});
+
+test("worker reads one row above the recovery ceiling so truncation is detectable", () => {
+  assert.ok(worker.includes("&select=event_type,payload,created_at&limit=501"));
 });
