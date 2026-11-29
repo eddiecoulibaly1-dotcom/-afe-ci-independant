@@ -11,7 +11,7 @@ test("post-publication recovery verifies paused mission, cleared lease and publi
   assert.match(worker, /mission\.lease_expires_at/);
   assert.match(worker, /result\.publication_id/);
   assert.match(worker, /mission\.deliverables\.submitted/);
-  assert.match(worker, /mission\.evidence\.reviewed/);
+  assert.match(worker, /mission\.evidence\.reviewed/);\n  assert.match(worker, /event_type=in\.\(mission\.deliverables\.submitted,mission\.evidence\.reviewed,mission\.awaiting_coo_validation,coo\.tasks\.incomplete\)/);\n  assert.match(worker, /finishWorkerTick\(tick!,committedPublication\.complete\?"awaiting_validation":"paused",\{missionId:claim\.mission_id\}\)/);
 });
 
 test("complete publication recovery requires exactly one COO handoff event", () => {
