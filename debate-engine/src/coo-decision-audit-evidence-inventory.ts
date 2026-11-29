@@ -56,8 +56,8 @@ function evidenceRef(source: CooDecisionAuditEvidenceSource, row: any, decisionI
     entityType: text(row.entity_type), entityId: text(row.entity_id), createdAt: text(row.created_at), matchStatus
   };
 }
-function eventMismatch(codes: string[]) { return codes.some(code => code.startsWith("decision_audit_event_") && !code.endsWith("_duplicate")); }
-function auditMismatch(codes: string[]) { return codes.some(code => code.startsWith("decision_audit_record_") && !code.endsWith("_duplicate")); }
+function eventMismatch(codes: string[]) { return codes.some(code => code.startsWith("decision_audit_event_") && !code.endsWith("_duplicate") && !code.endsWith("_missing") && !code.endsWith("_orphan") && !code.endsWith("_coverage_truncated")); }
+function auditMismatch(codes: string[]) { return codes.some(code => code.startsWith("decision_audit_record_") && !code.endsWith("_duplicate") && !code.endsWith("_missing") && !code.endsWith("_orphan") && !code.endsWith("_coverage_truncated")); }
 export function buildCooDecisionAuditEvidenceInventory(
   runId: string,
   entries: unknown,
