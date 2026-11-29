@@ -157,7 +157,7 @@ export function buildCooRunReconciliation(input: {
     events,
     coverage: { eventsTruncated: Boolean(coverage.eventsTruncated) }
   });
-  for (const finding of leaseFencingIntegrity.findings {
+  for (const finding of leaseFencingIntegrity.findings) {
     const associatedRunIds = new Set(finding.missionIds
       .map(missionId => missionById.get(missionId)?.input_context?.cooRunId)
       .filter((runId): runId is string => typeof runId === "string" && runId.trim().length > 0));
