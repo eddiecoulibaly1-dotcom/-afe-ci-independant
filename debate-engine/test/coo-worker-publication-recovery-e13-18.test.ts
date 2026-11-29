@@ -27,7 +27,7 @@ const completeMission = () => ({
 const completeEvents = () => [
   event("mission.deliverables.submitted", deliverablesPayload(resultCompleteFixture())),
   event("mission.evidence.reviewed", reviewPayload),
-  event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false}),
+  event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false,atomic:true,deliverableCount:1,taskCount:1}),
 ];
 const partialMission = () => ({
   id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
@@ -171,6 +171,34 @@ test("partial recovery rejects incomplete-task evidence inconsistent with commit
   const wrongIncompleteList = partialEvents();
   wrongIncompleteList[2].payload.incompleteTasks = [];
   assert.equal(verifyPublicationSnapshot(partialMission(), wrongIncompleteList), null);
+});
+
+
+test("review recovery validates reviewer metadata and combined verdict semantics", () => {
+  const wrongReviewer = completeEvents();
+  wrongReviewer[1].payload.reviewerType = "unknown";
+  assert.equal(verifyPublicationSnapshot(completeMission(), wrongReviewer), null);
+  const wrongSemanticReviewer = completeEvents();
+  wrongSemanticReviewer[1].payload.reviewerAgentId = "other-reviewer";
+  assert.equal(verifyPublicationSnapshot(completeMission(), wrongSemanticReviewer), null);
+  const contradictoryVerdict = completeEvents();
+  contradictoryVerdict[1].payload.verdict = "rejected";
+  assert.equal(verifyPublicationSnapshot(completeMission(), contradictoryVerdict), null);
+});
+
+test("complete recovery rejects result and handoff count/atomicity contradictions", () => {
+  const wrongResult = completeMission();
+  wrongResult.result.blocked_task_count = 1;
+  assert.equal(verifyPublicationSnapshot(wrongResult, completeEvents()), null);
+  const wrongPublication = completeMission();
+  wrongPublication.result.coo_review.publicationId = "pub-other";
+  assert.equal(verifyPublicationSnapshot(wrongPublication, completeEvents()), null);
+  const nonAtomicHandoff = completeEvents();
+  nonAtomicHandoff[2].payload.atomic = false;
+  assert.equal(verifyPublicationSnapshot(completeMission(), nonAtomicHandoff), null);
+  const wrongTaskCount = completeEvents();
+  wrongTaskCount[2].payload.taskCount = 2;
+  assert.equal(verifyPublicationSnapshot(completeMission(), wrongTaskCount), null);
 });
 
 test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
