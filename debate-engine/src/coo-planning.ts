@@ -257,6 +257,90 @@ export function validateCooDecisionRegister(
   return issues;
 }
 
+
+export type CooDecisionAuditIssue = { code: string; severity: "error" | "warning"; message: string };
+export type CooDecisionAuditReconciliation = {
+  status: "consistent" | "inconsistent" | "unverified";
+  issues: CooDecisionAuditIssue[];
+  checkedDecisions: number;
+  expectedEvents: number;
+  expectedAuditRows: number;
+};
+
+export function reconcileCooDecisionAudit(
+  runId: string,
+  cooAgentId: string | null | undefined,
+  entries: unknown,
+  events: unknown,
+  auditRows: unknown,
+  coverageTruncated = false
+): CooDecisionAuditReconciliation {
+  const issues: CooDecisionAuditIssue[] = [];
+  const add = (code: string, message: string, severity: "error" | "warning" = "error") => issues.push({ code, severity, message });
+  if (!Array.isArray(entries)) {
+    add("decision_audit_register_invalid", "Le registre DG est absent ou mal formé.");
+    return { status: "inconsistent", issues, checkedDecisions: 0, expectedEvents: 0, expectedAuditRows: 0 };
+  }
+  const register = entries as CooDecisionRegisterEntry[];
+  const runEvents = (Array.isArray(events) ? events : []).filter((event: any) =>
+    event?.event_type === "coo.orchestration.dg_decision" && event?.payload?.cooRunId === runId
+  );
+  const runAuditRows = (Array.isArray(auditRows) ? auditRows : []).filter((row: any) =>
+    row?.action === "coo.orchestration.dg_decision" && row?.entity_type === "coo_run" && row?.entity_id === runId
+  );
+  for (const event of runEvents) {
+    const decisionId = event?.payload?.decisionId;
+    const entry = typeof decisionId === "string" ? register.find(item => item?.id === decisionId) : null;
+    if (!entry || entry.status === "pending") add("decision_audit_event_orphan", "Un événement de décision DG ne correspond à aucune décision enregistrée.");
+  }
+  for (const row of runAuditRows) {
+    const decisionId = row?.details?.decisionId;
+    const entry = typeof decisionId === "string" ? register.find(item => item?.id === decisionId) : null;
+    if (!entry || entry.status === "pending") add("decision_audit_record_orphan", "Une entrée d'audit DG ne correspond à aucune décision enregistrée.");
+  }
+  const decided = register.filter(entry => entry && ["approved", "rejected"].includes(entry.status));
+  const skewMs = 5 * 60 * 1000;
+  const checkTimestamp = (value: unknown, decidedAt: unknown, label: string, code: string) => {
+    if (!isCooDecisionTimestamp(value) || !isCooDecisionTimestamp(decidedAt)) {
+      add(code, label + " : timestamp invalide.");
+      return;
+    }
+    if (Math.abs(Date.parse(value) - Date.parse(decidedAt)) > skewMs) add(code, label + " : timestamp trop éloigné de la décision DG.");
+  };
+  for (const entry of decided) {
+    const eventMatches = runEvents.filter((event: any) => event?.payload?.decisionId === entry.id);
+    const auditMatches = runAuditRows.filter((row: any) => row?.details?.decisionId === entry.id);
+    if (eventMatches.length > 1) add("decision_audit_event_duplicate", "La décision " + entry.id + " possède plusieurs événements DG.");
+    if (auditMatches.length > 1) add("decision_audit_record_duplicate", "La décision " + entry.id + " possède plusieurs entrées d'audit DG.");
+    if (!coverageTruncated && eventMatches.length === 0) add("decision_audit_event_missing", "Événement DG manquant pour la décision " + entry.id + ".");
+    if (!coverageTruncated && auditMatches.length === 0) add("decision_audit_record_missing", "Entrée d'audit manquante pour la décision " + entry.id + ".");
+    for (const event of eventMatches as any[]) {
+      const payload = event.payload ?? {};
+      if (event.actor_type !== "human" || event.actor_id !== entry.decidedBy || event.agent_id !== cooAgentId) add("decision_audit_event_actor_mismatch", "L'acteur ou le COO associé à l'événement de la décision " + entry.id + " est incohérent.");
+      if (payload.decision !== entry.decision || payload.required !== entry.required || payload.status !== entry.status || payload.note !== entry.note || payload.decisionId !== entry.id || payload.cooRunId !== runId) add("decision_audit_event_payload_mismatch", "Le contenu de l'événement ne correspond pas au registre DG pour " + entry.id + ".");
+      checkTimestamp(event.created_at, entry.decidedAt, "Événement DG " + entry.id, "decision_audit_event_timestamp_mismatch");
+    }
+    for (const audit of auditMatches as any[]) {
+      const details = audit.details ?? {};
+      if (audit.actor_id !== entry.decidedBy || audit.action !== "coo.orchestration.dg_decision" || audit.entity_type !== "coo_run" || audit.entity_id !== runId) add("decision_audit_record_actor_mismatch", "L'acteur ou le périmètre de l'audit DG est incohérent pour " + entry.id + ".");
+      if (details.decisionId !== entry.id || details.decision !== entry.decision || details.required !== entry.required || details.status !== entry.status) add("decision_audit_record_payload_mismatch", "Le contenu de l'audit ne correspond pas au registre DG pour " + entry.id + ".");
+      checkTimestamp(audit.created_at, entry.decidedAt, "Audit DG " + entry.id, "decision_audit_record_timestamp_mismatch");
+    }
+    if (eventMatches.length && auditMatches.length && isCooDecisionTimestamp(eventMatches[0].created_at) && isCooDecisionTimestamp(auditMatches[0].created_at) && Math.abs(Date.parse(eventMatches[0].created_at) - Date.parse(auditMatches[0].created_at)) > skewMs) {
+      add("decision_audit_timestamp_pair_mismatch", "L'événement et l'entrée d'audit de la décision " + entry.id + " sont trop éloignés dans le temps.");
+    }
+  }
+  if (coverageTruncated) add("decision_audit_coverage_truncated", "La lecture des événements ou audits DG a atteint sa limite; les absences ne peuvent pas être conclues.", "warning");
+  const hasErrors = issues.some(issue => issue.severity === "error");
+  return {
+    status: hasErrors ? "inconsistent" : coverageTruncated ? "unverified" : "consistent",
+    issues,
+    checkedDecisions: decided.length,
+    expectedEvents: decided.length,
+    expectedAuditRows: decided.length
+  };
+}
+
 export function createCooDecisionRegister(
   runId: string,
   decisionsRequired: string[] = [],
