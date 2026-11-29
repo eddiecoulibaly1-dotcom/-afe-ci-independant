@@ -4,7 +4,7 @@ import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
 import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, resolveTaskDepartmentId } from "./coo-reporting.js";
-import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooDecisionRegister, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
+import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooDecisionRegister, reconcileCooDecisionAudit, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
@@ -1246,10 +1246,14 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       ) : [];
       const missions = [...new Map([...runMissionRows, ...dispatchMissionRows].map(mission => [String(mission.id), mission])).values()];
       const missionIds = missions.map(mission => String(mission.id)).filter(Boolean);
-      const [tasks, departments] = await Promise.all([
+      const runIdsFilter = runIds.map(enc).join(",");
+      const [tasks, departments, decisionEvents, decisionAuditRows] = await Promise.all([
         missionIds.length ? db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=in.(" + missionIds.map(enc).join(",") + ")&select=id,mission_id,coo_task_key&limit=5000") : Promise.resolve([]),
-        db<any[]>("afe_org_departments?workspace_id=eq." + enc(workspaceId) + "&select=id,slug&limit=500")
+        db<any[]>("afe_org_departments?workspace_id=eq." + enc(workspaceId) + "&select=id,slug&limit=500"),
+        runIds.length ? db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=in.(" + runIdsFilter + ")&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&limit=1000") : Promise.resolve([]),
+        runIds.length ? db<any[]>("debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=in.(" + runIdsFilter + ")&select=id,actor_id,action,entity_type,entity_id,details,created_at&limit=1000") : Promise.resolve([])
       ]);
+      const decisionAuditCoverageTruncated = decisionEvents.length >= 1000 || decisionAuditRows.length >= 1000;
       const departmentSlugs = Object.fromEntries(departments.map(department => [String(department.id), String(department.slug)]));
       const reconciledRuns = runs.map(run => {
         const plan = run.plan ?? {};
@@ -1260,6 +1264,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
         if (!hasRegister && expectedRegister.length) decisionRegisterIssues.push({ code: "decision_register_missing", message: "Le registre DG attendu n'est pas persisté." });
         if (!hasRegister && run.status === "approval_required" && decisionRegisterIssues.length === 0) plan.decisionRegister = expectedRegister;
         const reconciliation = reconcileCooRun(run, missions, tasks, departmentSlugs);
+        const decisionAuditIntegrity = reconcileCooDecisionAudit(run.id, run.coo_agent_id, registerCandidate, decisionEvents, decisionAuditRows, decisionAuditCoverageTruncated);
         if (decisionRegisterIssues.length) {
           reconciliation.status = "inconsistent";
           reconciliation.issues.push({
@@ -1268,13 +1273,32 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
             message: "Registre DG corrompu ou divergent : " + decisionRegisterIssues.map(issue => issue.code).join(", ") + "."
           });
         }
-        return { ...run, plan, decisionRegisterIntegrity: { status: decisionRegisterIssues.length ? "invalid" : "valid", issues: decisionRegisterIssues }, reconciliation };
+        if (decisionAuditIntegrity.status === "inconsistent") {
+          reconciliation.status = "inconsistent";
+          reconciliation.issues.push({
+            code: "decision_audit_integrity",
+            severity: "error",
+            message: "Preuve d'audit DG incohérente : " + decisionAuditIntegrity.issues.filter(issue => issue.severity === "error").map(issue => issue.code).join(", ") + "."
+          });
+        } else if (decisionAuditIntegrity.status === "unverified") {
+          if (reconciliation.status === "consistent") reconciliation.status = "incomplete";
+          reconciliation.issues.push({
+            code: "decision_audit_coverage_limited",
+            severity: "warning",
+            message: "La couverture des événements et audits DG est limitée; les absences ne sont pas conclues."
+          });
+        }
+        return { ...run, plan, decisionRegisterIntegrity: { status: decisionRegisterIssues.length ? "invalid" : "valid", issues: decisionRegisterIssues }, decisionAuditIntegrity, reconciliation };
       });
       const reconciliationSummary = {
         checkedRuns: reconciledRuns.length,
         consistent: reconciledRuns.filter(run => run.reconciliation.status === "consistent").length,
         incomplete: reconciledRuns.filter(run => run.reconciliation.status === "incomplete").length,
         inconsistent: reconciledRuns.filter(run => run.reconciliation.status === "inconsistent").length,
+        decisionAuditConsistent: reconciledRuns.filter(run => run.decisionAuditIntegrity.status === "consistent").length,
+        decisionAuditInconsistent: reconciledRuns.filter(run => run.decisionAuditIntegrity.status === "inconsistent").length,
+        decisionAuditUnverified: reconciledRuns.filter(run => run.decisionAuditIntegrity.status === "unverified").length,
+        decisionAuditCoverageLimited: decisionAuditCoverageTruncated,
         coverageLimited: runs.length === 50
       };
       send(res, 200, { runs: reconciledRuns, reconciliationSummary }); return true;
@@ -1615,6 +1639,12 @@ async function renderOrchestrations(){
   const statusClass=x=>x==="inconsistent"?"critical":x==="incomplete"?"warning":"";
   const runLabel=x=>({planning:"Planification",partial:"Partiel",dispatched:"Distribué",approval_required:"Approbation requise",failed:"Échec",cancelled:"Annulé"}[x]||x||"Inconnu");
   const issuesHtml=rec=>arr(rec?.issues).map(issue=>'<li class="'+(issue.severity==="error"?'error':'')+'">'+esc(issue.message)+'</li>').join("");
+  const auditStatusLabel=x=>({consistent:"Audit DG cohérent",inconsistent:"Audit DG incohérent",unverified:"Audit DG non vérifié"}[x]||"Audit DG non évalué");
+  const auditStatusClass=x=>x==="inconsistent"?"critical":x==="unverified"?"warning":"";
+  const decisionAuditCards=runs.filter(run=>arr(run.plan?.decisionRegister).length).map(run=>{
+    const audit=run.decisionAuditIntegrity||{},issues=arr(audit.issues);
+    return '<section class="card"><div class="row"><div><strong>Audit des décisions DG — '+esc(run.instruction||run.plan?.summary||run.id)+'</strong><span class="small">'+esc(run.id)+' · '+(audit.checkedDecisions||0)+' décision(s) contrôlée(s)</span></div><span class="tag '+auditStatusClass(audit.status)+'">'+esc(auditStatusLabel(audit.status))+'</span></div>'+(issues.length?'<ul>'+issues.map(issue=>'<li class="'+(issue.severity==="error"?'error':'')+'">'+esc(issue.message)+'</li>').join("")+'</ul>':'<p class="notice">Événements DG et journal d’audit réconciliés.</p>')+'</section>';
+  }).join("");
   const cards=runs.map(run=>{
    const rec=run.reconciliation||{},counts=rec.counts||{};
    const workstreams=arr(run.plan?.workstreams),dispatches=arr(run.plan?.dispatched);
@@ -1622,7 +1652,7 @@ async function renderOrchestrations(){
   }).join("");
   const decisionPanel=runs.flatMap(run=>arr(run.plan?.decisionRegister).map(item=>({run,item})));
   const decisionHtml=decisionPanel.length?'<section class="card"><h2>Arbitrage et décisions réservées DG</h2><p class="small">Les décisions sont attribuées au propriétaire du workspace. Une approbation obligatoire de dernière étape reprend automatiquement le run avec sa clé d’idempotence et son plan persisté. Les décisions sont immuables et auditées.</p>'+decisionPanel.map(({run,item})=>'<article class="card"><strong>'+esc(item.label)+'</strong><span class="small"> · Run '+esc(run.id)+' · '+esc(item.status)+' · '+(item.required?'Obligatoire / bloque la délégation':'Suivi non bloquant')+'</span>'+(item.detail?'<pre>'+esc(item.detail)+'</pre>':'')+(item.note?'<p class="small">Motif enregistré : '+esc(item.note)+'</p>':'')+(role==="owner"&&item.status==="pending"?'<div class="actions"><button class="btn primary" data-dg-decision="approve" data-run="'+esc(run.id)+'" data-decision-id="'+esc(item.id)+'">Approuver</button><button class="btn danger" data-dg-decision="reject" data-run="'+esc(run.id)+'" data-decision-id="'+esc(item.id)+'">Rejeter</button></div>':'')+'</article>').join("")+'</section>':'';
-  $("view").innerHTML='<section class="card"><h2>Rapprochement des orchestrations COO</h2><p class="small">Contrôle en lecture seule du lien entre Run, chantiers planifiés, missions créées et tâches enregistrées. Une anomalie n’entraîne aucune correction automatique : elle doit être examinée.</p><div class="grid">'+metric("Runs contrôlés",summary.checkedRuns||0)+metric("Cohérents",summary.consistent||0)+metric("Incomplets",summary.incomplete||0)+metric("Incohérents",summary.inconsistent||0)+'</div>'+(summary.coverageLimited?'<p class="notice">La liste est limitée aux 50 runs les plus récents. Une pagination sera nécessaire pour couvrir l’historique complet.</p>':'')+'</section>'+ (cards||'<section class="card empty">Aucune orchestration COO enregistrée.</section>')+decisionHtml;
+  $("view").innerHTML='<section class="card"><h2>Rapprochement des orchestrations COO</h2><p class="small">Contrôle en lecture seule du lien entre Run, chantiers planifiés, missions créées et tâches enregistrées. Une anomalie n’entraîne aucune correction automatique : elle doit être examinée.</p><div class="grid">'+metric("Runs contrôlés",summary.checkedRuns||0)+metric("Cohérents",summary.consistent||0)+metric("Incomplets",summary.incomplete||0)+metric("Incohérents",summary.inconsistent||0)+metric("Audit DG cohérent",summary.decisionAuditConsistent||0)+metric("Audit DG incohérent",summary.decisionAuditInconsistent||0)+metric("Audit DG non vérifié",summary.decisionAuditUnverified||0)+'</div>'+(summary.decisionAuditCoverageLimited?'<p class="notice">La lecture des événements/audits DG a atteint sa limite. Les absences ne sont pas conclues.</p>':'')+(summary.coverageLimited?'<p class="notice">La liste est limitée aux 50 runs les plus récents. Une pagination sera nécessaire pour couvrir l’historique complet.</p>':'')+'</section>'+ (cards||'<section class="card empty">Aucune orchestration COO enregistrée.</section>')+decisionAuditCards+decisionHtml;
   $("view").querySelectorAll("[data-dg-decision]").forEach(button=>button.onclick=async()=>{
    const decision=button.dataset.dgDecision,runId=button.dataset.run,decisionId=button.dataset.decisionId;
    const note=prompt("Motif / justification de la décision DG (minimum 8 caractères) :");
