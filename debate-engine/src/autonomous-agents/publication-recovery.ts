@@ -73,13 +73,13 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
         typeof task.taskId !== "string" || !task.taskId.trim() || seenTaskIds.has(task.taskId) ||
         !["done", "in_progress", "blocked"].includes(String(task.status)) ||
         typeof task.progressPercent !== "number" || !Number.isInteger(task.progressPercent) || task.progressPercent < 0 || task.progressPercent > 100 ||
-        typeof task.blockedReason !== "string" || typeof task.summary !== "string" || typeof task.deliverable !== "string") return null;
+        typeof task.blockedReason !== "string" || typeof task.summary !== "string" || task.summary.trim().length < 10 || typeof task.deliverable !== "string") return null;
     if (!expectedTaskIds.has(task.taskId)) return null;
     seenTaskIds.add(task.taskId);
     const progress = task.progressPercent;
     sumProgress += progress;
     if (task.status === "done") {
-      if (progress !== 100 || task.blockedReason.trim() !== "" || task.deliverable.trim().length < 20) return null;
+      if (progress !== 100 || task.blockedReason.trim() !== "" || task.summary.trim().length < 20 || task.deliverable.trim().length < 20) return null;
     } else {
       if (progress >= 100) return null;
       incompleteCount++;
