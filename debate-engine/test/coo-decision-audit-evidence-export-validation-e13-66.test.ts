@@ -32,7 +32,7 @@ const validJson = () => ({
   decisionCount: 1,
   decidedCount: 1,
   totalEventEvidence: 1,
-  totalAuditEvidence: 0,
+  totalAuditEvidence: 1,
   decisions: [{
     decisionId: "decision-1",
     label: "Decision one",
@@ -41,8 +41,8 @@ const validJson = () => ({
     required: true,
     decidedBy: "reviewer-1",
     decidedAt: "2026-11-29T20:00:00.000Z",
-    evidenceStatus: "matched",
-    evidence: [{ ...ref }],
+    evidenceStatus: "complete",
+    evidence: [{ ...ref }, { ...ref, source: "workspace_audit", id: "audit-1", actorType: null, agentId: null, action: "coo.orchestration.dg_decision", entityType: "coo_run", entityId: "run-1" }],
     evidenceTruncated: false,
   }],
   orphanEvents: [],
@@ -171,4 +171,22 @@ test("E13.66 rejects evidence placed in the wrong orphan source bucket", () => {
   const result = validateCooEvidenceJsonStructure(payload);
   assert.equal(result.valid, false);
   assert.ok(result.errors.includes("orphanEvents[0]:source-mismatch"));
+});
+
+
+test("E13.67 JSON enforces decision state, status, parent scope and exact evidence counts", () => {
+  const pending=validJson(); pending.decidedCount=0; pending.decisions[0].decisionStatus="pending"; pending.decisions[0].decision=null; pending.decisions[0].decidedBy=null; pending.decisions[0].decidedAt=null; pending.decisions[0].evidenceStatus="pending"; pending.decisions[0].evidence=[]; pending.totalEventEvidence=0; pending.totalAuditEvidence=0;
+  assert.equal(validateCooEvidenceJsonStructure(pending).valid,true);
+  const bad=validJson(); bad.decisions[0].decisionStatus="pending";
+  const result=validateCooEvidenceJsonStructure(bad); assert.ok(result.errors.includes("decision[0]:pending-decision")); assert.ok(result.errors.includes("decision[0]:pending-evidenceStatus")); assert.ok(result.errors.includes("decision[0]:pending-evidence"));
+  const mismatch=validJson(); mismatch.decisions[0].evidence[0].decisionId="other"; assert.ok(validateCooEvidenceJsonStructure(mismatch).errors.includes("decision[0].evidence[0]:decisionId-mismatch"));
+  const countMismatch=validJson(); countMismatch.totalEventEvidence=2; assert.ok(validateCooEvidenceJsonStructure(countMismatch).errors.includes("payload:totalEventEvidence-mismatch"));
+});
+test("E13.67 manifest requires matching format extension and nonzero size", () => {
+  const bad={...validManifest("json"),filename:"report.csv",byteLength:0}; const result=validateCooEvidenceManifestStructure(bad);
+  assert.ok(result.errors.includes("manifest:filename-format")); assert.ok(result.errors.includes("manifest:byteLength"));
+});
+test("E13.67 CSV rejects inconsistent decision metadata across repeated evidence rows", () => {
+  const first=csvRow(), second=csvRow(); second[15]="evt-2"; second[8]="changed label";
+  const result=validateCooEvidenceCsvStructure(csv([first,second])); assert.ok(result.errors.includes("csv:row-3:decision-row-mismatch"));
 });

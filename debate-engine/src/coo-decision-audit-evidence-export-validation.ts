@@ -15,9 +15,11 @@ export function validateCooEvidenceManifestStructure(value: unknown): CooEvidenc
   if (!nonEmpty(m.runId)) errors.push("manifest:runId");
   if (m.format !== "json" && m.format !== "csv") errors.push("manifest:format");
   if (!nonEmpty(m.filename) || m.filename.includes("/") || m.filename.includes("\\") || m.filename.includes("..")) errors.push("manifest:filename");
+  if (m.format === "json" && !String(m.filename).endsWith(".json")) errors.push("manifest:filename-format");
+  if (m.format === "csv" && !String(m.filename).endsWith(".csv")) errors.push("manifest:filename-format");
   if (!dateString(m.exportedAt)) errors.push("manifest:exportedAt");
   if (typeof m.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(m.sha256)) errors.push("manifest:sha256");
-  if (!count(m.byteLength)) errors.push("manifest:byteLength");
+  if (!count(m.byteLength) || m.byteLength === 0) errors.push("manifest:byteLength");
   if (!status(m.inventoryStatus)) errors.push("manifest:inventoryStatus");
   for (const key of ["coverageTruncated","orphanEvidenceTruncated","exportTruncated"]) if (!boolean(m[key])) errors.push("manifest:" + key);
   for (const key of ["decisionCount","decidedCount","totalEventEvidence","totalAuditEvidence"]) if (!count(m[key])) errors.push("manifest:" + key);
@@ -49,6 +51,21 @@ function validateRef(value: unknown, label: string, errors: string[]): Record<st
   if (!matchStatus(r.matchStatus)) errors.push(label + ":matchStatus");
   return r;
 }
+const DECISION_STATUSES = ["pending","approved","rejected"] as const;
+const DECISION_EVIDENCE_STATUSES = ["pending","complete","missing_event","missing_audit","missing_both","duplicate_event","duplicate_audit","duplicate_both","mismatch","unverified"] as const;
+function validateDecisionState(decisionStatus: unknown, decision: unknown, decidedBy: unknown, decidedAt: unknown, label: string, errors: string[]): void {
+  if (!DECISION_STATUSES.includes(decisionStatus as typeof DECISION_STATUSES[number])) { errors.push(label + ":decisionStatus"); return; }
+  if (decisionStatus === "pending") {
+    if (decision !== null && decision !== "") errors.push(label + ":pending-decision");
+    if (decidedBy !== null && decidedBy !== "") errors.push(label + ":pending-decidedBy");
+    if (decidedAt !== null && decidedAt !== "") errors.push(label + ":pending-decidedAt");
+  } else {
+    const expected = decisionStatus === "approved" ? "approve" : "reject";
+    if (decision !== expected) errors.push(label + ":decision-status-mismatch");
+    if (!nonEmpty(decidedBy)) errors.push(label + ":decidedBy-required");
+    if (!dateString(decidedAt)) errors.push(label + ":decidedAt-required");
+  }
+}
 export function validateCooEvidenceJsonStructure(value: unknown, manifest?: unknown): CooEvidenceStructureValidation {
   const errors: string[] = [];
   const p = record(value);
@@ -66,34 +83,60 @@ export function validateCooEvidenceJsonStructure(value: unknown, manifest?: unkn
   const events = Array.isArray(p.orphanEvents) ? p.orphanEvents : [];
   const audits = Array.isArray(p.orphanAuditRows) ? p.orphanAuditRows : [];
   if (count(p.decisionCount) && p.decisionCount !== decisions.length) errors.push("payload:decisionCount-mismatch");
-  let decided = 0, eventRefs = events.length, auditRefs = audits.length;
+  const decisionIds = new Set<string>();
+  let decided = 0, eventRefs = events.length, auditRefs = audits.length, anyDecisionEvidenceTruncated = false;
   decisions.forEach((value, index) => {
     const label = "decision[" + index + "]";
     const d = record(value);
     exactKeys(d, JSON_DECISION_KEYS, label, errors);
     if (!nonEmpty(d.decisionId)) errors.push(label + ":decisionId");
-    if (typeof d.label !== "string") errors.push(label + ":label");
-    if (!nonEmpty(d.decisionStatus)) errors.push(label + ":decisionStatus");
+    else if (decisionIds.has(d.decisionId)) errors.push(label + ":duplicate-decisionId");
+    else decisionIds.add(d.decisionId);
+    if (!nonEmpty(d.label)) errors.push(label + ":label");
+    validateDecisionState(d.decisionStatus, d.decision, d.decidedBy, d.decidedAt, label, errors);
     if (d.decision !== null && typeof d.decision !== "string") errors.push(label + ":decision");
     if (!boolean(d.required)) errors.push(label + ":required");
     if (!nullableString(d.decidedBy)) errors.push(label + ":decidedBy");
     if (d.decidedAt !== null && !dateString(d.decidedAt)) errors.push(label + ":decidedAt");
-    if (!nonEmpty(d.evidenceStatus)) errors.push(label + ":evidenceStatus");
+    if (!DECISION_EVIDENCE_STATUSES.includes(d.evidenceStatus as typeof DECISION_EVIDENCE_STATUSES[number])) errors.push(label + ":evidenceStatus");
     if (!Array.isArray(d.evidence)) errors.push(label + ":evidence");
     if (!boolean(d.evidenceTruncated)) errors.push(label + ":evidenceTruncated");
+    if (d.evidenceTruncated === true) anyDecisionEvidenceTruncated = true;
     if (d.decisionStatus === "approved" || d.decisionStatus === "rejected") decided += 1;
     const refs = Array.isArray(d.evidence) ? d.evidence : [];
+    if (d.decisionStatus === "pending") {
+      if (d.evidenceStatus !== "pending") errors.push(label + ":pending-evidenceStatus");
+      if (refs.length) errors.push(label + ":pending-evidence");
+      if (d.evidenceTruncated === true) errors.push(label + ":pending-evidenceTruncated");
+    } else if (d.decisionStatus === "approved" || d.decisionStatus === "rejected") {
+      if (d.evidenceStatus === "pending") errors.push(label + ":decided-evidenceStatus-pending");
+      if (d.evidenceStatus === "complete" && (refs.length !== 2 || refs.filter(r => record(r).source === "agent_event").length !== 1 || refs.filter(r => record(r).source === "workspace_audit").length !== 1 || refs.some(r => record(r).matchStatus !== "matched"))) errors.push(label + ":complete-evidence-contract");
+      if (d.evidenceStatus === "missing_event" && (refs.filter(r => record(r).source === "agent_event").length !== 0 || refs.filter(r => record(r).source === "workspace_audit").length !== 1)) errors.push(label + ":missing-event-contract");
+      if (d.evidenceStatus === "missing_audit" && (refs.filter(r => record(r).source === "agent_event").length !== 1 || refs.filter(r => record(r).source === "workspace_audit").length !== 0)) errors.push(label + ":missing-audit-contract");
+      if (d.evidenceStatus === "missing_both" && refs.length) errors.push(label + ":missing-both-contract");
+      if (d.evidenceStatus === "duplicate_event" && refs.filter(r => record(r).source === "agent_event").length < 2) errors.push(label + ":duplicate-event-contract");
+      if (d.evidenceStatus === "duplicate_audit" && refs.filter(r => record(r).source === "workspace_audit").length < 2) errors.push(label + ":duplicate-audit-contract");
+      if (d.evidenceStatus === "duplicate_both" && (refs.filter(r => record(r).source === "agent_event").length < 2 || refs.filter(r => record(r).source === "workspace_audit").length < 2)) errors.push(label + ":duplicate-both-contract");
+      if (d.evidenceStatus === "mismatch" && !refs.some(r => record(r).matchStatus === "mismatch")) errors.push(label + ":mismatch-contract");
+    }
     refs.forEach((r, refIndex) => {
       const validated = validateRef(r, label + ".evidence[" + refIndex + "]", errors);
       if (validated.source === "agent_event") eventRefs += 1;
       else if (validated.source === "workspace_audit") auditRefs += 1;
+      if (validated.decisionId !== d.decisionId) errors.push(label + ".evidence[" + refIndex + "]:decisionId-mismatch");
+      if (validated.matchStatus === "orphan") errors.push(label + ".evidence[" + refIndex + "]:orphan-in-decision");
     });
   });
-  events.forEach((value, index) => { const validated = validateRef(value, "orphanEvents[" + index + "]", errors); if (validated.source !== "agent_event") errors.push("orphanEvents[" + index + "]:source-mismatch"); });
-  audits.forEach((value, index) => { const validated = validateRef(value, "orphanAuditRows[" + index + "]", errors); if (validated.source !== "workspace_audit") errors.push("orphanAuditRows[" + index + "]:source-mismatch"); });
+  events.forEach((value, index) => { const validated = validateRef(value, "orphanEvents[" + index + "]", errors); if (validated.source !== "agent_event") errors.push("orphanEvents[" + index + "]:source-mismatch"); if (validated.matchStatus !== "orphan") errors.push("orphanEvents[" + index + "]:matchStatus"); });
+  audits.forEach((value, index) => { const validated = validateRef(value, "orphanAuditRows[" + index + "]", errors); if (validated.source !== "workspace_audit") errors.push("orphanAuditRows[" + index + "]:source-mismatch"); if (validated.matchStatus !== "orphan") errors.push("orphanAuditRows[" + index + "]:matchStatus"); });
   if (count(p.decidedCount) && p.decidedCount !== decided) errors.push("payload:decidedCount-mismatch");
   if (count(p.totalEventEvidence) && p.totalEventEvidence < eventRefs) errors.push("payload:totalEventEvidence-underflow");
   if (count(p.totalAuditEvidence) && p.totalAuditEvidence < auditRefs) errors.push("payload:totalAuditEvidence-underflow");
+  if (p.exportTruncated === false && anyDecisionEvidenceTruncated) errors.push("payload:evidence-truncated-flag-mismatch");
+  if (p.exportTruncated === false && count(p.totalEventEvidence) && p.totalEventEvidence !== eventRefs) errors.push("payload:totalEventEvidence-mismatch");
+  if (p.exportTruncated === false && count(p.totalAuditEvidence) && p.totalAuditEvidence !== auditRefs) errors.push("payload:totalAuditEvidence-mismatch");
+  if (p.coverageTruncated === true && p.inventoryStatus === "consistent") errors.push("payload:coverage-status-mismatch");
+  if (p.inventoryStatus === "consistent" && (events.length || audits.length || decisions.some(d => d.decisionStatus !== "pending" && d.evidenceStatus !== "complete"))) errors.push("payload:consistent-status-mismatch");
   if (manifest !== undefined) { const m = record(manifest); compareMetadata(p, m, errors, "payload"); const validation = validateCooEvidenceManifestStructure(manifest); errors.push(...validation.errors); if (m.format !== "json") errors.push("manifest:format-json-required"); }
   return { valid: errors.length === 0, errors };
 }
@@ -139,9 +182,9 @@ export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown
   const headers = parsed.rows[0];
   if (headers.length !== COO_EVIDENCE_STRUCTURE_CSV_HEADERS.length || headers.some((header, index) => header !== COO_EVIDENCE_STRUCTURE_CSV_HEADERS[index])) errors.push("csv:header-mismatch");
   const expected = COO_EVIDENCE_STRUCTURE_CSV_HEADERS.length, dataRows = parsed.rows.slice(1);
-  let runId: string | null = null, exportedAt: string | null = null;
-  const decisionIds = new Set<string>(), decidedIds = new Set<string>();
-  let eventCount = 0, auditCount = 0;
+  let runId: string | null = null, exportedAt: string | null = null, metadataSignature: string | null = null;
+  const decisionIds = new Set<string>(), decidedIds = new Set<string>(), decisionMetadata = new Map<string,string>();
+  let eventCount = 0, auditCount = 0, anyDecisionEvidenceTruncated = false, orphanRows = 0;
   for (const [index, values] of dataRows.entries()) {
     const label = "csv:row-" + (index + 2);
     if (values.length !== expected) { errors.push(label + ":column-count"); continue; }
@@ -154,19 +197,40 @@ export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown
     else if (exportedAt !== values[2]) errors.push(label + ":exportedAt-mismatch");
     if (!status(values[3])) errors.push(label + ":inventoryStatus");
     for (const column of [4,5,6]) if (values[column] !== "true" && values[column] !== "false") errors.push(label + ":boolean-column-" + column);
+    const rowMetadata = values.slice(1,7).join("\u0000");
+    if (metadataSignature === null) metadataSignature = rowMetadata; else if (metadataSignature !== rowMetadata) errors.push(label + ":metadata-mismatch");
+    if (values[9] === "orphan") orphanRows += 1;
     if (values[9] !== "" && !["pending","approved","rejected","orphan"].includes(values[9])) errors.push(label + ":decisionStatus");
+    if (values[9] !== "orphan" && values[9] !== "") validateDecisionState(values[9], values[10] || null, values[12] || null, values[13] || null, label, errors);
+    if (values[9] === "pending" && (values[10] || values[12] || values[13])) errors.push(label + ":pending-decision-fields");
+    if (values[9] === "approved" && values[10] !== "approve" || values[9] === "rejected" && values[10] !== "reject") errors.push(label + ":decision-status-mismatch");
     if (values[11] !== "" && values[11] !== "true" && values[11] !== "false") errors.push(label + ":required");
     if (values[14] !== "" && !["agent_event","workspace_audit"].includes(values[14])) errors.push(label + ":evidenceSource");
     if (values[22] !== "" && !dateString(values[22])) errors.push(label + ":evidenceCreatedAt");
     if (values[23] !== "" && !matchStatus(values[23])) errors.push(label + ":evidenceMatchStatus");
     if (values[24] !== "" && values[24] !== "true" && values[24] !== "false") errors.push(label + ":evidenceTruncated");
+    if (values[24] === "true") anyDecisionEvidenceTruncated = true;
+    if (values[9] === "orphan" && (values[8] || values[10] || values[11] || values[12] || values[13] || values[24])) errors.push(label + ":orphan-decision-fields");
+    if (values[9] === "orphan" && values[23] !== "orphan") errors.push(label + ":orphan-matchStatus");
+    if (values[9] !== "orphan" && values[14] === "" && values.slice(15,24).some(v => v !== "")) errors.push(label + ":empty-source-evidence-fields");
+    if (values[9] === "pending" && values[14] !== "") errors.push(label + ":pending-evidence");
+    if (values[14] === "agent_event" && (values[19] || values[20] || values[21])) errors.push(label + ":agent-event-field-mismatch");
+    if (values[14] === "workspace_audit" && (values[17] || values[18])) errors.push(label + ":workspace-audit-field-mismatch");
     for (const cell of values) if (/^[\u0000-\u001f\u007f\uFEFF]|^\s*[=+\-@]/.test(cell) && !cell.startsWith("'")) errors.push(label + ":formula-risk");
     const id = values[7], decisionStatus = values[9], source = values[14];
-    if (id && decisionStatus !== "orphan") decisionIds.add(id);
+    if (id && decisionStatus !== "orphan") {
+      decisionIds.add(id);
+      const signature = values.slice(8,14).join("\u0000") + "\u0000" + values[24];
+      const prior = decisionMetadata.get(id);
+      if (prior !== undefined && prior !== signature) errors.push(label + ":decision-row-mismatch");
+      else if (prior === undefined) decisionMetadata.set(id, signature);
+    }
     if (id && (decisionStatus === "approved" || decisionStatus === "rejected")) decidedIds.add(id);
     if (source === "agent_event") eventCount += 1;
     if (source === "workspace_audit") auditCount += 1;
   }
+  if (dataRows.length && dataRows[0][3] === "consistent" && dataRows[0][4] === "true") errors.push("csv:coverage-status-mismatch");
+  if (dataRows.length && dataRows[0][3] === "consistent" && orphanRows > 0) errors.push("csv:consistent-status-mismatch");
   if (manifest !== undefined) {
     const m = record(manifest), actual: Record<string, unknown> = {
       runId: runId ?? m.runId, exportedAt: exportedAt ?? m.exportedAt, inventoryStatus: dataRows[0]?.[3] ?? m.inventoryStatus,
@@ -184,6 +248,7 @@ export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown
     } else {
       if (eventCount !== m.totalEventEvidence) errors.push("csv:event-count-mismatch");
       if (auditCount !== m.totalAuditEvidence) errors.push("csv:audit-count-mismatch");
+      if (anyDecisionEvidenceTruncated) errors.push("csv:evidence-truncated-flag-mismatch");
     }
   }
   return { valid: errors.length === 0, errors };
