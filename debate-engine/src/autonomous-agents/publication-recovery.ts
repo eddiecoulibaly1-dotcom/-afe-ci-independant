@@ -55,14 +55,25 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
   if (!Array.isArray(result.task_results)) return null;
   const tasks = result.task_results as Array<Record<string, unknown>>;
   let blockedCount = 0, incompleteCount = 0, sumProgress = 0;
+  const seenTaskIds = new Set<string>();
   for (const task of tasks) {
-    if (!task || !["done", "in_progress", "blocked"].includes(String(task.status))) return null;
-    const progress = Math.max(0, Math.min(100, Math.trunc(Number(task.progressPercent) || 0)));
+    if (!task || !hasExactKeys(task, ["taskId", "status", "progressPercent", "blockedReason", "summary", "deliverable"]) ||
+        typeof task.taskId !== "string" || !task.taskId.trim() || seenTaskIds.has(task.taskId) ||
+        !["done", "in_progress", "blocked"].includes(String(task.status)) ||
+        typeof task.progressPercent !== "number" || !Number.isInteger(task.progressPercent) || task.progressPercent < 0 || task.progressPercent > 100 ||
+        typeof task.blockedReason !== "string" || typeof task.summary !== "string" || typeof task.deliverable !== "string") return null;
+    seenTaskIds.add(task.taskId);
+    const progress = task.progressPercent;
     sumProgress += progress;
-    if (task.status === "done" && progress !== 100) return null;
-    if (task.status !== "done") {
+    if (task.status === "done") {
+      if (progress !== 100 || task.blockedReason.trim() !== "" || task.deliverable.trim().length < 20) return null;
+    } else {
+      if (progress >= 100) return null;
       incompleteCount++;
-      if (task.status === "blocked") blockedCount++;
+      if (task.status === "blocked") {
+        if (!task.blockedReason.trim()) return null;
+        blockedCount++;
+      } else if (task.blockedReason.trim() !== "") return null;
     }
   }
   const progressPercent = tasks.length ? Math.round(sumProgress / tasks.length) : 100;
