@@ -38,11 +38,11 @@ const event = (event_type: string, payload: Record<string, unknown> = {}, create
   ({ mission_id: missionId, workspace_id: workspaceId, event_type, payload: { publicationId, ...cloneFixture(payload) }, created_at });
 const deliverablesPayload = (result: any) => ({publicationId,summary:result.summary,analysis:result.analysis,deliverables:result.deliverables,taskDeliverables:result.task_results.map((x:any)=>({taskId:x.taskId,status:x.status,deliverable:x.deliverable,summary:x.summary})),risks:result.risks,assumptions:result.assumptions});
 const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic_independent_evidence_gate",semanticReviewerType:"independent_ai_semantic_reviewer",deterministicGate:reviewReport.deterministicGate};
-const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
-const resultPartialFixture = () => ({...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
+const resultCompleteFixture = () => ({...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
+const resultPartialFixture = () => ({...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
   id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
-  result: {...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
+  result: {...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
 const completeEvents = () => [
   event("mission.deliverables.submitted", deliverablesPayload(resultCompleteFixture())),
@@ -52,7 +52,7 @@ const completeEvents = () => [
 const partialMission = () => ({
   id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }, { id: "task-2", title: "Task 2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
   blocked_reason: "External prerequisite missing.",
-  result: {...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
+  result: {...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
 const partialEvents = () => [
   event("mission.deliverables.submitted", deliverablesPayload(resultPartialFixture())),
@@ -474,6 +474,7 @@ test("partial recovery accepts a consistent in-progress task without a blocker",
   const mission = partialMission();
   mission.result.task_results[1].status = "in_progress";
   mission.result.task_results[1].blockedReason = "";
+  mission.result.task_results[1].progressPercent = 20;
   mission.result.blocked_task_count = 0;
   mission.blocked_reason = "Exécution partielle : 1 tâche(s) restent à terminer.";
   const events = partialEvents();
