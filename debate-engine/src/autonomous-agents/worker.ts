@@ -152,11 +152,14 @@ async function reconcileCommittedPublication(claim:Claim):Promise<{complete:bool
   const complete=result.coo_review?.status==="pending"&&result.coo_review?.closureEligible===false&&result.execution_state!=="partial";
   const partial=result.execution_state==="partial";
   if(!complete&&!partial)return null;
-  const events=await db<any[]>("afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&mission_id=eq."+encodeURIComponent(claim.mission_id)+"&event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=event_type,payload&limit=500");
-  const count=(type:string)=>events.filter(event=>event.event_type===type&&event.payload?.publicationId===publicationId).length;
-  if(count("mission.deliverables.submitted")!==1||count("mission.evidence.reviewed")!==1)return null;
-  if(complete&&count("mission.awaiting_coo_validation")!==1)return null;
-  if(partial&&(count("mission.awaiting_coo_validation")!==0||!events.some(event=>event.event_type==="coo.tasks.incomplete"&&event.payload?.atomic===true)))return null;
+  const events=await db<any[]>("afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&mission_id=eq."+encodeURIComponent(claim.mission_id)+"&event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=event_type,payload,created_at&limit=500");
+  const publicationEvents=(type:string)=>events.filter(event=>event.event_type===type&&event.payload?.publicationId===publicationId);
+  const deliverables=publicationEvents("mission.deliverables.submitted"),reviews=publicationEvents("mission.evidence.reviewed");
+  if(deliverables.length!==1||reviews.length!==1||deliverables[0].created_at!==reviews[0].created_at)return null;
+  const publishedAt=deliverables[0].created_at;
+  const handoffs=publicationEvents("mission.awaiting_coo_validation");
+  if(complete&&(handoffs.length!==1||handoffs[0].created_at!==publishedAt))return null;
+  if(partial&&(handoffs.length!==0||!events.some(event=>event.event_type==="coo.tasks.incomplete"&&event.payload?.atomic===true&&event.created_at===publishedAt)))return null;
   return {complete,publicationId,blockedCount:Math.max(0,Number(result.blocked_task_count)||0),progressPercent:Math.max(0,Math.min(100,Number(mission.progress_percent)||0))};
  }catch{return null;}
 }
