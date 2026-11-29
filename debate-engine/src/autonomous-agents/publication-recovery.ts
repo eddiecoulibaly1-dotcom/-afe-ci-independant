@@ -25,6 +25,67 @@ export type RecoveredPublication = {
   progressPercent: number;
 };
 
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return "{" + Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + canonicalJson(record[key])).join(",") + "}";
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+function sameJson(left: unknown, right: unknown): boolean {
+  return canonicalJson(left) === canonicalJson(right);
+}
+function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean, mission: PublicationRecoveryMission): {
+  blockedCount: number; incompleteCount: number; progressPercent: number;
+} | null {
+  if (!Array.isArray(result.task_results)) return null;
+  const tasks = result.task_results as Array<Record<string, unknown>>;
+  let blockedCount = 0, incompleteCount = 0, sumProgress = 0;
+  for (const task of tasks) {
+    if (!task || !["done", "in_progress", "blocked"].includes(String(task.status))) return null;
+    const progress = Math.max(0, Math.min(100, Math.trunc(Number(task.progressPercent) || 0)));
+    sumProgress += progress;
+    if (task.status === "done" && progress !== 100) return null;
+    if (task.status !== "done") {
+      incompleteCount++;
+      if (task.status === "blocked") blockedCount++;
+    }
+  }
+  const progressPercent = tasks.length ? Math.round(sumProgress / tasks.length) : 100;
+  if (complete) {
+    if (incompleteCount !== 0 || blockedCount !== 0 || progressPercent !== 100 || Number(mission.progress_percent) !== 100) return null;
+  } else {
+    if (incompleteCount === 0 || Number(result.blocked_task_count) !== blockedCount ||
+        Number(result.mission_progress_percent) !== progressPercent || Number(mission.progress_percent) !== progressPercent) return null;
+  }
+  return { blockedCount, incompleteCount, progressPercent };
+}
+function validateDeliverablesPayload(result: Record<string, unknown>, payload: Record<string, unknown>): boolean {
+  const taskResults = Array.isArray(result.task_results) ? result.task_results as Array<Record<string, unknown>> : null;
+  if (!taskResults || typeof result.summary !== "string" || typeof result.analysis !== "string" || !Array.isArray(result.deliverables)) return false;
+  const expectedTaskDeliverables = taskResults.map(task => ({
+    taskId: task.taskId, status: task.status, deliverable: task.deliverable, summary: task.summary,
+  }));
+  return payload.summary === result.summary && payload.analysis === result.analysis &&
+    sameJson(payload.deliverables, result.deliverables) &&
+    sameJson(payload.risks, Array.isArray(result.risks) ? result.risks : []) &&
+    sameJson(payload.assumptions, Array.isArray(result.assumptions) ? result.assumptions : []) &&
+    sameJson(payload.taskDeliverables, expectedTaskDeliverables);
+}
+function validateReviewPayload(payload: Record<string, unknown>): boolean {
+  return ["accepted", "revision_required", "rejected"].includes(String(payload.verdict)) &&
+    typeof payload.reviewerAgentId === "string" && payload.reviewerAgentId.trim().length > 0 &&
+    payload.closureEligible === false && Array.isArray(payload.findings) &&
+    payload.semanticReview !== null && typeof payload.semanticReview === "object";
+}
+function validateCompleteReviewResult(result: Record<string, unknown>, payload: Record<string, unknown>): boolean {
+  const review = result.coo_review as Record<string, unknown> | null | undefined;
+  const independent = review?.independentReview as Record<string, unknown> | null | undefined;
+  if (!review || review.status !== "pending" || review.closureEligible !== false || !independent) return false;
+  return ["verdict", "reviewerAgentId", "findings", "semanticReview", "closureEligible"].every(key => sameJson(payload[key], independent[key]));
+}
+
 const DELIVERABLE_EVENT = "mission.deliverables.submitted";
 const REVIEW_EVENT = "mission.evidence.reviewed";
 const COO_HANDOFF_EVENT = "mission.awaiting_coo_validation";
@@ -57,29 +118,29 @@ export function verifyCommittedPublicationSnapshot(
   if (allEvents.some(event => !event || event.mission_id !== expectedScope.missionId || event.workspace_id !== expectedScope.workspaceId)) return null;
   // The worker requests one row above the ceiling; a full sentinel page means the read may be truncated.
   if (allEvents.length > 500) return null;
+  const taskSnapshot = validateTaskSnapshot(result, complete, mission);
+  if (!taskSnapshot) return null;
   const correlated = (eventType: string) => allEvents.filter(
     event => event.event_type === eventType && event.payload?.publicationId === publicationId,
   );
   const deliverables = correlated(DELIVERABLE_EVENT);
   const reviews = correlated(REVIEW_EVENT);
   if (deliverables.length !== 1 || reviews.length !== 1) return null;
+  if (!deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) || !validateReviewPayload(reviews[0].payload)) return null;
+  if (complete && !validateCompleteReviewResult(result, reviews[0].payload)) return null;
   const publishedAt = deliverables[0].created_at;
   if (typeof publishedAt !== "string" || !publishedAt || reviews[0].created_at !== publishedAt) return null;
 
   const handoffs = correlated(COO_HANDOFF_EVENT);
-  if (complete && (handoffs.length !== 1 || handoffs[0].created_at !== publishedAt)) return null;
+  if (complete && (handoffs.length !== 1 || handoffs[0].created_at !== publishedAt || handoffs[0].payload?.reviewStatus !== "pending" || handoffs[0].payload?.closureEligible !== false)) return null;
   if (partial) {
     const incomplete = correlated(INCOMPLETE_EVENT);
-    if (handoffs.length !== 0 || incomplete.length !== 1 ||
-        incomplete[0].payload?.atomic !== true || incomplete[0].created_at !== publishedAt) return null;
+    const incompletePayload = incomplete[0]?.payload;
+    if (handoffs.length !== 0 || incomplete.length !== 1 || incompletePayload?.atomic !== true || incomplete[0].created_at !== publishedAt ||
+        Number(incompletePayload.blockedCount) !== taskSnapshot.blockedCount || Number(incompletePayload.progressPercent) !== taskSnapshot.progressPercent ||
+        !Array.isArray(incompletePayload.incompleteTasks) || incompletePayload.incompleteTasks.length !== taskSnapshot.incompleteCount ||
+        typeof incompletePayload.reason !== "string" || !incompletePayload.reason.trim() || incompletePayload.reason !== mission.blocked_reason) return null;
   }
 
-  const blockedRaw = Number(result.blocked_task_count);
-  const progressRaw = Number(mission.progress_percent);
-  return {
-    complete,
-    publicationId,
-    blockedCount: Number.isFinite(blockedRaw) ? Math.max(0, Math.trunc(blockedRaw)) : 0,
-    progressPercent: Number.isFinite(progressRaw) ? Math.max(0, Math.min(100, Math.trunc(progressRaw))) : 0,
-  };
+  return { complete, publicationId, blockedCount: taskSnapshot.blockedCount, progressPercent: taskSnapshot.progressPercent };
 }
