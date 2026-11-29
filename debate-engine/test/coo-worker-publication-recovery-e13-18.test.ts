@@ -44,7 +44,7 @@ const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic
 const resultCompleteFixture = () => ({...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
 const resultPartialFixture = () => ({...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
-  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
+  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", created_by: "user-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
   blocked_reason: "Livrables soumis — validation indépendante et décision COO requises avant clôture.",
   result: {...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
@@ -54,7 +54,7 @@ const completeEvents = () => [
   event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false,atomic:true,deliverableCount:1,taskCount:1}),
 ];
 const partialMission = () => ({
-  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1" }, { id: "task-2", title: "Task 2", taskKey: "task-key-2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
+  id: missionId, workspace_id: workspaceId, agent_id: "executor-018", department_id: "department-018", created_by: "user-018", updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1", taskKey: "task-key-1" }, { id: "task-2", title: "Task 2", taskKey: "task-key-2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
   blocked_reason: "Blocages à traiter : Task 2",
   result: {...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
@@ -67,7 +67,7 @@ const operationalTaskRows = (mission: any) => (Array.isArray(mission.input_conte
   const task = (Array.isArray(mission.result?.task_results) ? mission.result.task_results : []).find((item: any) => item.taskId === expectedTask.id);
   return {
     id: expectedTask.id, workspace_id: mission.workspace_id, mission_id: mission.id,
-    department_id: mission.department_id, assigned_agent_id: mission.agent_id, coo_task_key: expectedTask.taskKey ?? null,
+    department_id: mission.department_id, assigned_agent_id: mission.agent_id, coo_task_key: expectedTask.taskKey ?? null, created_by: mission.created_by, created_at: publishedAt,
     title: expectedTask.title, description: expectedTask.description ?? "",
     status: task?.status ?? "in_progress", progress_percent: task?.progressPercent ?? 0,
     blocked_reason: task?.status === "blocked" ? task.blockedReason.slice(0, 3000) : null,
@@ -758,7 +758,7 @@ test("recovery rejects deterministic review task references outside the declared
 
 test("worker recovery query includes the declared COO task catalogue", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
-  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,created_by,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
   assert.ok(worker.includes("afe_operational_tasks?workspace_id=eq."));
   assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id},operationalTasks)"));
   assert.ok(worker.includes("deterministicGate:report"));
@@ -820,7 +820,7 @@ test("E13.40 partial recovery reconciles blocked and in-progress operational tas
 });
 
 test("E13.40 worker reads operational task state fields needed for post-commit recovery", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 
@@ -864,7 +864,7 @@ test("E13.41 partial recovery requires transaction-matched task updates and clea
 });
 
 test("E13.41 worker reads task update timestamp and exception columns for recovery validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.41 atomic publication clears completion exceptions and stamps task rows inside the same transaction", () => {
@@ -900,7 +900,7 @@ test("E13.42 partial recovery requires mission updated_at to match the publicati
 });
 
 test("E13.42 worker reads the mission update timestamp for recovery validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,created_by,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
 });
 
 test("E13.42 atomic publication updates the mission timestamp in the same transaction as the publication event", () => {
@@ -940,7 +940,7 @@ test("E13.43 partial recovery rejects changed metadata for blocked and in-progre
 });
 
 test("E13.43 worker reads task title and description for recovery metadata validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.43 atomic dispatch persists task catalogue title and description", () => {
@@ -1015,8 +1015,8 @@ test("E13.44 legacy task catalog without a stable key requires a null persisted 
 });
 
 test("E13.44 worker selects assignment and stable-key fields for read-only recovery", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,created_by,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.44 atomic COO dispatch persists task key, department and assigned agent", () => {
@@ -1026,4 +1026,42 @@ test("E13.44 atomic COO dispatch persists task key, department and assigned agen
   assert.ok(taskDispatchMigration.includes("assigned_agent_id"));
   assert.ok(taskDispatchMigration.includes("p_department_id"));
   assert.ok(taskDispatchMigration.includes("p_director_id"));
+});
+
+test("E13.45 recovery reconciles operational task creator provenance", () => {
+  const valid = completeMission();
+  assert.equal(verifyPublicationSnapshot(valid, completeEvents())?.complete, true);
+
+  const mismatch = completeMission();
+  const rows = operationalTaskRows(mismatch);
+  rows[0].created_by = "other-user";
+  assert.equal(verifyPublicationSnapshot(mismatch, completeEvents(), rows), null);
+});
+
+test("E13.45 recovery rejects task rows created after the atomic publication", () => {
+  const mission = completeMission();
+  const rows = operationalTaskRows(mission);
+  rows[0].created_at = "2026-11-29T06:00:01.000Z";
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows), null);
+
+  rows[0].created_at = "invalid-timestamp";
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows), null);
+});
+
+test("E13.45 legacy mission without creator preserves task creator compatibility", () => {
+  const mission = completeMission();
+  mission.created_by = null;
+  const rows = operationalTaskRows(mission);
+  rows[0].created_by = "legacy-task-creator";
+  assert.equal(verifyPublicationSnapshot(mission, completeEvents(), rows)?.complete, true);
+});
+
+test("E13.45 worker reads mission and operational task creation provenance", () => {
+  assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,created_by,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+});
+
+test("E13.45 atomic COO dispatch binds mission and task creator", () => {
+  assert.ok(taskDispatchMigration.includes("created_by"));
+  assert.ok(taskDispatchMigration.includes("p_created_by"));
 });
