@@ -96,3 +96,28 @@ test("integrates lease/fencing findings into run reconciliation", () => {
   assert.equal(finding?.runId, "run-1");
   assert.equal(finding?.missionId, "m1");
 });
+
+
+test("flags worker-attributed mutation without fencing token", () => {
+  const report = buildCooLeaseFencingIntegrityReport({ events: [
+    claim("claim", "m1", "worker-a", 5, at(0), at(5)),
+    { id: "write", mission_id: "m1", event_type: "mission.task_updated", created_at: at(1), payload: { workerId: "worker-a" } }
+  ] });
+  assert.ok(report.findings.some(f => f.code === "COO_LEASE_MUTATION_FENCING_TOKEN_MISSING"));
+});
+
+test("uses the acquired lease expiry when a mutation omits its expiry field", () => {
+  const report = buildCooLeaseFencingIntegrityReport({ events: [
+    claim("claim", "m1", "worker-a", 5, at(0), at(1)),
+    { id: "write", mission_id: "m1", event_type: "mission.task_updated", created_at: at(2), payload: { workerId: "worker-a", fencingToken: 5 } }
+  ] });
+  assert.ok(report.findings.some(f => f.code === "COO_LEASE_EXPIRED_AT_MUTATION"));
+});
+
+test("flags malformed fencing token on a lease-context mutation", () => {
+  const report = buildCooLeaseFencingIntegrityReport({ events: [
+    claim("claim", "m1", "worker-a", 5, at(0), at(5)),
+    { id: "write", mission_id: "m1", event_type: "mission.task_updated", created_at: at(1), payload: { workerId: "worker-a", fencingToken: "not-a-number" } }
+  ] });
+  assert.ok(report.findings.some(f => f.code === "COO_LEASE_MUTATION_FENCING_TOKEN_INVALID"));
+});
