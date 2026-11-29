@@ -20,7 +20,7 @@ export type CooLeaseFencingFinding = {
 
 type RecordValue = Record<string, unknown>;
 
-const TOKEN_FIELDS = ["fencingToken", "fencing_token", "fenceToken", "fence_token", "leaseToken", "lease_token"] as const;
+const TOKEN_FIELDS = ["fencingToken", "fencing_token", "fenceToken", "fence_token"] as const;
 const OWNER_FIELDS = ["leaseOwner", "lease_owner", "workerId", "worker_id", "claimedBy", "claimed_by", "leaseHolder", "lease_holder", "ownerId", "owner_id"] as const;
 const EXPIRY_FIELDS = ["leaseExpiresAt", "lease_expires_at", "leaseUntil", "lease_until", "leaseExpiry", "lease_expiry", "expiresAt", "expires_at"] as const;
 
