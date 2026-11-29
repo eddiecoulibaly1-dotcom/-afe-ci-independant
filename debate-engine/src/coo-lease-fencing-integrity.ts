@@ -99,17 +99,28 @@ export function buildCooLeaseFencingIntegrityReport(input: {
     claimsByMission.set(item.missionId!, group);
     const owner = readString(item.payload, OWNER_FIELDS);
     const token = readToken(item.payload);
-    if (owner && !token.present) {
+    if (!owner) {
+      add({
+        code: "COO_LEASE_CLAIM_WORKER_ID_MISSING",
+        severity: "medium",
+        missionIds: [item.missionId!],
+        eventIds: item.event.id ? [item.event.id] : [],
+        title: "Attribution de lease sans identifiant worker",
+        details: "L'événement d'acquisition/renouvellement ne permet pas d'identifier le propriétaire du lease.",
+        recommendation: "Persistir l'identifiant worker/lease owner pour chaque acquisition et renouvellement."
+      });
+    }
+    if (!token.present) {
       add({
         code: "COO_LEASE_CLAIM_FENCING_TOKEN_MISSING",
         severity: "medium",
         missionIds: [item.missionId!],
         eventIds: item.event.id ? [item.event.id] : [],
         title: "Attribution de lease sans fencing token",
-        details: "Un événement d'acquisition/renouvellement de lease identifie un worker mais ne fournit aucun fencing token.",
+        details: "Un événement d'acquisition/renouvellement de lease ne fournit aucun fencing token.",
         recommendation: "Persistir un fencing token monotone sur chaque acquisition et vérifier sa valeur côté écriture avant toute reprise."
       });
-    } else if (token.present && token.token === undefined) {
+    } else if (token.token === undefined) {
       add({
         code: "COO_LEASE_FENCING_TOKEN_INVALID",
         severity: severity(partial),
