@@ -117,6 +117,40 @@ function buildRecoveryEvidenceSources(result: Record<string, unknown>): Map<stri
   }
   return sources;
 }
+function validateDeterministicGateConsistency(gate: Record<string, unknown>, publishedAt: string): boolean {
+  if (!Array.isArray(gate.findings) || !gate.findings.every(validDeterministicFinding) || !Array.isArray(gate.qualityChecks)) return false;
+  const checks = gate.qualityChecks as Array<Record<string, unknown>>;
+  const criteria = new Set<string>();
+  let passedCount = 0;
+  for (const rawCheck of checks) {
+    if (!rawCheck || typeof rawCheck !== "object" || Array.isArray(rawCheck) ||
+        !Object.keys(rawCheck).every(key => ["criterion", "passed", "detail"].includes(key)) ||
+        typeof rawCheck.criterion !== "string" || !rawCheck.criterion.trim() || criteria.has(rawCheck.criterion) ||
+        typeof rawCheck.passed !== "boolean" || typeof rawCheck.detail !== "string" || !rawCheck.detail.trim()) return false;
+    criteria.add(rawCheck.criterion);
+    if (rawCheck.passed) passedCount++;
+  }
+  const expectedScore = Math.round(passedCount / Math.max(checks.length, 1) * 100);
+  if (gate.qualityScore !== expectedScore) return false;
+  const gateReviewedAt = gate.reviewedAt;
+  if (typeof gateReviewedAt !== "string" || !Number.isFinite(Date.parse(gateReviewedAt)) ||
+      new Date(gateReviewedAt).toISOString() !== gateReviewedAt || Date.parse(gateReviewedAt) > Date.parse(publishedAt)) return false;
+  const failedChecks = checks.filter(check => check.passed === false);
+  for (const check of failedChecks) {
+    const code = `QUALITY_${String(check.criterion).toUpperCase()}`;
+    const matching = (gate.findings as Array<Record<string, unknown>>).filter(finding => finding.code === code);
+    if (matching.length !== 1 || matching[0].severity !== "major" || matching[0].message !== check.detail) return false;
+  }
+  for (const finding of gate.findings as Array<Record<string, unknown>>) {
+    if (typeof finding.code === "string" && finding.code.startsWith("QUALITY_")) {
+      const check = failedChecks.find(item => `QUALITY_${String(item.criterion).toUpperCase()}` === finding.code);
+      if (!check || finding.severity !== "major" || finding.message !== check.detail) return false;
+    }
+  }
+  const expectedVerdict = gate.findings.some(finding => finding.severity === "blocking") ? "rejected" :
+    gate.findings.length > 0 ? "revision_required" : "accepted";
+  return gate.verdict === expectedVerdict;
+}
 function validateSemanticReviewEvidence(payload: Record<string, unknown>, result: Record<string, unknown>, publishedAt: string, scope: PublicationRecoveryScope): boolean {
   const semantic = payload.semanticReview as Record<string, unknown> | null | undefined;
   const gate = payload.deterministicGate as Record<string, unknown> | null | undefined;
@@ -126,14 +160,13 @@ function validateSemanticReviewEvidence(payload: Record<string, unknown>, result
       gate.workspaceId !== scope.workspaceId || gate.missionId !== scope.missionId ||
       gate.submittingAgentId !== payload.submittingAgentId ||
       gate.reviewerAgentId !== "system:independent-evidence-gate" || gate.closureEligible !== false ||
-      !Number.isInteger(gate.qualityScore) || Number(gate.qualityScore) < 0 || Number(gate.qualityScore) > 100 ||
-      !Array.isArray(gate.qualityChecks) || !Array.isArray(gate.findings) || !gate.findings.every(validDeterministicFinding)) return false;
+      !validateDeterministicGateConsistency(gate, publishedAt)) return false;
   const provider = semantic.reviewerProvider;
   const model = semantic.reviewerModel;
   const reviewedAt = semantic.reviewedAt;
   if ((provider !== "openai" && provider !== "gemini") || typeof model !== "string" || !model.trim() ||
       semantic.reviewerId !== `system:semantic-review:${provider}:${model}` ||
-      semantic.citationsVerified !== true || semantic.closureEligible !== false ||
+      !validVerdict(semantic.verdict) || semantic.citationsVerified !== true || semantic.closureEligible !== false ||
       typeof reviewedAt !== "string" || !Number.isFinite(Date.parse(reviewedAt)) || new Date(reviewedAt).toISOString() !== reviewedAt ||
       !Number.isFinite(Date.parse(publishedAt)) || Date.parse(reviewedAt) > Date.parse(publishedAt) ||
       !Array.isArray(semantic.findings) || !Array.isArray(payload.findings)) return false;
@@ -166,7 +199,10 @@ function validateSemanticReviewEvidence(payload: Record<string, unknown>, result
       citations: rawFinding.citations,
     });
   }
-  return sameJson(payload.findings, [...gate.findings, ...expectedAiFindings]);
+  const hasBlockingSemanticFinding = (semantic.findings as Array<Record<string, unknown>>).some(finding => finding.severity === "blocking");
+  const hasMajorSemanticFinding = (semantic.findings as Array<Record<string, unknown>>).some(finding => finding.severity === "major");
+  if ((hasBlockingSemanticFinding && semantic.verdict !== "rejected") || (hasMajorSemanticFinding && semantic.verdict === "accepted")) return false;
+  return sameJson(payload.findings, [...(gate.findings as Array<Record<string, unknown>>), ...expectedAiFindings]);
 }
 function validateReviewPayload(payload: Record<string, unknown>, result: Record<string, unknown>, publishedAt: string, scope: PublicationRecoveryScope): boolean {
   const semantic = payload.semanticReview as Record<string, unknown> | null | undefined;
