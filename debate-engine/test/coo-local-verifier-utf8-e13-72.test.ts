@@ -5,7 +5,7 @@ import { decodeCooEvidenceUtf8 } from "../src/coo-local-verifier-utf8.js";
 import { COO_HTML } from "../src/coo-platform.js";
 
 test("E13.72 strict UTF-8 decoding preserves accented, supplementary and multiline text", () => {
-  const expected = "Décision DG — Côte d’Ivoire 🇨🇮\\nRéférence: é, ñ, 𐍈";
+  const expected = "Décision DG — Côte d’Ivoire 🇨🇮\nRéférence: é, ñ, 𐍈";
   assert.equal(decodeCooEvidenceUtf8(new TextEncoder().encode(expected)), expected);
 });
 
