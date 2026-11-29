@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const workerUrl = new URL("../src/autonomous-agents/worker.ts", import.meta.url);
+const publicationMigrationUrl = new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql", import.meta.url);
+const taskSyncMigrationUrl = new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url);
+const evidencePreservationMigrationUrl = new URL("../supabase/migrations/20261129053138_afe_ci_coo_atomic_result_publication_e13_15_evidence_preservation.sql", import.meta.url);
 
 test("mission worker requires a substantive summary, analysis and concrete deliverables before completion", async () => {
   const source = await readFile(workerUrl, "utf8");
@@ -10,51 +13,50 @@ test("mission worker requires a substantive summary, analysis and concrete deliv
   assert.match(source, /synthèse opérationnelle vérifiable est obligatoire/);
   assert.match(source, /Analyse insuffisante/);
   assert.match(source, /Livrable absent ou trop sommaire/);
-  assert.equal((source.match(/validateMissionDeliverables\(output\)/g) ?? []).length, 2);
+  assert.equal((source.match(/validateMissionDeliverables\\(output\\)/g) ?? []).length, 2);
 });
 
 test("a completed operational task must provide a concrete task-level deliverable", async () => {
   const source = await readFile(workerUrl, "utf8");
-  assert.match(source, /deliverable:\s*string/);
-  assert.match(source, /deliverable:\{type:"string"\}/);
+  assert.match(source, /deliverable:\\s*string/);
+  assert.match(source, /deliverable:\\{type:"string"\\}/);
   assert.match(source, /Chaque tâche terminée doit fournir un livrable concret/);
   assert.match(source, /Chaque tâche terminée doit fournir un livrable concret : /);
 });
 
-test("worker records deliverable evidence before task synchronization and COO review", async () => {
+test("deliverables, independent review, task state and COO handoff use one atomic publication RPC", async () => {
   const source = await readFile(workerUrl, "utf8");
-  assert.match(source, /async function recordMissionDeliverables/);
-  assert.match(source, /event_type:"mission\.deliverables\.submitted"/);
-  assert.match(source, /taskDeliverables:/);
-  assert.ok((source.match(/await recordMissionDeliverables\(claim,output\)/g) ?? []).length >= 2);
+  const migration = await readFile(publicationMigrationUrl, "utf8");
+  const evidencePreservation = await readFile(evidencePreservationMigrationUrl, "utf8");
+  assert.match(source, /function missionDeliverablesEventPayload/);
+  assert.match(source, /function missionReviewEventPayload/);
+  assert.match(source, /rpc\\/publish_coo_mission_results_atomic/);
+  assert.match(source, /isTransientAtomicPublicationError/);
+  assert.match(source, /await db<any>\\(\\"rpc\\/publish_coo_mission_results_atomic\\",publicationRequest\\)/);
+  assert.equal((source.match(/const reviewReport=await recordMissionReview\\(claim,mission,output,provider\\)/g) ?? []).length, 2);
+  assert.equal((source.match(/await syncCooTaskResults\\(claim,mission,output,reviewReport,heartbeat\\)/g) ?? []).length, 2);
+  assert.equal(source.includes("await recordMissionDeliverables(claim,output)"), false);
   assert.equal(source.includes("finish_afe_agent_mission"), false);
-  const submitted = source.indexOf("await recordMissionDeliverables(claim,output)");
-  assert.ok(submitted >= 0 && submitted < source.indexOf("syncCooTaskResults(claim,mission,output,heartbeat)"));
-  assert.match(source, /mission\.awaiting_coo_validation/);
+  assert.match(migration, /mission\\.deliverables\\.submitted/);
+  assert.match(migration, /mission\\.evidence\\.reviewed/);
+  assert.match(migration, /mission\\.awaiting_coo_validation/);
+  assert.match(migration, /apply_coo_task_results_atomic/);
+  assert.match(evidencePreservation, /completion_evidence=CASE WHEN x\\.value->>\\'status\\'=\\'done\\' THEN/);
+  assert.match(evidencePreservation, /ELSE t\\.completion_evidence END/);
+  assert.match(evidencePreservation, /completion_exception_reason=CASE WHEN x\\.value->>\\'status\\'=\\'done\\' THEN NULL ELSE t\\.completion_exception_reason END/);
+  assert.match(migration, /lease_token=NULL,lease_expires_at=NULL/);
+  assert.match(migration, /m\\.result=p_mission_result/);
+  assert.match(migration, /idempotent/);
 });
 
-test("incomplete or blocked COO tasks cannot be silently marked as completed", async () => {
+test("partial or blocked task results are atomically paused and not handed to COO validation", async () => {
   const source = await readFile(workerUrl, "utf8");
-  const migrationUrl = new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url);
-  const migration = await readFile(migrationUrl, "utf8");
-  assert.match(source, /Le résultat de mission ne couvre pas toutes les tâches COO attendues/);
-  assert.match(source, /rpc\/apply_coo_task_results_atomic/);
-  assert.match(migration, /status='paused'/);
-  assert.match(migration, /coo\.tasks\.incomplete/);
-  assert.match(migration, /v_status|st<>'done'/);
-});
-
-test("independent evidence review is recorded before task synchronization in both worker paths", async () => {
-  const source = await readFile(workerUrl, "utf8");
-  assert.match(source, /import \{ reviewMissionEvidence \} from "\.\/review\.js"/);
-  assert.match(source, /const INDEPENDENT_REVIEWER_ID = "system:independent-evidence-gate"/);
-  assert.match(source, /event_type:"mission\.evidence\.reviewed"/);
-  assert.match(source, /semanticReviewerType:"independent_ai_semantic_reviewer"/);
-  assert.equal((source.match(/await recordMissionReview\(claim,mission,output,provider\)/g) ?? []).length, 2);
-  assert.match(source, /AI review is advisory evidence/);
-  const reviewCall = source.indexOf("await recordMissionReview(claim,mission,output,provider)");
-  const taskSync = source.indexOf("const taskSync=await syncCooTaskResults", reviewCall);
-  assert.ok(reviewCall >= 0 && taskSync > reviewCall);
-  assert.equal(source.includes("finish_afe_agent_mission"), false);
-  assert.match(source, /status:"paused",result:pendingResult/);
+  const migration = await readFile(publicationMigrationUrl, "utf8");
+  const taskSyncMigration = await readFile(taskSyncMigrationUrl, "utf8");
+  assert.match(source, /execution_state:"partial"/);
+  assert.match(source, /blocked_task_count/);
+  assert.match(source, /mission_progress_percent/);
+  assert.match(taskSyncMigration, /coo\\.tasks\\.incomplete/);
+  assert.match(migration, /p_submission_mode='partial'/);
+  assert.match(migration, /p_submission_mode='awaiting_validation'/);
 });
