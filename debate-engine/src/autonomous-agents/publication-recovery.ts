@@ -7,6 +7,7 @@ export type PublicationRecoveryMission = {
   lease_token?: unknown;
   lease_expires_at?: unknown;
   progress_percent?: unknown;
+  blocked_reason?: unknown;
   result?: Record<string, unknown> | null;
 };
 
