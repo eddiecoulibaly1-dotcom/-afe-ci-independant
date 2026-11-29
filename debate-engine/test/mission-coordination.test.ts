@@ -79,21 +79,77 @@ test("automatic dependency and lease trigger functions have pinned search paths"
  assert.match(sql,/sync_afe_agent_mission_dependency_gate\(\) SET search_path = public/);
  assert.match(sql,/release_afe_agent_mission_dependents\(\) SET search_path = public/);
 });
-test("both global and workspace worker paths fence mission side effects with the active lease",async()=>{
+test("both global and workspace worker paths fence all mission side effects with the active lease",async()=>{
  const source=await readFile(workerUrl,"utf8");
- assert.equal(source.split("await heartbeat.assertOwned();assertCooPublicationFence(claim,").length-1,8);
- assert.equal(source.split("await recordIncompleteDeliberation(claim,deliberation)").length-1,2);
- assert.equal(source.split("await syncCooTaskResults(claim,mission,output,reviewReport,heartbeat)").length-1,2);
+ assert.equal((source.match(/await heartbeat.assertOwned\(\);assertCooPublicationFence\(claim,/g)||[]).length,8);
+ assert.equal((source.match(/await heartbeat.assertOwned\(\);assertCooPublicationFence\(claim,[^;]+;await recordIncompleteDeliberation/g)||[]).length,2);
+ assert.equal((source.match(/await syncCooTaskResults\(claim,mission,output,reviewReport,heartbeat\)/g)||[]).length,2);
  assert.ok(source.includes("rpc/publish_coo_mission_results_atomic"));
 });
+
+test("global and workspace claim functions require successful prerequisite completion",async()=>{
+ const globalSql=await readFile(strictClaimMigrationUrl,"utf8");
+ const workspaceSql=await readFile(strictWorkspaceClaimMigrationUrl,"utf8");
+ assert.match(globalSql,/p\.status<>''completed''/);
+ assert.match(workspaceSql,/p\.status<>''completed''/);
+ assert.match(globalSql,/claim_afe_agent_mission\(integer\)/);
+ assert.match(workspaceSql,/claim_afe_agent_mission_for_workspace\(uuid,integer\)/);
+});
+
+test("mission dependency indexes cover each foreign key without duplicate indexes",async()=>{
+ const sql=await readFile(dependencyIndexMigrationUrl,"utf8");
+ assert.match(sql,/mission_fk_idx ON public\.afe_agent_mission_dependencies \(mission_id,workspace_id\)/);
+ assert.match(sql,/prerequisite_fk_idx ON public\.afe_agent_mission_dependencies \(depends_on_mission_id,workspace_id\)/);
+ assert.match(sql,/created_by_idx ON public\.afe_agent_mission_dependencies \(created_by\)/);
+ assert.match(sql,/DROP INDEX IF EXISTS public\.afe_agent_mission_dependencies_prerequisite_idx/);
+});
+
+test("worker retry paths cannot overwrite a mission paused by dependency control",async()=>{
+ const source=await readFile(workerUrl,"utf8");
+ assert.ok(source.includes("&status=eq.running&select=attempt_count,max_attempts"));
+ assert.ok(source.includes("&status=eq.running&lease_expires_at=gt."));
+ assert.match(source,/if\(!saved\.length\)return false/);
+});
+
+test("COO supervision exposes workspace-scoped worker and dependency health",async()=>{
+ const source=await readFile(cooPlatformUrl,"utf8");
+ assert.match(source,/handleSupervision\(workspaceId: string, user: AuthUser\)/);
+ assert.match(source,/afe_agent_events\?workspace_id=eq\./);
+ assert.match(source,/expiredLeaseMissions/);
+ assert.match(source,/pausedMissions/);
+ assert.match(source,/data-tab="supervision"/);
+ assert.match(source,/async function renderSupervision\(\)/);
+});
+test("manual worker recovery is Preview-only, owner-only and workspace-bounded",async()=>{
+ const source=await readFile(cooPlatformUrl,"utf8");
+ assert.match(source,/process\.env\.VERCEL_ENV !== "preview"/);
+ assert.match(source,/requireAccess\(workspaceId, user, "owner"\)/);
+ assert.match(source,/p_workspace_id:workspaceId,p_batch_size:25/);
+});
+
+test("worker heartbeat history is durable, server-only and records idle cron ticks",async()=>{
+ const sql=await readFile(workerTickMigrationUrl,"utf8");
+ const worker=await readFile(workerUrl,"utf8");
+ assert.match(sql,/CREATE TABLE IF NOT EXISTS public\.afe_coo_worker_ticks/);
+ assert.match(sql,/status IN \('running','idle','awaiting_validation','paused','retry_scheduled','failed'\)/);
+ assert.match(sql,/ENABLE ROW LEVEL SECURITY/);
+ assert.match(sql,/REVOKE ALL ON TABLE public\.afe_coo_worker_ticks FROM PUBLIC, anon, authenticated/);
+ assert.match(sql,/GRANT ALL ON TABLE public\.afe_coo_worker_ticks TO service_role/);
+ assert.match(worker,/beginWorkerTick\("agent-worker-cron"\)/);
+ assert.match(worker,/finishWorkerTick\(tick,"idle"\)/);
+ assert.match(worker,/touchWorkerTick\(tickId\)/);
+ assert.match(worker,/startLeaseHeartbeat\(claim,tick\.id\)/);
+});
+
 test("worker task and final mission writes are fenced by an unexpired running lease",async()=>{
  const worker=await readFile(workerUrl,"utf8");
- assert.ok(worker.includes("&status=eq.running&lease_expires_at=gt."));
+ assert.ok((worker.match(/&status=eq\.running&lease_expires_at=gt\./g)||[]).length>=3);
  const publication=await readFile(new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql",import.meta.url),"utf8");
  assert.ok(publication.includes("lease_expires_at<=now()"));
  assert.ok(publication.includes("publish_coo_mission_results_atomic"));
- assert.ok(worker.includes("validateMissionDeliverables(output);await heartbeat.assertOwned();assertCooPublicationFence(claim,"));
+ assert.match(worker,/validateMissionDeliverables\(output\);await heartbeat\.assertOwned\(\);assertCooPublicationFence\(claim,/);
 });
+
 test("COO supervision uses real worker heartbeats and distinguishes failed cross-direction prerequisites",async()=>{
  const source=await readFile(cooPlatformUrl,"utf8");
  assert.match(source,/afe_coo_worker_ticks\?environment=eq\./);
