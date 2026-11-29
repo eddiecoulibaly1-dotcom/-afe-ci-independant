@@ -73,6 +73,7 @@ function validateMissionDeliverables(output:MissionResult){
  if(!output.analysis||output.analysis.trim().length<40)throw new Error("Analyse insuffisante : le raisonnement et les constats doivent être documentés.");
  if(!Array.isArray(output.deliverables)||output.deliverables.length===0||output.deliverables.some(x=>typeof x!=="string"||x.trim().length<20))throw new Error("Livrable absent ou trop sommaire : la mission ne peut pas être clôturée.");
  for(const item of output.deliverables)if(/^(fait|terminé|ok|done|aucun)$/i.test(item.trim()))throw new Error("Un livrable doit décrire un résultat concret, pas un simple statut.");
+ if(!Array.isArray(output.risks)||output.risks.some(x=>typeof x!=="string")||!Array.isArray(output.assumptions)||output.assumptions.some(x=>typeof x!=="string"))throw new Error("Les risques et hypothèses doivent être des listes de texte vérifiables.");
  for(const task of output.task_results??[]){
   if(!task||typeof task.summary!=="string"||task.summary.trim().length<10)throw new Error("Chaque tâche doit fournir un résumé de progression substantiel : "+(task?.taskId??"unknown"));
   if(task.status==="done"&&task.summary.trim().length<20)throw new Error("Une tâche terminée doit fournir un résumé substantiel : "+task.taskId);
