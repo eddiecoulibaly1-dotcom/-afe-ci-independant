@@ -178,6 +178,32 @@ test("E9.2-D6 decision replay is idempotent and cannot alter a recorded decision
   assert.throws(() => applyCooDecisionRegister(first.entries, "run-d6c:dg:0", "reject", "Décision différente.", "dg", "2026-11-26T20:01:00Z"), /ne peut pas être inversée/);
 });
 
+test("E13.52 rejects task deadlines later than their mission deadline", () => {
+  const plan = {
+    summary: "Plan de contrôle opérationnel",
+    priority: 3,
+    workstreams: [{
+      departmentSlug: "finance-investissements",
+      missionTitle: "Diagnostic financier",
+      objective: "Analyser les hypothèses financières et documenter les constats vérifiables.",
+      priority: 3,
+      dueInHours: 24,
+      tasks: [{
+        title: "Collecter données financières",
+        description: "Rassembler les sources financières et documenter leur provenance.",
+        priority: 3,
+        dueInHours: 48
+      }]
+    }],
+    decisionsRequired: [],
+    assumptions: []
+  };
+  const issues = validateCooPlan(plan, { maxWorkstreams: 2, maxTasksPerWorkstream: 2, maxTasksPerRun: 3 }, ["finance-investissements"]);
+  assert.ok(issues.some(issue => issue.code === "task_deadline_after_mission"));
+  plan.workstreams[0].tasks[0].dueInHours = 24;
+  assert.ok(!validateCooPlan(plan, { maxWorkstreams: 2, maxTasksPerWorkstream: 2, maxTasksPerRun: 3 }, ["finance-investissements"]).some(issue => issue.code === "task_deadline_after_mission"));
+});
+
 test("E13.51 rejects unknown plan, workstream and task properties", () => {
   const plan = {
     summary: "Plan de contrôle opérationnel",
