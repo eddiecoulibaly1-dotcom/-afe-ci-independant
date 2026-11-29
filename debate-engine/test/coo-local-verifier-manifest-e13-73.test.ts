@@ -61,12 +61,14 @@ test("E13.73 rejects digest, length and malformed hash inputs", () => {
 });
 
 test("E13.73 rejects non-canonical dates, invalid counters and truncation falsely marked consistent", () => {
-  const invalid = { ...manifest(), exportedAt: "2026-11-29", decisionCount: -1, decidedCount: 3, coverageTruncated: true };
+  const invalid = { ...manifest(), exportedAt: "2026-11-29", decisionCount: -1 };
   const errors = validate(invalid);
   assert.ok(errors.includes("manifest:exportedAt"));
   assert.ok(errors.includes("manifest:decisionCount"));
-  assert.ok(errors.includes("manifest:decidedCount-overflow"));
-  assert.ok(errors.includes("manifest:truncation-status"));
+  const overflow = validate({ ...manifest(), decisionCount: 2, decidedCount: 3 });
+  assert.ok(overflow.includes("manifest:decidedCount-overflow"));
+  const truncated = validate({ ...manifest(), coverageTruncated: true });
+  assert.ok(truncated.includes("manifest:truncation-status"));
 });
 
 test("E13.73 browser wiring validates the sidecar pairing before raw reads and embeds the pure validator", () => {
