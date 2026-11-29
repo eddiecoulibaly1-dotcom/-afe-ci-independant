@@ -61,7 +61,16 @@ const partialEvents = () => [
   event("mission.evidence.reviewed", reviewPayload),
   event("coo.tasks.incomplete", { atomic:true, blockedCount:1, incompleteTasks:["Task 2"], progressPercent:60, reason:"Blocages à traiter : Task 2" }),
 ];
-const verifyPublicationSnapshot = (mission: any, events: any[]) => verifyCommittedPublicationSnapshot(mission, events, scope);
+const operationalTaskRows = (mission: any) => mission.result.task_results.map((task: any) => ({
+  id: task.taskId, workspace_id: mission.workspace_id, mission_id: mission.id,
+  completion_evidence: task.status === "done" ? {
+    source: "coo_agent_result", workspaceId: mission.workspace_id, missionId: mission.id,
+    taskId: task.taskId, publicationId: mission.result.publication_id, summary: task.summary,
+    deliverable: task.deliverable, submittedAt: publishedAt,
+  } : null,
+}));
+const verifyPublicationSnapshot = (mission: any, events: any[], rows: any[] = operationalTaskRows(mission)) =>
+  verifyCommittedPublicationSnapshot(mission, events, scope, rows);
 
 test("recovers a committed complete publication after a lost worker response", () => {
   assert.deepEqual(verifyPublicationSnapshot(completeMission(), completeEvents()), {
@@ -500,6 +509,43 @@ test("complete recovery requires the exact worker-generated validation handoff r
   assert.ok(worker.includes('reason=complete?"Livrables soumis — validation indépendante et décision COO requises avant clôture."'));
 });
 
+test("recovery reconciles persisted operational task completion evidence", () => {
+  const missingEvidenceMission = completeMission();
+  const missingEvidenceRows = operationalTaskRows(missingEvidenceMission);
+  missingEvidenceRows[0].completion_evidence = null;
+  assert.equal(verifyPublicationSnapshot(missingEvidenceMission, completeEvents(), missingEvidenceRows), null);
+
+  const wrongPublicationMission = completeMission();
+  const wrongPublicationRows = operationalTaskRows(wrongPublicationMission);
+  wrongPublicationRows[0].completion_evidence.publicationId = "another-publication";
+  assert.equal(verifyPublicationSnapshot(wrongPublicationMission, completeEvents(), wrongPublicationRows), null);
+
+  const extraTaskMission = completeMission();
+  const extraTaskRows = operationalTaskRows(extraTaskMission);
+  extraTaskRows.push({ id: "extra-task", workspace_id: workspaceId, mission_id: missionId, completion_evidence: null });
+  assert.equal(verifyPublicationSnapshot(extraTaskMission, completeEvents(), extraTaskRows), null);
+
+  const incompleteEvidenceMission = partialMission();
+  const incompleteEvidenceRows = operationalTaskRows(incompleteEvidenceMission);
+  incompleteEvidenceRows[1].completion_evidence = {
+    source: "coo_agent_result", workspaceId, missionId, taskId: "task-2",
+    publicationId, summary: "Task 2 partial summary.", deliverable: "Task 2 partial output.", submittedAt: publishedAt,
+  };
+  assert.equal(verifyPublicationSnapshot(incompleteEvidenceMission, partialEvents(), incompleteEvidenceRows), null);
+});
+
+test("recovery supports a complete mission with no COO task catalogue", () => {
+  const mission = completeMission();
+  mission.input_context.cooTasks = [];
+  mission.result.task_results = [];
+  const events = completeEvents();
+  events[0].payload.taskDeliverables = [];
+  events[2].payload.taskCount = 0;
+  assert.deepEqual(verifyPublicationSnapshot(mission, events, []), {
+    complete: true, publicationId, blockedCount: 0, progressPercent: 100,
+  });
+});
+
 test("recovery rejects unknown execution states and review snapshots on partial publications", () => {
   const unknownCompleteState = completeMission();
   unknownCompleteState.result.execution_state = "completed";
@@ -551,7 +597,7 @@ test("recovery binds reviewer separation of duty to the executing agent", () => 
   selfReviewMission.result.coo_review.independentReview.deterministicGate.submittingAgentId = semanticReviewer;
   assert.equal(verifyCommittedPublicationSnapshot(selfReviewMission, selfReviewEvents, {
     ...scope, submittingAgentId: semanticReviewer,
-  }), null);
+  }, operationalTaskRows(selfReviewMission)), null);
 });
 
 test("recovery revalidates mission-level deliverable quality and list types", () => {
@@ -702,6 +748,7 @@ test("recovery rejects deterministic review task references outside the declared
 test("worker recovery query includes the declared COO task catalogue", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
-  assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id})"));
+  assert.ok(worker.includes("afe_operational_tasks?workspace_id=eq."));
+  assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id},operationalTasks)"));
   assert.ok(worker.includes("deterministicGate:report"));
 });
