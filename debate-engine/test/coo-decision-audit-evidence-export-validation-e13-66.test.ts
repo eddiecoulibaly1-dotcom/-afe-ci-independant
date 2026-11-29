@@ -121,7 +121,8 @@ test("E13.66 rejects formula-risk cells unless exporter escaped them", () => {
   const dangerous=csvRow(); dangerous[8]="=SUM(1,2)";
   assert.ok(validateCooEvidenceCsvStructure(csv(dangerous)).errors.includes("csv:row-2:formula-risk"));
   const safe=csvRow(); safe[8]="'=SUM(1,2)";
-  assert.equal(validateCooEvidenceCsvStructure(csv([safe,auditCsvRow()])).valid, true);
+  const safeAudit=auditCsvRow(); safeAudit[8]=safe[8];
+  assert.equal(validateCooEvidenceCsvStructure(csv([safe,safeAudit])).valid, true);
 });
 test("E13.66 CSV parser handles quoted commas, quotes and line breaks", () => {
   const parsed = parseCooEvidenceCsv('a,b\r\n"line 1\nline 2","a""b"\r\n');
