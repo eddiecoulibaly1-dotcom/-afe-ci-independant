@@ -329,6 +329,9 @@ test("recovery accepts a deterministic quality finding only when score, finding,
   gate.qualityScore = 67;
   gate.findings = [{code:"QUALITY_TRACEABILITY",severity:"major",message:"Evidence traceability verified."}];
   gate.verdict = "revision_required";
+  consistent[1].payload.reviewedAt = gate.reviewedAt;
+  consistent[1].payload.qualityScore = gate.qualityScore;
+  consistent[1].payload.qualityChecks = gate.qualityChecks.map((check:any)=>({...check}));
   consistent[1].payload.findings.unshift({code:"QUALITY_TRACEABILITY",severity:"major",message:"Evidence traceability verified."});
   consistent[1].payload.verdict = "revision_required";
   assert.deepEqual(verifyPublicationSnapshot(partialMission(), consistent), {
@@ -351,8 +354,10 @@ test("recovery enforces deterministic, semantic, submission and publication chro
   assert.equal(verifyPublicationSnapshot(invalidSubmissionStamp, completeEvents()), null);
   const validChronology = completeEvents();
   validChronology[1].payload.deterministicGate.reviewedAt = "2026-11-29T05:59:59.000Z";
+  validChronology[1].payload.reviewedAt = "2026-11-29T05:59:59.000Z";
   validChronology[1].payload.semanticReview.reviewedAt = publishedAt;
   const validChronologyMission = completeMission();
+  validChronologyMission.result.coo_review.independentReview.reviewedAt = "2026-11-29T05:59:59.000Z";
   validChronologyMission.result.coo_review.independentReview.deterministicGate.reviewedAt = "2026-11-29T05:59:59.000Z";
   assert.deepEqual(verifyPublicationSnapshot(validChronologyMission, validChronology), {
     complete:true,publicationId,blockedCount:0,progressPercent:100
