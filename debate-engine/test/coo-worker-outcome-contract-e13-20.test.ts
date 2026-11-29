@@ -36,6 +36,8 @@ test("partial recovery maps to paused and keeps retries suppressed", () => {
 
 test("invalid recovered snapshots cannot be classified", () => {
   assert.equal(classifyPublicationRecoveryOutcome(null, "mission-3"), null);
+  assert.equal(classifyPublicationRecoveryOutcome({ complete: "yes", publicationId: "p", blockedCount: 0, progressPercent: 100 } as any, "mission-3"), null);
+  assert.equal(classifyPublicationRecoveryOutcome({ complete: true, publicationId: "p", blockedCount: 0, progressPercent: 100 } as any, null as any), null);
   assert.equal(classifyPublicationRecoveryOutcome({ complete: true, publicationId: "", blockedCount: 0, progressPercent: 100 }, "mission-3"), null);
   assert.equal(classifyPublicationRecoveryOutcome({ complete: true, publicationId: "p", blockedCount: 1, progressPercent: 100 }, "mission-3"), null);
   assert.equal(classifyPublicationRecoveryOutcome({ complete: true, publicationId: "p", blockedCount: 0, progressPercent: 99 }, "mission-3"), null);
