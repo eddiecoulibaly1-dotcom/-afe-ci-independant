@@ -10,19 +10,33 @@ const publicationId = "pub-018";
 const missionId = "mission-018";
 const workspaceId = "workspace-018";
 const scope = { missionId, workspaceId };
-const reviewReport = {"verdict":"accepted","reviewerAgentId":"reviewer-018","findings":[],"semanticReview":{"verdict":"accepted","reviewerId":"reviewer-018","findings":[]},"closureEligible":false,"deterministicGate":{"verdict":"accepted","findings":[]}};
+const semanticReviewFixture = {
+  reviewerId:"system:semantic-review:openai:gpt-4.1-mini",reviewerProvider:"openai",reviewerModel:"gpt-4.1-mini",
+  verdict:"accepted",findings:[{code:"TRACEABILITY",severity:"minor",message:"Citation verified in mission summary.",citations:[{sourceId:"mission.summary",quote:"Mission summary with verifiable content."}]}],
+  citationsVerified:true,reviewedAt:publishedAt,closureEligible:false
+};
+const deterministicGateFixture = {
+  workspaceId,missionId,submittingAgentId:"executor-018",reviewerAgentId:"system:independent-evidence-gate",
+  verdict:"accepted",findings:[],reviewedAt:publishedAt,closureEligible:false,qualityScore:100,qualityChecks:[]
+};
+const reviewReport = {
+  workspaceId,missionId,submittingAgentId:"executor-018",verdict:"accepted",reviewerAgentId:semanticReviewFixture.reviewerId,
+  findings:[{code:"AI_TRACEABILITY",severity:"minor",message:"Citation verified in mission summary.",citations:[{sourceId:"mission.summary",quote:"Mission summary with verifiable content."}]}],
+  semanticReview:semanticReviewFixture,closureEligible:false,deterministicGate:deterministicGateFixture
+};
 const commonResult = {"summary":"Mission summary with verifiable content.","analysis":"Detailed analysis with concrete reasoning and observations.","deliverables":["Concrete deliverable with verification details."],"risks":[],"assumptions":[]};
 const completeTaskResults = [{"taskId":"task-1","status":"done","progressPercent":100,"blockedReason":"","summary":"Completed task summary.","deliverable":"Task 1 concrete output with evidence."}];
 const partialTaskResults = [{"taskId":"task-1","status":"done","progressPercent":100,"blockedReason":"","summary":"Completed task summary.","deliverable":"Task 1 concrete output with evidence."},{"taskId":"task-2","status":"blocked","progressPercent":20,"blockedReason":"External prerequisite missing.","summary":"Task 2 partial summary.","deliverable":"Task 2 partial output."}];
+const cloneFixture = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const event = (event_type: string, payload: Record<string, unknown> = {}, created_at = publishedAt) =>
-  ({ mission_id: missionId, workspace_id: workspaceId, event_type, payload: { publicationId, ...payload }, created_at });
+  ({ mission_id: missionId, workspace_id: workspaceId, event_type, payload: { publicationId, ...cloneFixture(payload) }, created_at });
 const deliverablesPayload = (result: any) => ({publicationId,summary:result.summary,analysis:result.analysis,deliverables:result.deliverables,taskDeliverables:result.task_results.map((x:any)=>({taskId:x.taskId,status:x.status,deliverable:x.deliverable,summary:x.summary})),risks:result.risks,assumptions:result.assumptions});
 const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic_independent_evidence_gate",semanticReviewerType:"independent_ai_semantic_reviewer",deterministicGate:reviewReport.deterministicGate};
-const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:reviewReport,submittedAt:publishedAt,publicationId}});
+const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
 const resultPartialFixture = () => ({...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
   id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
-  result: {...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:reviewReport,submittedAt:publishedAt,publicationId}},
+  result: {...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
 const completeEvents = () => [
   event("mission.deliverables.submitted", deliverablesPayload(resultCompleteFixture())),
@@ -201,8 +215,79 @@ test("complete recovery rejects result and handoff count/atomicity contradiction
   assert.equal(verifyPublicationSnapshot(completeMission(), wrongTaskCount), null);
 });
 
+test("recovery re-verifies semantic-review citations against the exact mission evidence", () => {
+  assert.deepEqual(verifyPublicationSnapshot(completeMission(), completeEvents()), {
+    complete:true,publicationId,blockedCount:0,progressPercent:100
+  });
+  const unknownSource = completeEvents();
+  unknownSource[1].payload.semanticReview.findings[0].citations[0].sourceId = "mission.unknown";
+  assert.equal(verifyPublicationSnapshot(completeMission(), unknownSource), null);
+  const alteredQuote = completeEvents();
+  alteredQuote[1].payload.semanticReview.findings[0].citations[0].quote = "Mission summary with verifiable Content.";
+  assert.equal(verifyPublicationSnapshot(completeMission(), alteredQuote), null);
+  const duplicateCitation = completeEvents();
+  duplicateCitation[1].payload.semanticReview.findings[0].citations.push({...duplicateCitation[1].payload.semanticReview.findings[0].citations[0]});
+  assert.equal(verifyPublicationSnapshot(completeMission(), duplicateCitation), null);
+});
+
+test("recovery fails closed for citation-verification metadata and reviewer identity drift", () => {
+  const unverified = completeEvents();
+  unverified[1].payload.semanticReview.citationsVerified = false;
+  assert.equal(verifyPublicationSnapshot(completeMission(), unverified), null);
+  const providerMismatch = completeEvents();
+  providerMismatch[1].payload.semanticReview.reviewerProvider = "unknown";
+  assert.equal(verifyPublicationSnapshot(completeMission(), providerMismatch), null);
+  const modelMismatch = completeEvents();
+  modelMismatch[1].payload.semanticReview.reviewerModel = "gpt-other";
+  assert.equal(verifyPublicationSnapshot(completeMission(), modelMismatch), null);
+  const reviewerMismatch = completeEvents();
+  reviewerMismatch[1].payload.semanticReview.reviewerId = "system:semantic-review:openai:gpt-4.1";
+  assert.equal(verifyPublicationSnapshot(completeMission(), reviewerMismatch), null);
+  const invalidTimestamp = completeEvents();
+  invalidTimestamp[1].payload.semanticReview.reviewedAt = "not-a-timestamp";
+  assert.equal(verifyPublicationSnapshot(completeMission(), invalidTimestamp), null);
+  const futureTimestamp = completeEvents();
+  futureTimestamp[1].payload.semanticReview.reviewedAt = "2026-11-29T06:00:01.000Z";
+  assert.equal(verifyPublicationSnapshot(completeMission(), futureTimestamp), null);
+});
+
+test("recovery validates exact merged AI findings and citation provenance", () => {
+  const missingAiFinding = completeEvents();
+  missingAiFinding[1].payload.findings = [];
+  assert.equal(verifyPublicationSnapshot(completeMission(), missingAiFinding), null);
+  const changedCode = completeEvents();
+  changedCode[1].payload.findings[0].code = "AI_OTHER";
+  assert.equal(verifyPublicationSnapshot(completeMission(), changedCode), null);
+  const changedMessage = completeEvents();
+  changedMessage[1].payload.findings[0].message = "Altered finding";
+  assert.equal(verifyPublicationSnapshot(completeMission(), changedMessage), null);
+  const extraAiFinding = completeEvents();
+  extraAiFinding[1].payload.findings.push({code:"AI_INJECTED",severity:"minor",message:"Injected",citations:[]});
+  assert.equal(verifyPublicationSnapshot(completeMission(), extraAiFinding), null);
+  const gateScopeMismatch = completeEvents();
+  gateScopeMismatch[1].payload.deterministicGate.workspaceId = "workspace-other";
+  assert.equal(verifyPublicationSnapshot(completeMission(), gateScopeMismatch), null);
+  const gateReviewerMismatch = completeEvents();
+  gateReviewerMismatch[1].payload.deterministicGate.reviewerAgentId = "other-reviewer";
+  assert.equal(verifyPublicationSnapshot(completeMission(), gateReviewerMismatch), null);
+});
+
+test("partial recovery accepts citations to task evidence and blocked reasons only when exact", () => {
+  const validTaskCitation = partialEvents();
+  validTaskCitation[1].payload.semanticReview.findings[0].citations = [{sourceId:"task.task-2.blocked_reason",quote:"External prerequisite missing."}];
+  validTaskCitation[1].payload.findings[0].citations = [{sourceId:"task.task-2.blocked_reason",quote:"External prerequisite missing."}];
+  assert.deepEqual(verifyPublicationSnapshot(partialMission(), validTaskCitation), {
+    complete:false,publicationId,blockedCount:1,progressPercent:60
+  });
+  const invalidTaskSource = partialEvents();
+  invalidTaskSource[1].payload.semanticReview.findings[0].citations = [{sourceId:"task.task-3.blocked_reason",quote:"External prerequisite missing."}];
+  invalidTaskSource[1].payload.findings[0].citations = [{sourceId:"task.task-3.blocked_reason",quote:"External prerequisite missing."}];
+  assert.equal(verifyPublicationSnapshot(partialMission(), invalidTaskSource), null);
+});
+
 test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
   assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id})"));
+  assert.ok(worker.includes("deterministicGate:report"));
 });

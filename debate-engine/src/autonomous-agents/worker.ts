@@ -99,7 +99,7 @@ async function recordMissionReview(claim:Claim,mission:any,output:MissionResult,
  }, callModelExact);
  const verdict = report.verdict === "rejected" || semanticReview.verdict === "rejected" ? "rejected" :
   report.verdict === "revision_required" || semanticReview.verdict === "revision_required" ? "revision_required" : "accepted";
- return {...report, reviewerAgentId:semanticReview.reviewerId, verdict, semanticReview,
+ return {...report, deterministicGate:report, reviewerAgentId:semanticReview.reviewerId, verdict, semanticReview,
   findings:[...report.findings,...semanticReview.findings.map(f=>({code:"AI_"+f.code,severity:f.severity==="blocking"?"blocking":f.severity,message:f.message,citations:f.citations}))],
   closureEligible:false as const};
 }
