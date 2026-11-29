@@ -63,6 +63,9 @@ const partialEvents = () => [
 ];
 const operationalTaskRows = (mission: any) => (Array.isArray(mission.result?.task_results) ? mission.result.task_results : []).map((task: any) => ({
   id: task.taskId, workspace_id: mission.workspace_id, mission_id: mission.id,
+  status: task.status, progress_percent: task.progressPercent,
+  blocked_reason: task.status === "blocked" ? task.blockedReason.slice(0, 3000) : null,
+  completed_at: task.status === "done" ? publishedAt : null,
   completion_evidence: task.status === "done" ? {
     source: "coo_agent_result", workspaceId: mission.workspace_id, missionId: mission.id,
     taskId: task.taskId, publicationId: mission.result.publication_id, summary: task.summary,
@@ -751,4 +754,63 @@ test("worker recovery query includes the declared COO task catalogue", () => {
   assert.ok(worker.includes("afe_operational_tasks?workspace_id=eq."));
   assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id},operationalTasks)"));
   assert.ok(worker.includes("deterministicGate:report"));
+});
+
+
+test("E13.40 recovery reconciles persisted operational status, progress, block reason and completion timestamp", () => {
+  const complete = completeMission();
+  const completeRows = operationalTaskRows(complete);
+  assert.equal(verifyPublicationSnapshot(complete, completeEvents(), completeRows)?.complete, true);
+
+  const wrongStatus = completeMission();
+  const wrongStatusRows = operationalTaskRows(wrongStatus);
+  wrongStatusRows[0].status = "in_progress";
+  assert.equal(verifyPublicationSnapshot(wrongStatus, completeEvents(), wrongStatusRows), null);
+
+  const wrongProgress = completeMission();
+  const wrongProgressRows = operationalTaskRows(wrongProgress);
+  wrongProgressRows[0].progress_percent = 99;
+  assert.equal(verifyPublicationSnapshot(wrongProgress, completeEvents(), wrongProgressRows), null);
+
+  const missingCompletion = completeMission();
+  const missingCompletionRows = operationalTaskRows(missingCompletion);
+  missingCompletionRows[0].completed_at = null;
+  assert.equal(verifyPublicationSnapshot(missingCompletion, completeEvents(), missingCompletionRows), null);
+
+  const staleCompletion = completeMission();
+  const staleCompletionRows = operationalTaskRows(staleCompletion);
+  staleCompletionRows[0].completed_at = "2026-11-29T06:00:01.000Z";
+  assert.equal(verifyPublicationSnapshot(staleCompletion, completeEvents(), staleCompletionRows), null);
+});
+
+test("E13.40 partial recovery reconciles blocked and in-progress operational task states", () => {
+  const partial = partialMission();
+  const rows = operationalTaskRows(partial);
+  assert.deepEqual(verifyPublicationSnapshot(partial, partialEvents(), rows), {
+    complete: false, publicationId, blockedCount: 1, progressPercent: 60,
+  });
+
+  const wrongBlockedStatus = partialMission();
+  const wrongBlockedRows = operationalTaskRows(wrongBlockedStatus);
+  wrongBlockedRows[1].status = "in_progress";
+  assert.equal(verifyPublicationSnapshot(wrongBlockedStatus, partialEvents(), wrongBlockedRows), null);
+
+  const wrongBlockedProgress = partialMission();
+  const wrongBlockedProgressRows = operationalTaskRows(wrongBlockedProgress);
+  wrongBlockedProgressRows[1].progress_percent = 21;
+  assert.equal(verifyPublicationSnapshot(wrongBlockedProgress, partialEvents(), wrongBlockedProgressRows), null);
+
+  const wrongReason = partialMission();
+  const wrongReasonRows = operationalTaskRows(wrongReason);
+  wrongReasonRows[1].blocked_reason = "Different blocker";
+  assert.equal(verifyPublicationSnapshot(wrongReason, partialEvents(), wrongReasonRows), null);
+
+  const completedPartialTask = partialMission();
+  const completedPartialRows = operationalTaskRows(completedPartialTask);
+  completedPartialRows[1].completed_at = publishedAt;
+  assert.equal(verifyPublicationSnapshot(completedPartialTask, partialEvents(), completedPartialRows), null);
+});
+
+test("E13.40 worker reads operational task state fields needed for post-commit recovery", () => {
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,status,progress_percent,blocked_reason,completed_at,completion_evidence&limit=501"));
 });

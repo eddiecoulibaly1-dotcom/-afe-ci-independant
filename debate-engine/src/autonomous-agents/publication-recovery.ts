@@ -120,7 +120,7 @@ function validateOperationalTaskEvidence(
   for (const rawRow of rows) {
     if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) return false;
     const row = rawRow as Record<string, unknown>;
-    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "completion_evidence"]) ||
+    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "status", "progress_percent", "blocked_reason", "completed_at", "completion_evidence"]) ||
         typeof row.id !== "string" || !row.id.trim() || rowById.has(row.id) ||
         row.workspace_id !== mission.workspace_id || row.mission_id !== mission.id) return false;
     rowById.set(row.id, row);
@@ -129,6 +129,17 @@ function validateOperationalTaskEvidence(
     if (!rawTask || typeof rawTask.taskId !== "string" || !taskSnapshot.expectedTaskIds.has(rawTask.taskId)) return false;
     const row = rowById.get(rawTask.taskId);
     if (!row) return false;
+    if (row.status !== rawTask.status ||
+        typeof row.progress_percent !== "number" || !Number.isInteger(row.progress_percent) ||
+        row.progress_percent < 0 || row.progress_percent > 100 || row.progress_percent !== rawTask.progressPercent) return false;
+    if (rawTask.status === "blocked") {
+      if (typeof rawTask.blockedReason !== "string" || !rawTask.blockedReason.trim() ||
+          row.blocked_reason !== rawTask.blockedReason.slice(0, 3000)) return false;
+    } else if (row.blocked_reason !== null) return false;
+    if (rawTask.status === "done") {
+      if (!validAuditTimestamp(row.completed_at) || !sameTimestamp(row.completed_at, publishedAt)) return false;
+    } else if (row.completed_at !== null) return false;
+
     const evidence = row.completion_evidence;
     if (rawTask.status === "done") {
       if (!hasExactKeys(evidence, ["source", "workspaceId", "missionId", "taskId", "publicationId", "summary", "deliverable", "submittedAt"])) return false;
