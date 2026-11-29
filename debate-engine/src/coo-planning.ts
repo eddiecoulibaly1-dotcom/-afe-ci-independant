@@ -182,10 +182,16 @@ const isCooDecisionTimestamp = (value: unknown): value is string =>
 export function validateCooDecisionRegister(
   runId: string,
   entries: unknown,
-  expectedEntries?: CooDecisionRegisterEntry[]
+  expectedEntries?: CooDecisionRegisterEntry[],
+  runCreatedAt?: string,
+  validationNow?: string
 ): CooDecisionRegisterValidationIssue[] {
   const issues: CooDecisionRegisterValidationIssue[] = [];
   const add = (code: string, message: string) => issues.push({ code, message });
+  const createdAtMs = runCreatedAt === undefined ? null : isCooDecisionTimestamp(runCreatedAt) ? Date.parse(runCreatedAt) : null;
+  if (runCreatedAt !== undefined && createdAtMs === null) add("decision_register_run_created_at_invalid", "Le timestamp de création du run est invalide.");
+  const nowMs = validationNow === undefined ? Date.now() : isCooDecisionTimestamp(validationNow) ? Date.parse(validationNow) : null;
+  if (validationNow !== undefined && nowMs === null) add("decision_register_validation_now_invalid", "Le timestamp de validation est invalide.");
   if (typeof runId !== "string" || !runId.trim() || runId.length > 160) {
     add("decision_register_run_id_invalid", "L'identifiant de run du registre DG est invalide.");
     return issues;
@@ -232,6 +238,11 @@ export function validateCooDecisionRegister(
       if (typeof entry.note !== "string" || entry.note.trim().length < 8 || entry.note.length > 2000) add("decision_register_note_invalid", label + " : motif de décision de 8 à 2 000 caractères requis.");
       if (typeof entry.decidedBy !== "string" || !entry.decidedBy.trim() || entry.decidedBy.length > 128) add("decision_register_decider_invalid", label + " : décideur invalide.");
       if (!isCooDecisionTimestamp(entry.decidedAt)) add("decision_register_timestamp_invalid", label + " : timestamp de décision invalide.");
+      else {
+        const decidedAtMs = Date.parse(entry.decidedAt);
+        if (createdAtMs !== null && decidedAtMs < createdAtMs) add("decision_register_before_run", label + " : décision antérieure à la création du run.");
+        if (nowMs !== null && decidedAtMs > nowMs + 5 * 60 * 1000) add("decision_register_future_timestamp", label + " : décision datée dans le futur au-delà de la tolérance de 5 minutes.");
+      }
     }
   }
   if (expectedEntries) {
