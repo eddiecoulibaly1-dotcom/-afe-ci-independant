@@ -8,6 +8,7 @@ import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionReg
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
+import { diagnoseCooDecisionAuditRecovery } from "./coo-decision-audit-recovery.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -1668,8 +1669,9 @@ async function renderOrchestrations(){
   const auditStatusLabel=x=>({consistent:"Audit DG cohérent",inconsistent:"Audit DG incohérent",unverified:"Audit DG non vérifié"}[x]||"Audit DG non évalué");
   const auditStatusClass=x=>x==="inconsistent"?"critical":x==="unverified"?"warning":"";
   const decisionAuditCards=runs.filter(run=>arr(run.plan?.decisionRegister).length).map(run=>{
-    const audit=run.decisionAuditIntegrity||{},issues=arr(audit.issues);
-    return '<section class="card"><div class="row"><div><strong>Audit des décisions DG — '+esc(run.instruction||run.plan?.summary||run.id)+'</strong><span class="small">'+esc(run.id)+' · '+(audit.checkedDecisions||0)+' décision(s) contrôlée(s)</span></div><span class="tag '+auditStatusClass(audit.status)+'">'+esc(auditStatusLabel(audit.status))+'</span></div>'+(issues.length?'<ul>'+issues.map(issue=>'<li class="'+(issue.severity==="error"?'error':'')+'">'+esc(issue.message)+'</li>').join("")+'</ul>':'<p class="notice">Événements DG et journal d’audit réconciliés.</p>')+'</section>';
+    const audit=run.decisionAuditIntegrity||{},issues=arr(audit.issues),diagnosis=diagnoseCooDecisionAuditRecovery(audit);
+    const diagnosisHtml='<div class="card"><h3>Diagnostic et reprise sûre</h3><p><strong>'+esc(diagnosis.summary)+'</strong></p><p class="small"><strong>Action recommandée :</strong> '+esc(diagnosis.recommendedNextStep)+'</p>'+(diagnosis.issueDiagnostics.length?'<ul>'+diagnosis.issueDiagnostics.map(item=>'<li><strong>'+esc(item.label)+'</strong> — '+esc(item.nextStep)+'</li>').join("")+'</ul>':'<p class="notice">Aucune action corrective requise pour ce registre.</p>')+'<p class="small"><strong>À préserver :</strong> '+esc(diagnosis.preserveEvidence)+'<br><strong>Interdiction de réparation automatique :</strong> '+(diagnosis.automaticRepairAllowed?'non':'oui')+' · <strong>Reprise autorisée :</strong> '+(diagnosis.auditGatePassed?'satisfait':'bloqué')+'</p></div>';
+    return '<section class="card"><div class="row"><div><strong>Audit des décisions DG — '+esc(run.instruction||run.plan?.summary||run.id)+'</strong><span class="small">'+esc(run.id)+' · '+(audit.checkedDecisions||0)+' décision(s) contrôlée(s)</span></div><span class="tag '+auditStatusClass(audit.status)+'">'+esc(auditStatusLabel(audit.status))+'</span></div>'+(issues.length?'<ul>'+issues.map(issue=>'<li class="'+(issue.severity==="error"?'error':'')+'">'+esc(issue.message)+'</li>').join("")+'</ul>':'<p class="notice">Événements DG et journal d’audit réconciliés.</p>')+diagnosisHtml+'</section>';
   }).join("");
   const cards=runs.map(run=>{
    const rec=run.reconciliation||{},counts=rec.counts||{};
