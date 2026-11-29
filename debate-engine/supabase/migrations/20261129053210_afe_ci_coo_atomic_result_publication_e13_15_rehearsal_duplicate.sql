@@ -1,0 +1,4 @@
+-- The test-project rehearsal applied E13.15-R1 twice. The second apply was a
+-- duplicate CREATE OR REPLACE of the same function and grants; this marker keeps
+-- the repository migration history aligned with the test-project database history.
+-- No additional schema or data changes are required.
