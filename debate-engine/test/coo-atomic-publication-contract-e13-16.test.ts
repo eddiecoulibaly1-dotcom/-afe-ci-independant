@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const sql = await readFile(new URL("../supabase/migrations/20261129054830_afe_ci_coo_atomic_result_contract_hardening_e13_16.sql", import.meta.url), "utf8");
+const sql = await readFile(new URL("../supabase/migrations/20261129055055_afe_ci_coo_atomic_result_contract_hardening_e13_16.sql", import.meta.url), "utf8");
 
 test("atomic publication enforces exact correlation ids and object payloads", () => {
   assert.match(sql, /p_review_event_payload->>'publicationId' IS DISTINCT FROM p_publication_id::text/);
