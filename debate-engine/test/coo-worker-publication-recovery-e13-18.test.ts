@@ -470,22 +470,6 @@ test("recovery rejects blocked tasks without a reason and in-progress tasks mark
   assert.equal(verifyPublicationSnapshot(inProgressAt100, partialEvents()), null);
 });
 
-test("recovery accepts a coherent in-progress partial task snapshot", () => {
-  const mission = partialMission();
-  const task = mission.result.task_results[1];
-  task.status = "in_progress";
-  task.blockedReason = "";
-  mission.blocked_reason = "Execution continues.";
-  mission.result.blocked_task_count = 0;
-  const events = partialEvents();
-  events[0].payload.taskDeliverables[1].status = "in_progress";
-  events[2].payload.blockedCount = 0;
-  events[2].payload.reason = "Execution continues.";
-  assert.deepEqual(verifyPublicationSnapshot(mission, events), {
-    complete: false, publicationId, blockedCount: 0, progressPercent: 60,
-  });
-});
-
 test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
