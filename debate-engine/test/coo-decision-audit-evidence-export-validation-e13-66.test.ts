@@ -1,0 +1,174 @@
+import { strict as assert } from "node:assert";
+import test from "node:test";
+import {
+  COO_EVIDENCE_STRUCTURE_CSV_HEADERS,
+  parseCooEvidenceCsv,
+  validateCooEvidenceCsvStructure,
+  validateCooEvidenceJsonStructure,
+  validateCooEvidenceManifestStructure,
+} from "../src/coo-decision-audit-evidence-export-validation.js";
+
+const ref = {
+  source: "agent_event",
+  id: "evt-1",
+  decisionId: "decision-1",
+  actorId: null,
+  actorType: "agent",
+  agentId: "agent-1",
+  action: "decision_evidence",
+  entityType: "decision",
+  entityId: "decision-1",
+  createdAt: "2026-11-29T20:00:00.000Z",
+  matchStatus: "matched",
+};
+const validJson = () => ({
+  schemaVersion: 1,
+  runId: "run-1",
+  exportedAt: "2026-11-29T20:00:00.000Z",
+  inventoryStatus: "consistent",
+  coverageTruncated: false,
+  orphanEvidenceTruncated: false,
+  exportTruncated: false,
+  decisionCount: 1,
+  decidedCount: 1,
+  totalEventEvidence: 1,
+  totalAuditEvidence: 0,
+  decisions: [{
+    decisionId: "decision-1",
+    label: "Decision one",
+    decisionStatus: "approved",
+    decision: "approve",
+    required: true,
+    decidedBy: "reviewer-1",
+    decidedAt: "2026-11-29T20:00:00.000Z",
+    evidenceStatus: "matched",
+    evidence: [{ ...ref }],
+    evidenceTruncated: false,
+  }],
+  orphanEvents: [],
+  orphanAuditRows: [],
+});
+const csvRow = (overrides: Record<string, string> = {}) => {
+  const row = [
+    "1", "run-1", "2026-11-29T20:00:00.000Z", "consistent", "false", "false", "false",
+    "decision-1", "Decision one", "approved", "approve", "true", "reviewer-1",
+    "2026-11-29T20:00:00.000Z", "agent_event", "evt-1", "actor-1", "agent", "agent-1",
+    "decision_evidence", "decision", "decision-1", "2026-11-29T20:00:00.000Z", "matched", "false",
+  ];
+  const indexes: Record<string, number> = { runId: 1, exportedAt: 2, inventoryStatus: 3, decisionStatus: 9, decision: 10, required: 11, evidenceSource: 14, evidenceId: 15, evidenceCreatedAt: 22, evidenceMatchStatus: 23 };
+  for (const [key, value] of Object.entries(overrides)) { const index = indexes[key]; if (index !== undefined) row[index] = value; }
+  return row;
+};
+const csv = (row = csvRow()) => COO_EVIDENCE_STRUCTURE_CSV_HEADERS.join(",") + "\r\n" + row.map(value => /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value).join(",") + "\r\n";
+
+test("E13.66 accepts valid allowlisted JSON export", () => {
+  assert.equal(validateCooEvidenceJsonStructure(validJson()).valid, true);
+});
+test("E13.66 rejects unexpected and sensitive JSON keys", () => {
+  const payload = validJson() as Record<string, unknown>;
+  payload.notes = "sensitive";
+  const result = validateCooEvidenceJsonStructure(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("payload:unexpected-field:notes"));
+});
+test("E13.66 rejects nested extra payload fields", () => {
+  const payload = validJson();
+  (payload.decisions[0] as Record<string, unknown>).payload = { secret: "not allowed" };
+  const result = validateCooEvidenceJsonStructure(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("unexpected-field:payload")));
+});
+test("E13.66 rejects count and schema mismatches", () => {
+  const payload = validJson();
+  payload.decisionCount = 2;
+  payload.schemaVersion = 2;
+  const result = validateCooEvidenceJsonStructure(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("payload:schemaVersion"));
+  assert.ok(result.errors.includes("payload:decisionCount-mismatch"));
+});
+test("E13.66 rejects unsupported evidence source and invalid timestamps", () => {
+  const payload = validJson();
+  payload.decisions[0].evidence[0].source = "private_payload" as typeof ref.source;
+  payload.decisions[0].evidence[0].createdAt = "not-a-date";
+  const result = validateCooEvidenceJsonStructure(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("decision[0].evidence[0]:source"));
+  assert.ok(result.errors.includes("decision[0].evidence[0]:createdAt-format"));
+});
+test("E13.66 accepts a valid CSV header and row", () => {
+  assert.equal(validateCooEvidenceCsvStructure(csv()).valid, true);
+});
+test("E13.66 rejects unexpected CSV headers and extra columns", () => {
+  const header = [...COO_EVIDENCE_STRUCTURE_CSV_HEADERS, "secret"];
+  const row = [...csvRow(), "sensitive"];
+  const result = validateCooEvidenceCsvStructure(header.join(",") + "\n" + row.join(",") + "\n");
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("csv:header-mismatch"));
+});
+test("E13.66 rejects malformed quoting and row width", () => {
+  const parsed = parseCooEvidenceCsv('a,b\n"unterminated,c\n');
+  assert.ok(parsed.errors.includes("csv:unterminated-quote"));
+  const badRow = csvRow().slice(0, -1);
+  const result = validateCooEvidenceCsvStructure(csv(badRow));
+  assert.ok(result.errors.includes("csv:row-2:column-count"));
+});
+test("E13.66 rejects formula-risk cells unless exporter escaped them", () => {
+  assert.ok(validateCooEvidenceCsvStructure(csv(csvRow({ decision: "=SUM(1,2)" }))).errors.includes("csv:row-2:formula-risk"));
+  assert.equal(validateCooEvidenceCsvStructure(csv(csvRow({ decision: "'=SUM(1,2)" }))).valid, true);
+});
+test("E13.66 CSV parser handles quoted commas, quotes and line breaks", () => {
+  const parsed = parseCooEvidenceCsv('a,b\r\n"line 1\nline 2","a""b"\r\n');
+  assert.equal(parsed.errors.length, 0);
+  assert.deepEqual(parsed.rows, [["a","b"],["line 1\nline 2",'a"b']]);
+});
+
+const validManifest = (format: "json" | "csv" = "json") => ({
+  manifestVersion: 1,
+  scope: "workspace-scoped-run-inventory",
+  runId: "run-1",
+  format,
+  filename: format === "json" ? "report.json" : "report.csv",
+  exportedAt: "2026-11-29T20:00:00.000Z",
+  sha256: "a".repeat(64),
+  byteLength: 100,
+  inventoryStatus: "consistent",
+  coverageTruncated: false,
+  orphanEvidenceTruncated: false,
+  exportTruncated: false,
+  decisionCount: 1,
+  decidedCount: 1,
+  totalEventEvidence: 1,
+  totalAuditEvidence: 0,
+});
+test("E13.66 accepts a well-formed allowlisted manifest", () => {
+  assert.equal(validateCooEvidenceManifestStructure(validManifest()).valid, true);
+});
+test("E13.66 rejects extra manifest fields and unsafe filenames", () => {
+  const manifest = { ...validManifest(), payload: { secret: "x" }, filename: "../report.json" };
+  const result = validateCooEvidenceManifestStructure(manifest);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("manifest:unexpected-field:payload"));
+  assert.ok(result.errors.includes("manifest:filename"));
+});
+test("E13.66 JSON metadata must match the sidecar manifest", () => {
+  const result = validateCooEvidenceJsonStructure(validJson(), validManifest("json"));
+  assert.equal(result.valid, true, result.errors.join("; "));
+  const mismatch = validateCooEvidenceJsonStructure(validJson(), { ...validManifest("json"), runId: "other-run" });
+  assert.equal(mismatch.valid, false);
+  assert.ok(mismatch.errors.includes("payload:manifest-runId"));
+});
+test("E13.66 CSV counts and metadata must match the sidecar manifest", () => {
+  assert.equal(validateCooEvidenceCsvStructure(csv(), validManifest("csv")).valid, true);
+  const mismatch = validateCooEvidenceCsvStructure(csv(), { ...validManifest("csv"), totalEventEvidence: 2 });
+  assert.equal(mismatch.valid, false);
+  assert.ok(mismatch.errors.includes("csv:event-count-mismatch"));
+});
+
+test("E13.66 rejects evidence placed in the wrong orphan source bucket", () => {
+  const payload = validJson();
+  payload.orphanEvents.push({ ...ref, source: "workspace_audit" });
+  const result = validateCooEvidenceJsonStructure(payload);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.includes("orphanEvents[0]:source-mismatch"));
+});

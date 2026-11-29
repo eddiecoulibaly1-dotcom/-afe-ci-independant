@@ -1,13 +1,18 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
 import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, resolveTaskDepartmentId } from "./coo-reporting.js";
-import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
+import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooDecisionRegister, reconcileCooDecisionAudit, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
+import { diagnoseCooDecisionAuditRecovery } from "./coo-decision-audit-recovery.js";
+import { buildCooDecisionAuditEvidenceInventory } from "./coo-decision-audit-evidence-inventory.js";
+import { buildCooDecisionAuditEvidenceExportPayload, buildCooDecisionAuditEvidenceExportCsv, buildCooDecisionAuditEvidenceExportManifest } from "./coo-decision-audit-evidence-export.js";
+import { canExportCooEvidence, isCooEvidenceExportFormat, cooEvidenceExportFilename } from "./coo-evidence-export-auth.js";
+import { readBoundedCooEvidencePages } from "./coo-evidence-export-pagination.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -768,6 +773,47 @@ type CooPlan = {
   decisionRegister?: CooDecisionRegisterEntry[];
 };
 
+function expectedCooDecisionRegister(runId: string, plan: any): CooDecisionRegisterEntry[] {
+  const safePlan = plan && typeof plan === "object" ? plan : {};
+  const decisionsRequired = Array.isArray(safePlan.decisionsRequired) ? safePlan.decisionsRequired : [];
+  const sensitiveItems = Array.isArray(safePlan.workstreams) ? sensitiveItemsForPlan(safePlan) : [];
+  return createCooDecisionRegister(runId, decisionsRequired, sensitiveItems);
+}
+function cooDecisionRegisterIssues(runId: string, plan: any, entries: unknown, runCreatedAt?: string) {
+  const issues = validateCooDecisionRegister(runId, entries, expectedCooDecisionRegister(runId, plan), runCreatedAt);
+  if (plan && typeof plan === "object" && Object.prototype.hasOwnProperty.call(plan, "decisionsRequired")) {
+    if (!Array.isArray(plan.decisionsRequired) || plan.decisionsRequired.length > 20 || plan.decisionsRequired.some((item: unknown) => typeof item !== "string" || !item.trim() || item.length > 1200)) {
+      issues.push({ code: "decision_register_source_invalid", message: "La source decisionsRequired du plan est invalide." });
+    }
+  }
+  if (plan && typeof plan === "object" && Object.prototype.hasOwnProperty.call(plan, "workstreams") && !Array.isArray(plan.workstreams)) {
+    issues.push({ code: "decision_register_workstreams_invalid", message: "Le périmètre des chantiers du plan est invalide." });
+  }
+  return issues;
+}
+function assertCooDecisionRegister(runId: string, plan: any, entries: unknown, runCreatedAt?: string) {
+  const issues = cooDecisionRegisterIssues(runId, plan, entries, runCreatedAt);
+  if (issues.length) throw fail("Registre DG invalide : " + issues.map(issue => issue.code).join(", "), 409);
+  return entries as CooDecisionRegisterEntry[];
+}
+function assertPersistedCooDecisionRegister(runId: string, plan: any, hasRegister: boolean, entries: unknown, runCreatedAt?: string) {
+  const expected = expectedCooDecisionRegister(runId, plan);
+  if (!hasRegister && expected.length) throw fail("Registre DG manquant pour les décisions attendues : " + expected.length + " entrée(s).", 409);
+  return assertCooDecisionRegister(runId, plan, hasRegister ? entries : expected, runCreatedAt);
+}
+
+async function readCooDecisionAuditIntegrity(workspaceId: string, run: any, entries: CooDecisionRegisterEntry[]) {
+  const runId = String(run.id);
+  const [events, auditRows] = await Promise.all([
+    db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=eq." + enc(runId) + "&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&limit=1000"),
+    db<any[]>("debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=eq." + enc(runId) + "&select=id,actor_id,action,entity_type,entity_id,details,created_at&limit=1000")
+  ]);
+  return reconcileCooDecisionAudit(runId, run.coo_agent_id, entries, events, auditRows, events.length >= 1000 || auditRows.length >= 1000);
+}
+function assertCooDecisionAuditIntegrity(integrity: ReturnType<typeof reconcileCooDecisionAudit>) {
+  if (integrity.status !== "consistent") throw fail("decision_audit_recovery_required: reprise DG bloquée tant que les preuves d'audit ne sont pas cohérentes (" + integrity.issues.map(issue => issue.code).join(", ") + ").", 409);
+  return integrity;
+}
 function sensitiveItemsForPlan(plan: CooPlan) {
   const sensitiveAction = /\b(?:payer|autoriser un paiement|effectuer un paiement|initier un virement|transférer des fonds|engager une dépense|signer un contrat|conclure un contrat|publier un contenu|déployer en production|mettre en production|lancer une migration|modifier les accès|changer les habilitations|supprimer définitivement|effacer définitivement)\b/i;
   return (plan.workstreams ?? []).flatMap(stream => [stream.missionTitle, stream.objective, ...(stream.tasks ?? []).flatMap(task => [task.title, task.description])]).filter(value => sensitiveAction.test(String(value ?? "")));
@@ -813,7 +859,11 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
   const idempotencyKey = clean(input.idempotencyKey, 160) || randomUUID();
   const prior = await db<any[]>("afe_coo_runs?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(idempotencyKey) + "&limit=1");
   const priorRun = prior[0] ?? null;
-  const priorDecisionRegister = Array.isArray(priorRun?.plan?.decisionRegister) ? priorRun.plan.decisionRegister : [];
+  const priorPlan = priorRun?.plan ?? {};
+  const priorHasDecisionRegister = Boolean(priorRun && Object.prototype.hasOwnProperty.call(priorPlan, "decisionRegister"));
+  const priorDecisionRegister: CooDecisionRegisterEntry[] = priorRun
+    ? assertPersistedCooDecisionRegister(priorRun.id, priorPlan, priorHasDecisionRegister, priorPlan.decisionRegister, priorRun.created_at)
+    : [];
   const priorApprovalPending = priorRun?.status === "approval_required" && (priorDecisionRegister.length === 0 || hasPendingRequiredCooDecisions(priorDecisionRegister) || hasRejectedRequiredCooDecisions(priorDecisionRegister));
   if (priorRun && (["dispatched","cancelled"].includes(priorRun.status) || priorApprovalPending)) return { run: priorRun, replayed: true };
   const dayStart = new Date(Date.now() - 86400000).toISOString();
@@ -907,8 +957,8 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
     if (sensitiveItems.length) {
       plan.decisionsRequired = [...new Set([...(plan.decisionsRequired ?? []), "Approbation humaine obligatoire : le plan contient une action potentiellement sensible ou irréversible."])];
     }
-    if (!Array.isArray(plan.decisionRegister)) plan.decisionRegister = createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItems);
-    const decisionRegister = Array.isArray(plan.decisionRegister) ? plan.decisionRegister : [];
+    if (!Object.prototype.hasOwnProperty.call(plan, "decisionRegister")) plan.decisionRegister = createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItems);
+    const decisionRegister = assertCooDecisionRegister(run.id, plan, plan.decisionRegister, run.created_at);
     const requiredDecisionPending = hasPendingRequiredCooDecisions(decisionRegister) || hasRejectedRequiredCooDecisions(decisionRegister);
     // Persist the validated plan before dispatch so a timeout or crash can resume without regenerating it.
     await db("afe_coo_runs?id=eq." + enc(run.id) + "&workspace_id=eq." + enc(workspaceId), {
@@ -947,11 +997,11 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
       for (const task of stream.tasks) if (!textOk(task.title, 220) || !textOk(task.description, 6000)) throw new Error("Tâche COO invalide dans " + department.name);
       const missionKey = run.id + ":" + department.slug;
       const baseContext = { cooRunId: run.id, cooAgentId: coo.id, instruction, cooSummary: plan.summary, assumptions: plan.assumptions, decisionsRequired: plan.decisionsRequired };
-      const missionDueAt = new Date(Date.now() + Math.max(1, Math.min(720, Number(stream.dueInHours) || 24)) * 3600000).toISOString();
+      const missionDueAt = new Date(Date.now() + stream.dueInHours * 3600000).toISOString();
       const rpcTasks = stream.tasks.map((task:any,index:number)=>({
         task_key: missionKey + ":task:" + index, title: clean(task.title,220), description: clean(task.description,6000),
-        priority: Math.max(1,Math.min(5,Number(task.priority)||3)),
-        due_at: new Date(Date.now()+Math.max(1,Math.min(720,Number(task.dueInHours)||Number(stream.dueInHours)||24))*3600000).toISOString()
+        priority: task.priority,
+        due_at: new Date(Date.now()+task.dueInHours*3600000).toISOString()
       }));
       let dispatchEntry: {missionId:string;departmentSlug:string;departmentName:string;directorAgent:string;taskCount:number};
       try {
@@ -959,7 +1009,7 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
           method:"POST", headers:{Prefer:"return=representation"},
           body:JSON.stringify({p_workspace_id:workspaceId,p_run_id:run.id,p_department_id:department.id,p_director_id:director.id,p_created_by:user.id,
             p_mission_title:clean(stream.missionTitle,220),p_objective:clean(stream.objective,12000),p_input_context:baseContext,
-            p_priority:Math.max(1,Math.min(5,Number(stream.priority)||plan.priority||3)),
+            p_priority:stream.priority,
             p_autonomy_level:Math.max(1,Math.min(2,Number(director.autonomy_level)||1)),p_due_at:missionDueAt,p_mission_key:missionKey,p_tasks:rpcTasks})
         });
         const atomicMission=atomicResult?.mission,atomicTasks=atomicResult?.cooTasks;
@@ -1018,9 +1068,9 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       const limits = { runs: 300, missions: 1500, tasks: 3000, events: 3000 };
       const [runs, missions, tasks, events] = await Promise.all([
         db<any[]>("afe_coo_runs?workspace_id=eq." + enc(workspaceId) + "&created_at=gte." + enc(since) + "&select=id,status,missions_created,plan,created_at,completed_at&order=created_at.desc&limit=" + limits.runs),
-        db<any[]>("afe_agent_missions?workspace_id=eq." + enc(workspaceId) + "&select=id,status,progress_percent,created_at,input_context,result&order=created_at.desc&limit=" + limits.missions),
+        db<any[]>("afe_agent_missions?workspace_id=eq." + enc(workspaceId) + "&select=id,status,progress_percent,created_at,input_context,result,attempt_count,max_attempts,lease_token,lease_expires_at,run_after,updated_at&order=created_at.desc&limit=" + limits.missions),
         db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&select=id,mission_id,status,progress_percent,blocked_reason,created_at&order=created_at.desc&limit=" + limits.tasks),
-        db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&created_at=gte." + enc(since) + "&event_type=in.(coo.delegation.dispatched,coo.tasks.incomplete,mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,mission.retry_scheduled,mission.failed,mission.deliberation_incomplete)&select=id,mission_id,event_type,payload,created_at&order=created_at.desc&limit=" + limits.events)
+        db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&created_at=gte." + enc(since) + "&event_type=in.(coo.delegation.dispatched,coo.tasks.incomplete,mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,mission.retry_scheduled,mission.failed,mission.deliberation_incomplete,mission.claimed,mission.lease_acquired,mission.lease_replaced,mission.lease_renewed,mission.lease_expiry_adjusted,mission.lease_released,mission.lease_state_changed,mission.lease_expired_retry_scheduled,mission.lease_expired_failed)&select=id,mission_id,event_type,payload,created_at&order=created_at.desc&limit=" + limits.events)
       ]);
       const generatedAt = nowIso();
       const report = buildCooRunReconciliation({ runs, missions, tasks, events, coverage: {
@@ -1173,31 +1223,86 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       if (!["approve","reject"].includes(decision)) throw fail("Décision invalide : approve ou reject attendu.");
       if (note.length < 8) throw fail("La note DG doit contenir au moins 8 caractères.");
       const plan = run.plan ?? {};
-      const existingRegister: CooDecisionRegisterEntry[] = Array.isArray(plan.decisionRegister) ? plan.decisionRegister : createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItemsForPlan(plan));
+      const hasStoredRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
+      const existingRegister = assertPersistedCooDecisionRegister(run.id, plan, hasStoredRegister, plan.decisionRegister, run.created_at);
       const applied = applyCooDecisionRegister(existingRegister, p[8], decision as "approve" | "reject", note, user.id, nowIso());
       if (!applied.target) throw fail("Décision DG introuvable dans le registre.", 404);
       if (applied.changed) {
         const nextPlan = { ...plan, decisionRegister: applied.entries };
         const rejectedRequired = Boolean(applied.target.required && decision === "reject");
-        const updatedRun = await db<any[]>("afe_coo_runs?id=eq." + enc(run.id) + "&workspace_id=eq." + enc(workspaceId), {
+        const decisionRegisterCompare = Array.isArray(plan.decisionRegister)
+          ? "&plan->decisionRegister=eq." + enc(JSON.stringify(plan.decisionRegister))
+          : "&plan->decisionRegister=is.null";
+        const updatedRun = await db<any[]>("afe_coo_runs?id=eq." + enc(run.id) + "&workspace_id=eq." + enc(workspaceId) + "&status=eq." + enc(String(run.status)) + decisionRegisterCompare, {
           method: "PATCH", headers: { Prefer: "return=representation" },
           body: JSON.stringify({ plan: nextPlan, status: rejectedRequired ? "cancelled" : run.status, completed_at: rejectedRequired ? nowIso() : run.completed_at })
         });
+        if (!updatedRun?.length) throw fail("decision_register_conflict: une autre décision ou transition a modifié le registre; relire avant de réessayer.", 409);
         await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
           workspace_id: workspaceId, agent_id: run.coo_agent_id, actor_type: "human", actor_id: user.id,
           event_type: "coo.orchestration.dg_decision", payload: { cooRunId: run.id, decisionId: p[8], decision, required: Boolean(applied.target.required), note, status: applied.target.status }
         }) });
         await audit(workspaceId, user.id, "coo.orchestration.dg_decision", "coo_run", run.id, { decisionId: p[8], decision, required: Boolean(applied.target.required), status: applied.target.status });
+        assertCooDecisionAuditIntegrity(await readCooDecisionAuditIntegrity(workspaceId, run, applied.entries));
         const requiredEntries = applied.entries.filter((entry: CooDecisionRegisterEntry) => entry.required);
         const resumeEligible = decision === "approve" && requiredEntries.length > 0 && !hasPendingRequiredCooDecisions(applied.entries) && !hasRejectedRequiredCooDecisions(applied.entries);
         const resume = resumeEligible ? await orchestrateCooInstruction(workspaceId, user, { instruction: run.instruction, idempotencyKey: run.idempotency_key }) : null;
         send(res, 200, { ok: true, decision: applied.target, run: updatedRun[0] ?? { ...run, plan: nextPlan, status: rejectedRequired ? "cancelled" : run.status }, resume });
         return true;
       }
+      assertCooDecisionAuditIntegrity(await readCooDecisionAuditIntegrity(workspaceId, run, existingRegister));
       const requiredEntries = existingRegister.filter((entry: CooDecisionRegisterEntry) => entry.required);
       const resumeEligible = run.status === "approval_required" && applied.target.decision === "approve" && requiredEntries.length > 0 && !hasPendingRequiredCooDecisions(existingRegister) && !hasRejectedRequiredCooDecisions(existingRegister);
       const resume = resumeEligible ? await orchestrateCooInstruction(workspaceId, user, { instruction: run.instruction, idempotencyKey: run.idempotency_key }) : null;
       send(res, 200, { ok: true, replayed: true, decision: applied.target, run, resume });
+      return true;
+    }
+    if (resource === "orchestrations" && p[6] && p[7] === "evidence-export" && p.length === 8 && method === "GET") {
+      const exportAccess = await requireAccess(workspaceId, user, "editor");
+      if (!canExportCooEvidence(exportAccess.role)) throw fail("Export DG réservé aux rôles owner, admin et editor.", 403);
+      const runId = decodeURIComponent(p[6]);
+      const runRows = await db<any[]>("afe_coo_runs?id=eq." + enc(runId) + "&workspace_id=eq." + enc(workspaceId) + "&select=id,created_at,coo_agent_id,plan,status&limit=1");
+      const run = runRows[0];
+      if (!run) throw fail("Orchestration introuvable dans cet espace.", 404);
+      const plan = run.plan ?? {};
+      const expectedRegister = expectedCooDecisionRegister(runId, plan);
+      const hasRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
+      const registerCandidate = hasRegister ? plan.decisionRegister : expectedRegister;
+      const registerIssues = cooDecisionRegisterIssues(runId, plan, registerCandidate, run.created_at);
+      if (!hasRegister && expectedRegister.length) registerIssues.push({ code: "decision_register_missing", message: "Le registre DG attendu n'est pas persisté." });
+      const evidenceReadStartedAt = new Date().toISOString();
+      const [eventRead, auditRead] = await Promise.all([
+        readBoundedCooEvidencePages((offset, limit) => db<any[]>(
+          "afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=eq." + enc(runId) + "&created_at=lte." + enc(evidenceReadStartedAt) + "&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&order=created_at.asc,id.asc&limit=" + limit + "&offset=" + offset
+        )),
+        readBoundedCooEvidencePages((offset, limit) => db<any[]>(
+          "debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=eq." + enc(runId) + "&created_at=lte." + enc(evidenceReadStartedAt) + "&select=id,actor_id,action,entity_type,entity_id,details,created_at&order=created_at.asc,id.asc&limit=" + limit + "&offset=" + offset
+        ))
+      ]);
+      const decisionEvents = eventRead.rows;
+      const decisionAuditRows = auditRead.rows;
+      const coverageTruncated = eventRead.coverageTruncated || auditRead.coverageTruncated;
+      const integrity = reconcileCooDecisionAudit(runId, run.coo_agent_id, registerCandidate, decisionEvents, decisionAuditRows, coverageTruncated);
+      const inventory = buildCooDecisionAuditEvidenceInventory(runId, registerCandidate, decisionEvents, decisionAuditRows, integrity, coverageTruncated);
+      if (registerIssues.length) inventory.status = "inconsistent";
+      if (coverageTruncated && inventory.status !== "inconsistent") inventory.status = "unverified";
+      const exportPayload = buildCooDecisionAuditEvidenceExportPayload(inventory, runId);
+      const query = new URL(req.url ?? path, "http://localhost").searchParams;
+      const format = query.get("format") ?? "json";
+      if (!isCooEvidenceExportFormat(format)) throw fail("Format d’export invalide. Utilise csv ou json.", 400);
+      const filename = cooEvidenceExportFilename(runId, format);
+      const content = format === "csv" ? buildCooDecisionAuditEvidenceExportCsv(exportPayload) : JSON.stringify(exportPayload, null, 2);
+      const sha256 = createHash("sha256").update(content, "utf8").digest("hex");
+      const manifest = buildCooDecisionAuditEvidenceExportManifest(exportPayload, format, filename, sha256, Buffer.byteLength(content, "utf8"));
+      res.writeHead(200, {
+        "Content-Type": format === "csv" ? "text/csv; charset=utf-8" : "application/json; charset=utf-8",
+        "Content-Disposition": "attachment; filename=\"" + filename + "\"",
+        "Content-Length": String(Buffer.byteLength(content, "utf8")),
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-COO-Export-Manifest": Buffer.from(JSON.stringify(manifest), "utf8").toString("base64")
+      });
+      res.end(content);
       return true;
     }
     if (resource === "orchestrations" && method === "GET") {
@@ -1213,23 +1318,67 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       ) : [];
       const missions = [...new Map([...runMissionRows, ...dispatchMissionRows].map(mission => [String(mission.id), mission])).values()];
       const missionIds = missions.map(mission => String(mission.id)).filter(Boolean);
-      const [tasks, departments] = await Promise.all([
+      const runIdBatches = Array.from({ length: Math.ceil(runIds.length / 25) }, (_, index) => runIds.slice(index * 25, (index + 1) * 25));
+      const [tasks, departments, decisionEvidenceBatches] = await Promise.all([
         missionIds.length ? db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=in.(" + missionIds.map(enc).join(",") + ")&select=id,mission_id,coo_task_key&limit=5000") : Promise.resolve([]),
-        db<any[]>("afe_org_departments?workspace_id=eq." + enc(workspaceId) + "&select=id,slug&limit=500")
+        db<any[]>("afe_org_departments?workspace_id=eq." + enc(workspaceId) + "&select=id,slug&limit=500"),
+        Promise.all(runIdBatches.map(async batch => {
+          const batchFilter = batch.map(enc).join(",");
+          return Promise.all([
+            db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=in.(" + batchFilter + ")&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&limit=1000"),
+            db<any[]>("debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=in.(" + batchFilter + ")&select=id,actor_id,action,entity_type,entity_id,details,created_at&limit=1000")
+          ]);
+        }))
       ]);
+      const decisionEvents = decisionEvidenceBatches.flatMap(([events]) => events);
+      const decisionAuditRows = decisionEvidenceBatches.flatMap(([, auditRows]) => auditRows);
+      const decisionAuditCoverageTruncated = decisionEvidenceBatches.some(([events, auditRows]) => events.length >= 1000 || auditRows.length >= 1000);
       const departmentSlugs = Object.fromEntries(departments.map(department => [String(department.id), String(department.slug)]));
       const reconciledRuns = runs.map(run => {
         const plan = run.plan ?? {};
-        if (!Array.isArray(plan.decisionRegister) && run.status === "approval_required") {
-          plan.decisionRegister = createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItemsForPlan(plan));
+        const expectedRegister = expectedCooDecisionRegister(run.id, plan);
+        const hasRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
+        const registerCandidate = hasRegister ? plan.decisionRegister : expectedRegister;
+        const decisionRegisterIssues = cooDecisionRegisterIssues(run.id, plan, registerCandidate, run.created_at);
+        if (!hasRegister && expectedRegister.length) decisionRegisterIssues.push({ code: "decision_register_missing", message: "Le registre DG attendu n'est pas persisté." });
+        if (!hasRegister && run.status === "approval_required" && decisionRegisterIssues.length === 0) plan.decisionRegister = expectedRegister;
+        const reconciliation = reconcileCooRun(run, missions, tasks, departmentSlugs);
+        const decisionAuditIntegrity = reconcileCooDecisionAudit(run.id, run.coo_agent_id, registerCandidate, decisionEvents, decisionAuditRows, decisionAuditCoverageTruncated);
+        const decisionAuditEvidenceInventory = buildCooDecisionAuditEvidenceInventory(run.id, registerCandidate, decisionEvents, decisionAuditRows, decisionAuditIntegrity, decisionAuditCoverageTruncated);
+        if (decisionRegisterIssues.length) {
+          reconciliation.status = "inconsistent";
+          reconciliation.issues.push({
+            code: "decision_register_integrity",
+            severity: "error",
+            message: "Registre DG corrompu ou divergent : " + decisionRegisterIssues.map(issue => issue.code).join(", ") + "."
+          });
         }
-        return { ...run, plan, reconciliation: reconcileCooRun(run, missions, tasks, departmentSlugs) };
+        if (decisionAuditIntegrity.status === "inconsistent") {
+          reconciliation.status = "inconsistent";
+          reconciliation.issues.push({
+            code: "decision_audit_integrity",
+            severity: "error",
+            message: "Preuve d'audit DG incohérente : " + decisionAuditIntegrity.issues.filter(issue => issue.severity === "error").map(issue => issue.code).join(", ") + "."
+          });
+        } else if (decisionAuditIntegrity.status === "unverified") {
+          if (reconciliation.status === "consistent") reconciliation.status = "incomplete";
+          reconciliation.issues.push({
+            code: "decision_audit_coverage_limited",
+            severity: "warning",
+            message: "La couverture des événements et audits DG est limitée; les absences ne sont pas conclues."
+          });
+        }
+        return { ...run, plan, decisionRegisterIntegrity: { status: decisionRegisterIssues.length ? "invalid" : "valid", issues: decisionRegisterIssues }, decisionAuditIntegrity, decisionAuditEvidenceInventory, reconciliation };
       });
       const reconciliationSummary = {
         checkedRuns: reconciledRuns.length,
         consistent: reconciledRuns.filter(run => run.reconciliation.status === "consistent").length,
         incomplete: reconciledRuns.filter(run => run.reconciliation.status === "incomplete").length,
         inconsistent: reconciledRuns.filter(run => run.reconciliation.status === "inconsistent").length,
+        decisionAuditConsistent: reconciledRuns.filter(run => run.decisionAuditIntegrity.status === "consistent").length,
+        decisionAuditInconsistent: reconciledRuns.filter(run => run.decisionAuditIntegrity.status === "inconsistent").length,
+        decisionAuditUnverified: reconciledRuns.filter(run => run.decisionAuditIntegrity.status === "unverified").length,
+        decisionAuditCoverageLimited: decisionAuditCoverageTruncated,
         coverageLimited: runs.length === 50
       };
       send(res, 200, { runs: reconciledRuns, reconciliationSummary }); return true;
@@ -1570,6 +1719,16 @@ async function renderOrchestrations(){
   const statusClass=x=>x==="inconsistent"?"critical":x==="incomplete"?"warning":"";
   const runLabel=x=>({planning:"Planification",partial:"Partiel",dispatched:"Distribué",approval_required:"Approbation requise",failed:"Échec",cancelled:"Annulé"}[x]||x||"Inconnu");
   const issuesHtml=rec=>arr(rec?.issues).map(issue=>'<li class="'+(issue.severity==="error"?'error':'')+'">'+esc(issue.message)+'</li>').join("");
+  const auditStatusLabel=x=>({consistent:"Audit DG cohérent",inconsistent:"Audit DG incohérent",unverified:"Audit DG non vérifié"}[x]||"Audit DG non évalué");
+  const auditStatusClass=x=>x==="inconsistent"?"critical":x==="unverified"?"warning":"";
+  const decisionAuditCards=runs.filter(run=>arr(run.plan?.decisionRegister).length).map(run=>{
+    const audit=run.decisionAuditIntegrity||{},issues=arr(audit.issues),diagnosis=diagnoseCooDecisionAuditRecovery(audit);
+    const diagnosisHtml='<div class="card"><h3>Diagnostic et reprise sûre</h3><p><strong>'+esc(diagnosis.summary)+'</strong></p><p class="small"><strong>Action recommandée :</strong> '+esc(diagnosis.recommendedNextStep)+'</p>'+(diagnosis.issueDiagnostics.length?'<ul>'+diagnosis.issueDiagnostics.map(item=>'<li><strong>'+esc(item.label)+'</strong> — '+esc(item.nextStep)+'</li>').join("")+'</ul>':'<p class="notice">Aucune action corrective requise pour ce registre.</p>')+'<p class="small"><strong>À préserver :</strong> '+esc(diagnosis.preserveEvidence)+'<br><strong>Interdiction de réparation automatique :</strong> '+(diagnosis.automaticRepairAllowed?'non':'oui')+' · <strong>Reprise autorisée :</strong> '+(diagnosis.auditGatePassed?'satisfait':'bloqué')+'</p></div>';
+    const inventory=run.decisionAuditEvidenceInventory||{},inventoryStatusLabel=x=>({consistent:"Cohérent",inconsistent:"Incohérent",unverified:"Non vérifié"}[x]||"Non évalué"),evidenceStatusLabel=x=>({pending:"En attente",complete:"Complet",missing_event:"Événement manquant",missing_audit:"Audit manquant",missing_both:"Événement et audit manquants",duplicate_event:"Événements dupliqués",duplicate_audit:"Audits dupliqués",duplicate_both:"Événements et audits dupliqués",mismatch:"Divergence",unverified:"Non vérifié"}[x]||x||"Non évalué"),matchStatusLabel=x=>({matched:"Concordant",mismatch:"Divergent",duplicate:"Dupliqué",orphan:"Orphelin",unverified:"Non vérifié"}[x]||x||"Non évalué");
+    const evidenceRowsHtml=rows=>arr(rows).map(ref=>'<li><strong>'+esc(ref.source==="agent_event"?"Événement":"Journal d’audit")+'</strong> · ID '+esc(ref.id)+' · décision '+esc(ref.decisionId||"—")+' · acteur '+esc(ref.actorId||"—")+(ref.actorType?' ('+esc(ref.actorType)+')':'')+(ref.agentId?' · agent '+esc(ref.agentId):'')+' · '+esc(ref.createdAt||"Timestamp indisponible")+' · '+esc(matchStatusLabel(ref.matchStatus))+'</li>').join("");
+    const inventoryHtml='<details class="card"><summary>Inventaire traçable des preuves DG · '+esc(inventory.decidedCount||0)+' décision(s) · '+esc(inventory.totalEventEvidence||0)+' événement(s) · '+esc(inventory.totalAuditEvidence||0)+' audit(s)</summary>'+(canExportCooEvidence(role)?'<div class="actions"><button type="button" class="btn" data-coo-evidence-export="json" data-coo-evidence-export-run="'+esc(run.id)+'">Exporter JSON + manifeste</button><button type="button" class="btn" data-coo-evidence-export="csv" data-coo-evidence-export-run="'+esc(run.id)+'">Exporter CSV + manifeste</button></div>':'<p class="small">Export serveur réservé aux rôles owner, admin et editor de cet espace.</p>')+'<div class="actions"><button type="button" class="btn" data-coo-evidence-verify>Vérifier un export local (2 fichiers)</button></div>'+'<p class="small">Export serveur read-only et workspace-scoped; aucun journal d’export n’est créé. Statut global : <strong>'+esc(inventoryStatusLabel(inventory.status))+'</strong> · Couverture limitée : '+(inventory.coverageTruncated?'oui':'non')+'. Les payloads et notes sont omis; les IDs, acteurs et timestamps sont affichés en lecture seule.</p>'+arr(inventory.decisions).map(item=>'<article class="row"><strong>'+esc(item.label||item.decisionId)+' · '+esc(evidenceStatusLabel(item.status))+'</strong><div class="small">Decision ID '+esc(item.decisionId)+' · statut registre '+esc(item.decisionStatus)+' · décision '+esc(item.decision||"—")+' · obligatoire '+(item.required?'oui':'non')+' · décideur '+esc(item.decidedBy||"—")+' · UTC '+esc(item.decidedAt||"—")+'</div><div class="small">Événements : '+esc(item.eventCount)+' · Audits : '+esc(item.auditCount)+(item.evidenceTruncated?' · affichage tronqué':'')+'</div><ul>'+ (item.events.length?evidenceRowsHtml(item.events):'<li>Aucun événement enregistré ou non vérifiable.</li>')+'</ul><ul>'+ (item.auditRows.length?evidenceRowsHtml(item.auditRows):'<li>Aucune ligne d’audit enregistrée ou non vérifiable.</li>')+'</ul></article>').join("")+(arr(inventory.orphanEvents).length||arr(inventory.orphanAuditRows).length?'<h4>Preuves orphelines</h4><ul>'+evidenceRowsHtml(inventory.orphanEvents)+evidenceRowsHtml(inventory.orphanAuditRows)+'</ul>':'')+(inventory.orphanEvidenceTruncated?'<p class="notice">La liste des preuves orphelines est tronquée; consulter les sources en lecture seule.</p>':'')+'</details>';
+    return '<section class="card"><div class="row"><div><strong>Audit des décisions DG — '+esc(run.instruction||run.plan?.summary||run.id)+'</strong><span class="small">'+esc(run.id)+' · '+(audit.checkedDecisions||0)+' décision(s) contrôlée(s)</span></div><span class="tag '+auditStatusClass(audit.status)+'">'+esc(auditStatusLabel(audit.status))+'</span></div>'+(issues.length?'<ul>'+issues.map(issue=>'<li class="'+(issue.severity==="error"?'error':'')+'">'+esc(issue.message)+'</li>').join("")+'</ul>':'<p class="notice">Événements DG et journal d’audit réconciliés.</p>')+diagnosisHtml+inventoryHtml+'</section>';
+  }).join("");
   const cards=runs.map(run=>{
    const rec=run.reconciliation||{},counts=rec.counts||{};
    const workstreams=arr(run.plan?.workstreams),dispatches=arr(run.plan?.dispatched);
@@ -1577,7 +1736,9 @@ async function renderOrchestrations(){
   }).join("");
   const decisionPanel=runs.flatMap(run=>arr(run.plan?.decisionRegister).map(item=>({run,item})));
   const decisionHtml=decisionPanel.length?'<section class="card"><h2>Arbitrage et décisions réservées DG</h2><p class="small">Les décisions sont attribuées au propriétaire du workspace. Une approbation obligatoire de dernière étape reprend automatiquement le run avec sa clé d’idempotence et son plan persisté. Les décisions sont immuables et auditées.</p>'+decisionPanel.map(({run,item})=>'<article class="card"><strong>'+esc(item.label)+'</strong><span class="small"> · Run '+esc(run.id)+' · '+esc(item.status)+' · '+(item.required?'Obligatoire / bloque la délégation':'Suivi non bloquant')+'</span>'+(item.detail?'<pre>'+esc(item.detail)+'</pre>':'')+(item.note?'<p class="small">Motif enregistré : '+esc(item.note)+'</p>':'')+(role==="owner"&&item.status==="pending"?'<div class="actions"><button class="btn primary" data-dg-decision="approve" data-run="'+esc(run.id)+'" data-decision-id="'+esc(item.id)+'">Approuver</button><button class="btn danger" data-dg-decision="reject" data-run="'+esc(run.id)+'" data-decision-id="'+esc(item.id)+'">Rejeter</button></div>':'')+'</article>').join("")+'</section>':'';
-  $("view").innerHTML='<section class="card"><h2>Rapprochement des orchestrations COO</h2><p class="small">Contrôle en lecture seule du lien entre Run, chantiers planifiés, missions créées et tâches enregistrées. Une anomalie n’entraîne aucune correction automatique : elle doit être examinée.</p><div class="grid">'+metric("Runs contrôlés",summary.checkedRuns||0)+metric("Cohérents",summary.consistent||0)+metric("Incomplets",summary.incomplete||0)+metric("Incohérents",summary.inconsistent||0)+'</div>'+(summary.coverageLimited?'<p class="notice">La liste est limitée aux 50 runs les plus récents. Une pagination sera nécessaire pour couvrir l’historique complet.</p>':'')+'</section>'+ (cards||'<section class="card empty">Aucune orchestration COO enregistrée.</section>')+decisionHtml;
+  $("view").innerHTML='<section class="card"><h2>Rapprochement des orchestrations COO</h2><p class="small">Contrôle en lecture seule du lien entre Run, chantiers planifiés, missions créées et tâches enregistrées. Une anomalie n’entraîne aucune correction automatique : elle doit être examinée.</p><div class="grid">'+metric("Runs contrôlés",summary.checkedRuns||0)+metric("Cohérents",summary.consistent||0)+metric("Incomplets",summary.incomplete||0)+metric("Incohérents",summary.inconsistent||0)+metric("Audit DG cohérent",summary.decisionAuditConsistent||0)+metric("Audit DG incohérent",summary.decisionAuditInconsistent||0)+metric("Audit DG non vérifié",summary.decisionAuditUnverified||0)+'</div>'+(summary.decisionAuditCoverageLimited?'<p class="notice">La lecture des événements/audits DG a atteint sa limite. Les absences ne sont pas conclues.</p>':'')+(summary.coverageLimited?'<p class="notice">La liste est limitée aux 50 runs les plus récents. Une pagination sera nécessaire pour couvrir l’historique complet.</p>':'')+'</section>'+ (cards||'<section class="card empty">Aucune orchestration COO enregistrée.</section>')+decisionAuditCards+decisionHtml;
+  $("view").querySelectorAll("[data-coo-evidence-export]").forEach(button=>button.onclick=()=>downloadCooEvidenceExport(button));
+  $("view").querySelectorAll("[data-coo-evidence-verify]").forEach(button=>button.onclick=()=>verifyCooEvidenceExportFiles());
   $("view").querySelectorAll("[data-dg-decision]").forEach(button=>button.onclick=async()=>{
    const decision=button.dataset.dgDecision,runId=button.dataset.run,decisionId=button.dataset.decisionId;
    const note=prompt("Motif / justification de la décision DG (minimum 8 caractères) :");
@@ -1783,5 +1944,13 @@ async function renderDependencies(){
 async function render(){if(!wid){$("view").innerHTML='<section class="card">Aucun espace de travail sélectionné.</section>';return false}try{$("role").textContent="Rôle : "+role;const w=await api("/team/api/workspaces/"+encodeURIComponent(wid));role=w.role||role;$("role").textContent="Rôle : "+role;const v=$("view");v.innerHTML='<section class="card">Chargement des données COO…</section>';if(tab==="overview"){const [d,reconciliation]=await Promise.all([loadCommon(),api(base()+"reconciliation").catch(e=>({error:e.message}))]);v.innerHTML=renderOverview(d,reconciliation.report,reconciliation.error)}else if(tab==="missions")await renderMissions();else if(tab==="orchestrations")await renderOrchestrations();else if(tab==="departments")await renderDepartments();else if(tab==="tasks")await renderTasks();else if(tab==="dependencies")await renderDependencies();else if(tab==="supervision")await renderSupervision();else if(tab==="alerts")await renderAlerts();else if(tab==="reports")await renderReports();else if(tab==="archives")await renderArchives();else if(tab==="settings")await renderSettings();else if(tab==="manual")renderManual();return true}catch(e){message("Échec du chargement COO : "+e.message,true);$("view").innerHTML='<section class="card error">'+esc(e.message)+'</section>';return false}}
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("[data-tab]");if(!b)return;tab=b.dataset.tab;$("tabs").querySelectorAll("button").forEach(x=>x.classList.toggle("active",x===b));render()});
 $("spaces").onchange=()=>{wid=$("spaces").value;render()};$("refresh").onclick=()=>render();$("cooLoginButton").onclick=loginFromCoo;$("cooLoginPassword").addEventListener("keydown",e=>{if(e.key==="Enter")loginFromCoo()});
+
+function cooEvidenceCsvCell(value){const s=value===null||value===undefined?"":String(value),danger=/^[\uFEFF\u0000-\u001f\u007f]|^\s*[=+\-@]/.test(s),safe=danger?"'"+s:s;return'"'+safe.replace(/"/g,'""')+'"'}
+function cooEvidenceExportCsv(p){const h=["schemaVersion","runId","exportedAt","inventoryStatus","coverageTruncated","orphanEvidenceTruncated","exportTruncated","decisionId","decisionLabel","decisionStatus","decision","required","decidedBy","decidedAt","evidenceSource","evidenceId","evidenceActorId","evidenceActorType","evidenceAgentId","evidenceAction","evidenceEntityType","evidenceEntityId","evidenceCreatedAt","evidenceMatchStatus","evidenceTruncated"];const row=(d,r,o)=>[p.schemaVersion,p.runId,p.exportedAt,p.inventoryStatus,p.coverageTruncated,p.orphanEvidenceTruncated,p.exportTruncated,d?.decisionId??r?.decisionId??"",d?.label??"",d?.decisionStatus??(o?"orphan":""),d?.decision??"",d?.required??"",d?.decidedBy??"",d?.decidedAt??"",r?.source??"",r?.id??"",r?.actorId??"",r?.actorType??"",r?.agentId??"",r?.action??"",r?.entityType??"",r?.entityId??"",r?.createdAt??"",r?.matchStatus??(o?"orphan":""),d?.evidenceTruncated??""].map(cooEvidenceCsvCell).join(",");const rows=[h.map(cooEvidenceCsvCell).join(",")];for(const d of p.decisions){if(d.evidence.length)for(const r of d.evidence)rows.push(row(d,r,false));else rows.push(row(d,null,false))}for(const r of p.orphanEvents)rows.push(row(null,r,true));for(const r of p.orphanAuditRows)rows.push(row(null,r,true));return rows.join("\r\n")}
+function cooDownloadFile(content,filename,type){const blob=new Blob([content],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;a.style.display="none";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function downloadCooEvidenceExport(button){try{const format=button.dataset.cooEvidenceExport,runId=button.dataset.cooEvidenceExportRun;if(!runId||!["csv","json"].includes(format))throw new Error("Run ou format d’export invalide.");const url=base()+"orchestrations/"+encodeURIComponent(runId)+"/evidence-export?format="+format;let s=session();const expiry=Number(s?.expires_at||0);if(s?.refresh_token&&expiry>0&&expiry*1000<Date.now()+60000)s=await refreshSession();if(!s?.access_token)throw new Error("Session expirée; reconnecte-toi.");const response=await fetch(url,{headers:{Authorization:"Bearer "+s.access_token}});if(!response.ok){let body={};try{body=await response.json()}catch{}throw new Error(body.error||"Export refusé par le serveur ("+response.status+").")}const content=await response.text(),manifestHeader=response.headers.get("X-COO-Export-Manifest");if(!manifestHeader)throw new Error("Manifeste d’intégrité absent; aucun téléchargement n’a été déclenché.");const manifest=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(manifestHeader),c=>c.charCodeAt(0)))),disposition=response.headers.get("Content-Disposition")||"",safeRunId=runId.replace(/[^a-zA-Z0-9_-]/g,"-").slice(0,80)||"run",filename=disposition.match(/filename="([^"]+)"/)?.[1]||"coo-dg-evidence-"+safeRunId+"."+format;if(!globalThis.crypto?.subtle)throw new Error("Web Crypto SHA-256 n’est pas disponible; aucun fichier n’a été téléchargé.");const bytes=new TextEncoder().encode(content),digest=await globalThis.crypto.subtle.digest("SHA-256",bytes),sha=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join(""),manifestErrors=[];if(manifest?.manifestVersion!==1)manifestErrors.push("version");if(manifest?.scope!=="workspace-scoped-run-inventory")manifestErrors.push("scope");if(manifest?.runId!==runId)manifestErrors.push("runId");if(manifest?.filename!==filename)manifestErrors.push("filename");if(manifest?.format!==format)manifestErrors.push("format");if(!Number.isSafeInteger(manifest?.byteLength)||manifest.byteLength!==bytes.length)manifestErrors.push("byte-length");if(!/^[a-f0-9]{64}$/i.test(manifest?.sha256||"")||String(manifest.sha256).toLowerCase()!==sha)manifestErrors.push("sha256");if(!Number.isFinite(Date.parse(manifest?.exportedAt||"")))manifestErrors.push("export-date");if(manifestErrors.length)throw new Error("Manifeste serveur divergent : "+manifestErrors.join(", ")+". Aucun téléchargement effectué.");cooDownloadFile(content,filename,format==="csv"?"text/csv;charset=utf-8":"application/json;charset=utf-8");cooDownloadFile(JSON.stringify(manifest,null,2),filename+".manifest.json","application/json;charset=utf-8");message("Export "+format.toUpperCase()+" autorisé côté serveur, workspace-scoped, et vérifié par SHA-256 avant téléchargement. Aucun journal d’export n’est créé.");}catch(error){message("Export impossible : "+(error&&error.message?error.message:"erreur inconnue"),true)}}
+function cooVerifyManifest(m,filename,byteLength,digest){const errors=[];if(m?.manifestVersion!==1)errors.push("version du manifeste invalide");if(m?.scope!=="workspace-scoped-run-inventory")errors.push("scope invalide");if(!m?.runId||typeof m.runId!=="string")errors.push("runId absent");if(m?.filename!==filename)errors.push("nom du fichier divergent");if(m?.format!=="json"&&m?.format!=="csv")errors.push("format invalide");if(m?.format==="json"&&!filename.endsWith(".json"))errors.push("extension JSON incohérente");if(m?.format==="csv"&&!filename.endsWith(".csv"))errors.push("extension CSV incohérente");if(!Number.isSafeInteger(m?.byteLength)||m.byteLength!==byteLength)errors.push("taille en bytes divergente");if(!/^[a-f0-9]{64}$/i.test(m?.sha256||""))errors.push("hash du manifeste invalide");if(String(m?.sha256||"").toLowerCase()!==digest.toLowerCase())errors.push("SHA-256 divergent");if(!Number.isFinite(Date.parse(m?.exportedAt||"")))errors.push("date d’export invalide");return errors}
+async function verifyCooEvidenceExportFiles(){const picker=document.createElement("input");picker.type="file";picker.multiple=true;picker.accept=".csv,.json";picker.onchange=async()=>{try{const files=Array.from(picker.files||[]);if(files.length!==2)throw new Error("Sélectionne exactement le fichier exporté et son manifeste .manifest.json.");const manifestFile=files.find(f=>f.name.endsWith(".manifest.json")),dataFile=files.find(f=>f!==manifestFile);if(!manifestFile||!dataFile)throw new Error("Le manifeste ou le fichier exporté manque.");const manifest=JSON.parse(await manifestFile.text()),bytes=new Uint8Array(await dataFile.arrayBuffer());if(!globalThis.crypto?.subtle)throw new Error("Web Crypto SHA-256 n’est pas disponible.");const digest=await globalThis.crypto.subtle.digest("SHA-256",bytes),sha=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join(""),errors=cooVerifyManifest(manifest,dataFile.name,bytes.length,sha);if(errors.length)message("Vérification KO : "+errors.join("; "),true);else message("Intégrité OK : fichier et SHA-256 concordants avec le manifeste. Manifeste non signé; cela ne prouve pas l’authenticité de son émetteur.");}catch(error){message("Vérification impossible : "+(error&&error.message?error.message:"erreur inconnue"),true)}};picker.click()}
+
 const startupSession=session();if(startupSession?.access_token){$("cooLogin").hidden=true;message("Session reconnue. Récupération de ton espace de travail…");loadWorkspaceList().catch(e=>{if(!session()?.access_token){loginPrompt("Session expirée. Reconnecte-toi.");}else{$("cooLogin").hidden=true;message("Session active, mais impossible de charger l’espace de travail : "+e.message,true);}});}else{showLogin();loginPrompt("Authentification requise.");}
 </script></body></html>`;

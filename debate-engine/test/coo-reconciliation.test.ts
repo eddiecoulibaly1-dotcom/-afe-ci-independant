@@ -18,6 +18,7 @@ const mission = {
 };
 const task = { id: "task-1", mission_id: "mission-1", status: "done", progress_percent: 100 };
 const events = [
+  { id: "lease-claim-1", mission_id: "mission-1", event_type: "mission.lease_acquired", created_at: "2026-11-29T00:00:00.000Z", payload: { workerId: "worker-1", fencingToken: 1, leaseExpiresAt: "2026-11-29T00:05:00.000Z" } },
   { mission_id: "mission-1", event_type: "mission.deliverables.submitted" },
   { mission_id: "mission-1", event_type: "mission.evidence.reviewed" }
 ];
