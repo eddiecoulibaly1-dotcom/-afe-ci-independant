@@ -36,7 +36,7 @@ const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskR
 const resultPartialFixture = () => ({...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
   id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
-  result: {...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:reviewReport,submittedAt:publishedAt,publicationId}},
+  result: {...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
 const completeEvents = () => [
   event("mission.deliverables.submitted", deliverablesPayload(resultCompleteFixture())),
