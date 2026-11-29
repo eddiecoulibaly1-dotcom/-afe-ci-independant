@@ -146,7 +146,7 @@ async function syncCooTaskResults(claim:Claim,mission:any,output:MissionResult,r
 }
 async function reconcileCommittedPublication(claim:Claim):Promise<{complete:boolean;publicationId:string;blockedCount:number;progressPercent:number}|null>{
  try{
-  const missions=await db<any[]>("afe_agent_missions?id=eq."+encodeURIComponent(claim.mission_id)+"&workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1");
+  const missions=await db<any[]>("afe_agent_missions?id=eq."+encodeURIComponent(claim.mission_id)+"&workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1");
   const mission=missions?.[0];
   if(!mission||mission.status!=="paused"||mission.lease_token!=null||mission.lease_expires_at!=null||!mission.result?.publication_id)return null;
   const events=await db<any[]>("afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&mission_id=eq."+encodeURIComponent(claim.mission_id)+"&event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=workspace_id,mission_id,event_type,payload,created_at&limit=501");
