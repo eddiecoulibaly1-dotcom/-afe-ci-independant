@@ -7,7 +7,7 @@ const platform = readFileSync(new URL("../src/coo-platform.ts", import.meta.url)
 test("E13.53 validates persisted decision registers before idempotent orchestration replay", () => {
   assert.match(platform, /validateCooDecisionRegister/);
   assert.match(platform, /function assertCooDecisionRegister/);
-  const priorValidation = platform.indexOf("assertCooDecisionRegister(priorRun.id");
+  const priorValidation = platform.indexOf("assertPersistedCooDecisionRegister(priorRun.id");
   const replayReturn = platform.indexOf("if (priorRun && ([\"dispatched\",\"cancelled\"].includes(priorRun.status) || priorApprovalPending)");
   assert.ok(priorValidation >= 0, "prior register must be validated");
   assert.ok(replayReturn > priorValidation, "validation must precede idempotent replay return");
