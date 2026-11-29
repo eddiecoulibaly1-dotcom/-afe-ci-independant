@@ -18,7 +18,7 @@ test("mission completion is fenced by the current lease token",()=>{
  assert.match(migration,/WHERE id=p_mission_id AND status='running' AND lease_token=p_lease_token/);
  assert.match(worker,/lease_token=eq/);
  assert.equal(worker.includes("finish_afe_agent_mission"),false);
- assert.match(worker,/status:"paused",result:pendingResult/);
+ assert.match(worker,/rpc\/publish_coo_mission_results_atomic/);
 });
 
 test("worker is server authenticated and never trusts browser session identity",()=>{
@@ -46,7 +46,7 @@ test("worker reaps abandoned leases before claiming new work and tolerates one t
 });
 
 test("COO task results are synchronized through one lease-fenced atomic RPC", async()=>{
- assert.match(worker,/rpc\/apply_coo_task_results_atomic/);
+ assert.match(worker,/rpc\/publish_coo_mission_results_atomic/);
  assert.match(worker,/p_lease_token:claim\.lease_token/);
  assert.doesNotMatch(worker,/afe_operational_tasks\?id=eq\./);
 });
