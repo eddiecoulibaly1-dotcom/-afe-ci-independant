@@ -796,6 +796,19 @@ function assertPersistedCooDecisionRegister(runId: string, plan: any, hasRegiste
   if (!hasRegister && expected.length) throw fail("Registre DG manquant pour les décisions attendues : " + expected.length + " entrée(s).", 409);
   return assertCooDecisionRegister(runId, plan, hasRegister ? entries : expected, runCreatedAt);
 }
+
+async function readCooDecisionAuditIntegrity(workspaceId: string, run: any, entries: CooDecisionRegisterEntry[]) {
+  const runId = String(run.id);
+  const [events, auditRows] = await Promise.all([
+    db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=eq." + enc(runId) + "&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&limit=1000"),
+    db<any[]>("debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=eq." + enc(runId) + "&select=id,actor_id,action,entity_type,entity_id,details,created_at&limit=1000")
+  ]);
+  return reconcileCooDecisionAudit(runId, run.coo_agent_id, entries, events, auditRows, events.length >= 1000 || auditRows.length >= 1000);
+}
+function assertCooDecisionAuditIntegrity(integrity: ReturnType<typeof reconcileCooDecisionAudit>) {
+  if (integrity.status !== "consistent") throw fail("decision_audit_recovery_required: reprise DG bloquée tant que les preuves d'audit ne sont pas cohérentes (" + integrity.issues.map(issue => issue.code).join(", ") + ").", 409);
+  return integrity;
+}
 function sensitiveItemsForPlan(plan: CooPlan) {
   const sensitiveAction = /\b(?:payer|autoriser un paiement|effectuer un paiement|initier un virement|transférer des fonds|engager une dépense|signer un contrat|conclure un contrat|publier un contenu|déployer en production|mettre en production|lancer une migration|modifier les accès|changer les habilitations|supprimer définitivement|effacer définitivement)\b/i;
   return (plan.workstreams ?? []).flatMap(stream => [stream.missionTitle, stream.objective, ...(stream.tasks ?? []).flatMap(task => [task.title, task.description])]).filter(value => sensitiveAction.test(String(value ?? "")));
@@ -1221,12 +1234,14 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           event_type: "coo.orchestration.dg_decision", payload: { cooRunId: run.id, decisionId: p[8], decision, required: Boolean(applied.target.required), note, status: applied.target.status }
         }) });
         await audit(workspaceId, user.id, "coo.orchestration.dg_decision", "coo_run", run.id, { decisionId: p[8], decision, required: Boolean(applied.target.required), status: applied.target.status });
+        assertCooDecisionAuditIntegrity(await readCooDecisionAuditIntegrity(workspaceId, run, applied.entries));
         const requiredEntries = applied.entries.filter((entry: CooDecisionRegisterEntry) => entry.required);
         const resumeEligible = decision === "approve" && requiredEntries.length > 0 && !hasPendingRequiredCooDecisions(applied.entries) && !hasRejectedRequiredCooDecisions(applied.entries);
         const resume = resumeEligible ? await orchestrateCooInstruction(workspaceId, user, { instruction: run.instruction, idempotencyKey: run.idempotency_key }) : null;
         send(res, 200, { ok: true, decision: applied.target, run: updatedRun[0] ?? { ...run, plan: nextPlan, status: rejectedRequired ? "cancelled" : run.status }, resume });
         return true;
       }
+      assertCooDecisionAuditIntegrity(await readCooDecisionAuditIntegrity(workspaceId, run, existingRegister));
       const requiredEntries = existingRegister.filter((entry: CooDecisionRegisterEntry) => entry.required);
       const resumeEligible = run.status === "approval_required" && applied.target.decision === "approve" && requiredEntries.length > 0 && !hasPendingRequiredCooDecisions(existingRegister) && !hasRejectedRequiredCooDecisions(existingRegister);
       const resume = resumeEligible ? await orchestrateCooInstruction(workspaceId, user, { instruction: run.instruction, idempotencyKey: run.idempotency_key }) : null;
