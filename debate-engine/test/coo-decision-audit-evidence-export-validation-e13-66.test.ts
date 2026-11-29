@@ -59,7 +59,10 @@ const csvRow = (overrides: Record<string, string> = {}) => {
   for (const [key, value] of Object.entries(overrides)) { const index = indexes[key]; if (index !== undefined) row[index] = value; }
   return row;
 };
-const csv = (row = csvRow()) => COO_EVIDENCE_STRUCTURE_CSV_HEADERS.join(",") + "\r\n" + row.map(value => /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value).join(",") + "\r\n";
+const csv = (input: string[] | string[][] = csvRow()) => {
+  const rows = Array.isArray(input[0]) ? input as string[][] : [input as string[]];
+  return COO_EVIDENCE_STRUCTURE_CSV_HEADERS.join(",") + "\r\n" + rows.map(row => row.map(value => /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value).join(",")).join("\r\n") + "\r\n";
+};
 
 test("E13.66 accepts valid allowlisted JSON export", () => {
   assert.equal(validateCooEvidenceJsonStructure(validJson()).valid, true);
@@ -152,7 +155,7 @@ test("E13.66 rejects extra manifest fields and unsafe filenames", () => {
   assert.ok(result.errors.includes("manifest:filename"));
 });
 test("E13.66 JSON metadata must match the sidecar manifest", () => {
-  const result = validateCooEvidenceJsonStructure(validJson(), validManifest("json"));
+  const result = validateCooEvidenceJsonStructure(validJson(), { ...validManifest("json"), totalAuditEvidence: 1 });
   assert.equal(result.valid, true, result.errors.join("; "));
   const mismatch = validateCooEvidenceJsonStructure(validJson(), { ...validManifest("json"), runId: "other-run" });
   assert.equal(mismatch.valid, false);
@@ -189,4 +192,13 @@ test("E13.67 manifest requires matching format extension and nonzero size", () =
 test("E13.67 CSV rejects inconsistent decision metadata across repeated evidence rows", () => {
   const first=csvRow(), second=csvRow(); second[15]="evt-2"; second[8]="changed label";
   const result=validateCooEvidenceCsvStructure(csv([first,second])); assert.ok(result.errors.includes("csv:row-3:decision-row-mismatch"));
+});
+
+
+test("E13.67 CSV validates decision state and orphan evidence rows", () => {
+  const badDecision=csvRow(); badDecision[9]="rejected"; badDecision[10]="approve";
+  assert.ok(validateCooEvidenceCsvStructure(csv(badDecision)).errors.includes("csv:row-2:decision-status-mismatch"));
+  const orphan=csvRow(); orphan[3]="inconsistent"; orphan[7]=""; orphan[8]=""; orphan[9]="orphan"; orphan[10]=""; orphan[11]=""; orphan[12]=""; orphan[13]=""; orphan[23]="orphan"; orphan[24]="";
+  assert.equal(validateCooEvidenceCsvStructure(csv(orphan)).valid,true);
+  orphan[23]="matched"; assert.ok(validateCooEvidenceCsvStructure(csv(orphan)).errors.includes("csv:row-2:orphan-matchStatus"));
 });
