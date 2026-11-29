@@ -112,7 +112,7 @@ test("deduplicates legacy claimed event when enriched lease acquisition exists f
   const report = buildCooWorkerIdentityIntegrityReport({
     missions: [{ id: "mission-1", agent_id: "agent-a" }],
     events: [
-      { id: "claim-legacy", mission_id: "mission-1", event_type: "mission.claimed", created_at: at(0), payload: { workerId: "agent-a", attempt: 1 },
+      { id: "claim-legacy", mission_id: "mission-1", event_type: "mission.claimed", created_at: at(0), payload: { workerId: "agent-a", attempt: 1 } },
       acquire("lease-enriched", "agent-a", "owner-a", 1, 1, at(0)),
       mutation("write-a", "agent-a", "owner-a", 1, 1, at(1))
     ]
