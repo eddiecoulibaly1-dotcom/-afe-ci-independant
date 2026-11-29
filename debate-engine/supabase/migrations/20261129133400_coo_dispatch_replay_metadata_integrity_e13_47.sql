@@ -1,5 +1,5 @@
 -- E13.47: reject idempotent dispatch when mission/task metadata drifts.
--- Function-only change; reversible. Prepared, not applied to any database.
+-- Function-only change; reversible. Prepared, not applied.
 CREATE OR REPLACE FUNCTION public.dispatch_coo_workstream_atomic(
  p_workspace_id uuid,p_run_id uuid,p_department_id uuid,p_director_id uuid,p_created_by uuid,
  p_mission_title text,p_objective text,p_input_context jsonb,p_priority smallint,p_autonomy_level smallint,
