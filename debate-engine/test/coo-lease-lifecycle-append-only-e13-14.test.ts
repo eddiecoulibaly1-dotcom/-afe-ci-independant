@@ -13,7 +13,7 @@ test("E13.14 revokes all direct access and grants service-role read-only access"
 
 test("E13.14 is non-destructive and transaction-wrapped", async () => {
   const sql = await readFile(migration, "utf8");
-  assert.match(sql, /^BEGIN;/);
+  assert.match(sql, /^\s*(?:--[^\n]*\n)*BEGIN;/);
   assert.match(sql, /COMMIT;\s*$/);
   assert.doesNotMatch(sql, /\b(DROP TABLE|DROP COLUMN|DELETE FROM|TRUNCATE)\b/i);
 });
