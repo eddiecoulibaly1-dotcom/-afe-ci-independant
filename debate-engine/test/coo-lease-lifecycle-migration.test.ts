@@ -28,4 +28,10 @@ test("E13.11 migration adds append-only lease lifecycle audit without destructiv
   assert.doesNotMatch(sql, /lease_token[^\n]*\n[^\n]*payload/i);
 });
 
-test("E13.11 lease audit migration is explicitly Preview/Test-only and not auto-applied", as...[truncated]
+test("E13.11 lease audit migration is explicitly Preview/Test-only and not auto-applied", async () => {
+  const sql = await readFile(migration, "utf8");
+  assert.match(sql, /PREVIEW\/TEST ONLY until database isolation is explicitly confirmed/);
+  const readme = await readFile(new URL("../docs/E13.11_LEASE_LIFECYCLE_AUDIT.md", import.meta.url), "utf8");
+  assert.match(readme, /not been applied/i);
+  assert.match(readme, /isolation/i);
+});
