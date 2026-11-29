@@ -503,6 +503,17 @@ test("partial recovery requires incomplete-task evidence to match declared task 
   assert.equal(verifyPublicationSnapshot(missingTitle, partialEvents()), null);
 });
 
+
+test("recovery rejects deterministic review task references outside the declared COO catalogue", () => {
+  const unknownTask = partialEvents();
+  const unknownFinding = { code: "TASK_SCOPE", severity: "minor", message: "Task reference verified.", taskId: "task-unknown" };
+  unknownTask[1].payload.deterministicGate.findings = [unknownFinding];
+  unknownTask[1].payload.deterministicGate.verdict = "revision_required";
+  unknownTask[1].payload.findings.unshift(unknownFinding);
+  unknownTask[1].payload.verdict = "revision_required";
+  assert.equal(verifyPublicationSnapshot(partialMission(), unknownTask), null);
+});
+
 test("worker recovery query includes the declared COO task catalogue", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
