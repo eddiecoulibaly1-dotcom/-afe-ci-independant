@@ -866,7 +866,7 @@ test("E13.41 partial recovery requires transaction-matched task updates and clea
 });
 
 test("E13.41 worker reads task update timestamp and exception columns for recovery validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,priority,due_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.41 atomic publication clears completion exceptions and stamps task rows inside the same transaction", () => {
@@ -942,7 +942,7 @@ test("E13.43 partial recovery rejects changed metadata for blocked and in-progre
 });
 
 test("E13.43 worker reads task title and description for recovery metadata validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,priority,due_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.43 atomic dispatch persists task catalogue title and description", () => {
@@ -1018,7 +1018,7 @@ test("E13.44 legacy task catalog without a stable key requires a null persisted 
 
 test("E13.44 worker selects assignment and stable-key fields for read-only recovery", () => {
   assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,created_by,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,priority,due_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.44 atomic COO dispatch persists task key, department and assigned agent", () => {
@@ -1060,7 +1060,7 @@ test("E13.45 legacy mission without creator preserves task creator compatibility
 
 test("E13.45 worker reads mission and operational task creation provenance", () => {
   assert.ok(worker.includes("&select=id,workspace_id,agent_id,department_id,created_by,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,department_id,assigned_agent_id,coo_task_key,created_by,created_at,priority,due_at,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.45 atomic COO dispatch binds mission and task creator", () => {
