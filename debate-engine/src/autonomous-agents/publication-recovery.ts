@@ -340,14 +340,19 @@ export function verifyCommittedPublicationSnapshot(
   if (partial) {
     const incomplete = correlated(INCOMPLETE_EVENT);
     const incompletePayload = incomplete[0]?.payload;
+    if (!taskSnapshot.incompleteTaskTitles) return null;
+    const expectedPartialReason = taskSnapshot.blockedCount > 0
+      ? `Blocages à traiter : ${taskSnapshot.incompleteTaskTitles.join(" ; ")}`
+      : `Exécution partielle : ${taskSnapshot.incompleteCount} tâche(s) restent à terminer.`;
     if (handoffs.length !== 0 || incomplete.length !== 1 ||
         !hasExactKeys(incompletePayload, ["publicationId", "atomic", "blockedCount", "incompleteTasks", "progressPercent", "reason"]) ||
         incompletePayload?.atomic !== true || !sameTimestamp(incomplete[0].created_at, publishedAt) ||
         Number(incompletePayload.blockedCount) !== taskSnapshot.blockedCount || Number(incompletePayload.progressPercent) !== taskSnapshot.progressPercent ||
         !Array.isArray(incompletePayload.incompleteTasks) || incompletePayload.incompleteTasks.length !== taskSnapshot.incompleteCount ||
-        !taskSnapshot.incompleteTaskTitles || !sameJson(incompletePayload.incompleteTasks, taskSnapshot.incompleteTaskTitles) ||
+        !sameJson(incompletePayload.incompleteTasks, taskSnapshot.incompleteTaskTitles) ||
         !incompletePayload.incompleteTasks.every(task => typeof task === "string" && task.trim().length > 0) ||
-        typeof incompletePayload.reason !== "string" || !incompletePayload.reason.trim() || incompletePayload.reason !== mission.blocked_reason) return null;
+        typeof incompletePayload.reason !== "string" || !incompletePayload.reason.trim() ||
+        incompletePayload.reason !== expectedPartialReason || incompletePayload.reason !== mission.blocked_reason) return null;
   }
 
   return { complete, publicationId, blockedCount: taskSnapshot.blockedCount, progressPercent: taskSnapshot.progressPercent };
