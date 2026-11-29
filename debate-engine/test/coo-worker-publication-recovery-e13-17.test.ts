@@ -18,8 +18,8 @@ test("both global and workspace worker error paths use the stable recovery class
   assert.equal((worker.match(/const committedPublication=await reconcileCommittedPublication\(claim\)/g) || []).length, 2);
   assert.match(worker, /classifyPublicationRecoveryOutcome\(committedPublication,claim\.mission_id,error,tick\?\.dispatchedCount\)/);
   assert.match(worker, /classifyPublicationRecoveryOutcome\(committedPublication,claim\.mission_id,error,dispatched\)/);
-  assert.match(outcome, /retryScheduled:false/);
-  assert.match(outcome, /workerFailureSuppressed:true/);
-  assert.match(outcome, /completed:false/);
+  assert.match(outcome, /retryScheduled:\\s*false/);
+  assert.match(outcome, /workerFailureSuppressed:\\s*true/);
+  assert.match(outcome, /completed:\\s*false/);
   assert.match(outcome, /postCommitError/);
 });
