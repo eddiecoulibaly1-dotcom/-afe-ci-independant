@@ -118,11 +118,12 @@ function validateOperationalTaskEvidence(
       !Array.isArray(mission.result?.task_results) || mission.result.task_results.length !== taskSnapshot.expectedTaskIds.size) return false;
   const rowById = new Map<string, Record<string, unknown>>();
   for (const rawRow of rows) {
-    if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow) ||
-        !hasExactKeys(rawRow, ["id", "workspace_id", "mission_id", "completion_evidence"]) ||
-        typeof rawRow.id !== "string" || !rawRow.id.trim() || rowById.has(rawRow.id) ||
-        rawRow.workspace_id !== mission.workspace_id || rawRow.mission_id !== mission.id) return false;
-    rowById.set(rawRow.id, rawRow as Record<string, unknown>);
+    if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) return false;
+    const row = rawRow as Record<string, unknown>;
+    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "completion_evidence"]) ||
+        typeof row.id !== "string" || !row.id.trim() || rowById.has(row.id) ||
+        row.workspace_id !== mission.workspace_id || row.mission_id !== mission.id) return false;
+    rowById.set(row.id, row);
   }
   for (const rawTask of mission.result.task_results as Array<Record<string, unknown>>) {
     if (!rawTask || typeof rawTask.taskId !== "string" || !taskSnapshot.expectedTaskIds.has(rawTask.taskId)) return false;
@@ -130,13 +131,14 @@ function validateOperationalTaskEvidence(
     if (!row) return false;
     const evidence = row.completion_evidence;
     if (rawTask.status === "done") {
-      if (!hasExactKeys(evidence, ["source", "workspaceId", "missionId", "taskId", "publicationId", "summary", "deliverable", "submittedAt"]) ||
-          evidence.source !== "coo_agent_result" || evidence.workspaceId !== mission.workspace_id ||
-          evidence.missionId !== mission.id || evidence.taskId !== rawTask.taskId || evidence.publicationId !== publicationId ||
-          evidence.summary !== rawTask.summary || evidence.deliverable !== rawTask.deliverable ||
-          !validAuditTimestamp(evidence.submittedAt) || !sameTimestamp(evidence.submittedAt, publishedAt)) return false;
+      if (!hasExactKeys(evidence, ["source", "workspaceId", "missionId", "taskId", "publicationId", "summary", "deliverable", "submittedAt"])) return false;
+      const evidenceRecord = evidence as Record<string, unknown>;
+      if (evidenceRecord.source !== "coo_agent_result" || evidenceRecord.workspaceId !== mission.workspace_id ||
+          evidenceRecord.missionId !== mission.id || evidenceRecord.taskId !== rawTask.taskId || evidenceRecord.publicationId !== publicationId ||
+          evidenceRecord.summary !== rawTask.summary || evidenceRecord.deliverable !== rawTask.deliverable ||
+          !validAuditTimestamp(evidenceRecord.submittedAt) || !sameTimestamp(evidenceRecord.submittedAt, publishedAt)) return false;
     } else if (evidence != null) {
-      if (typeof evidence !== "object" || Array.isArray(evidence) || evidence.publicationId === publicationId) return false;
+      if (typeof evidence !== "object" || Array.isArray(evidence) || (evidence as Record<string, unknown>).publicationId === publicationId) return false;
     }
   }
   return true;
