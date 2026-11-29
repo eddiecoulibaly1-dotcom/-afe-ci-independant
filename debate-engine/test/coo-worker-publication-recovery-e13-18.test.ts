@@ -486,6 +486,27 @@ test("partial recovery requires the mission and audit reason to match derived ta
   assert.equal(verifyPublicationSnapshot(eventMismatch, eventMismatchEvents), null);
 });
 
+test("recovery rejects unknown execution states and review snapshots on partial publications", () => {
+  const unknownCompleteState = completeMission();
+  unknownCompleteState.result.execution_state = "completed";
+  assert.equal(verifyPublicationSnapshot(unknownCompleteState, completeEvents()), null);
+
+  const unknownPartialState = partialMission();
+  unknownPartialState.result.execution_state = "unknown";
+  assert.equal(verifyPublicationSnapshot(unknownPartialState, partialEvents()), null);
+  const missingPartialState = partialMission();
+  delete missingPartialState.result.execution_state;
+  assert.equal(verifyPublicationSnapshot(missingPartialState, partialEvents()), null);
+  const partialWithReviewSnapshot = partialMission();
+  partialWithReviewSnapshot.result.coo_review = {
+    status: "pending", closureEligible: false, independentReview: cloneFixture(reviewReport),
+    submittedAt: publishedAt, publicationId,
+  };
+  assert.equal(verifyPublicationSnapshot(partialWithReviewSnapshot, partialEvents()), null);
+  assert.ok(recovery.includes("result.execution_state === undefined"));
+  assert.ok(recovery.includes("result.coo_review === undefined"));
+});
+
 test("complete recovery rejects a correlated incomplete-task audit event", () => {
   const mission = completeMission();
   const events = completeEvents();
