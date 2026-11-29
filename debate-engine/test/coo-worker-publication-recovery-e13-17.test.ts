@@ -12,7 +12,9 @@ test("post-publication recovery verifies paused mission, cleared lease and publi
   assert.match(worker, /result\.publication_id/);
   assert.match(worker, /mission\.deliverables\.submitted/);
   assert.match(worker, /mission\.evidence\.reviewed/);
-  assert.ok(worker.includes("event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=event_type,payload&limit=500"));
+  assert.ok(worker.includes("event_type=in.(mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,coo.tasks.incomplete)&select=event_type,payload,created_at&limit=500"));
+  assert.match(worker, /deliverables\[0\]\.created_at!==reviews\[0\]\.created_at/);
+  assert.match(worker, /event\.created_at===publishedAt/);
   assert.match(worker, /finishWorkerTick\(tick!,committedPublication\.complete\?"awaiting_validation":"paused",\{missionId:claim\.mission_id\}\)/);
 });
 
