@@ -9,6 +9,7 @@ export type PublicationRecoveryMission = {
   lease_expires_at?: unknown;
   progress_percent?: unknown;
   blocked_reason?: unknown;
+  updated_at?: unknown;
   result?: Record<string, unknown> | null;
 };
 
@@ -388,6 +389,7 @@ export function verifyCommittedPublicationSnapshot(
   const reviews = correlated(REVIEW_EVENT);
   if (deliverables.length !== 1 || reviews.length !== 1) return null;
   const publishedAt = deliverables[0].created_at;
+  if (!validAuditTimestamp(mission.updated_at) || !sameTimestamp(mission.updated_at, publishedAt)) return null;
   if (!validAuditTimestamp(publishedAt) || !sameTimestamp(reviews[0].created_at, publishedAt)) return null;
   if (!validateOperationalTaskEvidence(mission, taskSnapshot, operationalTasks, publicationId, publishedAt) ||
       !deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) ||
