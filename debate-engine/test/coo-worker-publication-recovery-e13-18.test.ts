@@ -470,6 +470,45 @@ test("recovery rejects blocked tasks without a reason and in-progress tasks mark
   assert.equal(verifyPublicationSnapshot(inProgressAt100, partialEvents()), null);
 });
 
+test("partial recovery accepts a consistent in-progress task without a blocker", () => {
+  const mission = partialMission();
+  mission.result.task_results[1].status = "in_progress";
+  mission.result.task_results[1].blockedReason = "";
+  mission.blocked_reason = "Exécution partielle : 1 tâche(s) restent à terminer.";
+  const events = partialEvents();
+  (events[0].payload.taskDeliverables as any[])[1].status = "in_progress";
+  events[2].payload.blockedCount = 0;
+  events[2].payload.reason = mission.blocked_reason;
+  assert.deepEqual(verifyPublicationSnapshot(mission, events), {
+    complete: false, publicationId, blockedCount: 0, progressPercent: 60,
+  });
+});
+
+test("recovery rejects empty or insufficient task summaries and weak completed-task summaries", () => {
+  const emptySummary = completeMission();
+  emptySummary.result.task_results[0].summary = "";
+  assert.equal(verifyPublicationSnapshot(emptySummary, completeEvents()), null);
+  const shortSummary = completeMission();
+  shortSummary.result.task_results[0].summary = "Too short";
+  assert.equal(verifyPublicationSnapshot(shortSummary, completeEvents()), null);
+  const weakDoneSummary = completeMission();
+  weakDoneSummary.result.task_results[0].summary = "Brief but valid";
+  assert.equal(verifyPublicationSnapshot(weakDoneSummary, completeEvents()), null);
+  const weakBlockedSummary = partialMission();
+  weakBlockedSummary.result.task_results[1].summary = "";
+  assert.equal(verifyPublicationSnapshot(weakBlockedSummary, partialEvents()), null);
+  const weakInProgressSummary = partialMission();
+  weakInProgressSummary.result.task_results[1].status = "in_progress";
+  weakInProgressSummary.result.task_results[1].blockedReason = "";
+  weakInProgressSummary.result.task_results[1].summary = "short";
+  assert.equal(verifyPublicationSnapshot(weakInProgressSummary, partialEvents()), null);
+});
+
+test("worker enforces task summary quality before publication", () => {
+  assert.match(worker, /task\.summary\.trim\(\)\.length\s*<\s*10/);
+  assert.match(worker, /task\.summary\.trim\(\)\.length\s*<\s*20/);
+});
+
 test("recovery binds published task results to the exact declared COO task catalogue", () => {
   const missingExpected = completeMission();
   missingExpected.input_context.cooTasks = [];
