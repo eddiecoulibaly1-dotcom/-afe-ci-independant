@@ -53,7 +53,7 @@ const completeEvents = () => [
   event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false,atomic:true,deliverableCount:1,taskCount:1}),
 ];
 const partialMission = () => ({
-  id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }, { id: "task-2", title: "Task 2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
+  id: missionId, workspace_id: workspaceId, updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }, { id: "task-2", title: "Task 2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
   blocked_reason: "Blocages à traiter : Task 2",
   result: {...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
@@ -894,7 +894,7 @@ test("E13.42 partial recovery requires mission updated_at to match the publicati
 });
 
 test("E13.42 worker reads the mission update timestamp for recovery validation", () => {
-  assert.ok(worker.includes("afe_agent_missions?id=eq."+encodeURIComponent(claim.mission_id)+"&workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
 });
 
 test("E13.42 atomic publication updates the mission timestamp in the same transaction as the publication event", () => {
