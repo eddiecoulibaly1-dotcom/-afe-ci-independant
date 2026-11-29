@@ -305,7 +305,6 @@ test("recovery rejects deterministic-gate verdict and quality-score contradictio
   missingQualityFinding[1].payload.deterministicGate.qualityScore = 67;
   missingQualityFinding[1].payload.deterministicGate.verdict = "revision_required";
   missingQualityFinding[1].payload.verdict = "revision_required";
-  missingQualityFinding[1].payload.findings.unshift({code:"QUALITY_TRACEABILITY",severity:"major",message:"Evidence traceability verified.",taskId:undefined});
   assert.equal(verifyPublicationSnapshot(partialMission(), missingQualityFinding), null);
 });
 
