@@ -86,7 +86,89 @@ function combinedReviewVerdict(deterministic: unknown, semantic: unknown): "acce
   if (deterministic === "revision_required" || semantic === "revision_required") return "revision_required";
   return "accepted";
 }
-function validateReviewPayload(payload: Record<string, unknown>): boolean {
+function validDeterministicFinding(finding: unknown): finding is Record<string, unknown> {
+  if (!finding || typeof finding !== "object" || Array.isArray(finding)) return false;
+  const item = finding as Record<string, unknown>;
+  const keys = Object.keys(item);
+  return keys.every(key => ["code", "severity", "message", "taskId"].includes(key)) &&
+    typeof item.code === "string" && item.code.trim().length > 0 &&
+    ["blocking", "major", "minor"].includes(String(item.severity)) &&
+    typeof item.message === "string" && item.message.trim().length > 0 &&
+    (item.taskId === undefined || (typeof item.taskId === "string" && item.taskId.trim().length > 0));
+}
+function buildRecoveryEvidenceSources(result: Record<string, unknown>): Map<string, string> | null {
+  if (typeof result.summary !== "string" || typeof result.analysis !== "string" ||
+      !Array.isArray(result.deliverables) || result.deliverables.some(item => typeof item !== "string") ||
+      !Array.isArray(result.task_results)) return null;
+  const sources = new Map<string, string>([
+    ["mission.summary", result.summary],
+    ["mission.analysis", result.analysis],
+  ]);
+  (result.deliverables as string[]).forEach((text, index) => sources.set(`mission.deliverable.${index + 1}`, text));
+  const seenTaskIds = new Set<string>();
+  for (const rawTask of result.task_results as Array<Record<string, unknown>>) {
+    if (!rawTask || typeof rawTask !== "object" || typeof rawTask.taskId !== "string" || !rawTask.taskId.trim() || seenTaskIds.has(rawTask.taskId)) return null;
+    seenTaskIds.add(rawTask.taskId);
+    for (const [field, suffix] of [["summary", "summary"], ["deliverable", "deliverable"], ["blockedReason", "blocked_reason"]] as const) {
+      const value = rawTask[field];
+      if (value !== undefined && value !== null && typeof value !== "string") return null;
+      if (typeof value === "string" && value) sources.set(`task.${rawTask.taskId}.${suffix}`, value);
+    }
+  }
+  return sources;
+}
+function validateSemanticReviewEvidence(payload: Record<string, unknown>, result: Record<string, unknown>, publishedAt: string, scope: PublicationRecoveryScope): boolean {
+  const semantic = payload.semanticReview as Record<string, unknown> | null | undefined;
+  const gate = payload.deterministicGate as Record<string, unknown> | null | undefined;
+  if (!semantic || typeof semantic !== "object" || !gate || typeof gate !== "object" ||
+      payload.workspaceId !== scope.workspaceId || payload.missionId !== scope.missionId ||
+      typeof payload.submittingAgentId !== "string" || !payload.submittingAgentId.trim() ||
+      gate.workspaceId !== scope.workspaceId || gate.missionId !== scope.missionId ||
+      gate.submittingAgentId !== payload.submittingAgentId ||
+      gate.reviewerAgentId !== "system:independent-evidence-gate" || gate.closureEligible !== false ||
+      !Number.isInteger(gate.qualityScore) || Number(gate.qualityScore) < 0 || Number(gate.qualityScore) > 100 ||
+      !Array.isArray(gate.qualityChecks) || !Array.isArray(gate.findings) || !gate.findings.every(validDeterministicFinding)) return false;
+  const provider = semantic.reviewerProvider;
+  const model = semantic.reviewerModel;
+  const reviewedAt = semantic.reviewedAt;
+  if ((provider !== "openai" && provider !== "gemini") || typeof model !== "string" || !model.trim() ||
+      semantic.reviewerId !== `system:semantic-review:${provider}:${model}` ||
+      semantic.citationsVerified !== true || semantic.closureEligible !== false ||
+      typeof reviewedAt !== "string" || !Number.isFinite(Date.parse(reviewedAt)) || new Date(reviewedAt).toISOString() !== reviewedAt ||
+      !Number.isFinite(Date.parse(publishedAt)) || Date.parse(reviewedAt) > Date.parse(publishedAt) ||
+      !Array.isArray(semantic.findings) || !Array.isArray(payload.findings)) return false;
+  const sources = buildRecoveryEvidenceSources(result);
+  if (!sources) return false;
+  const expectedAiFindings: Record<string, unknown>[] = [];
+  for (const rawFinding of semantic.findings as Array<Record<string, unknown>>) {
+    if (!rawFinding || typeof rawFinding !== "object" || Array.isArray(rawFinding) ||
+        !Object.keys(rawFinding).every(key => ["code", "severity", "message", "citations"].includes(key)) ||
+        typeof rawFinding.code !== "string" || !rawFinding.code.trim() ||
+        !["blocking", "major", "minor"].includes(String(rawFinding.severity)) ||
+        typeof rawFinding.message !== "string" || !rawFinding.message.trim() ||
+        !Array.isArray(rawFinding.citations)) return false;
+    const citationKeys = new Set<string>();
+    for (const rawCitation of rawFinding.citations as Array<Record<string, unknown>>) {
+      if (!rawCitation || typeof rawCitation !== "object" || Array.isArray(rawCitation) ||
+          !Object.keys(rawCitation).every(key => ["sourceId", "quote"].includes(key)) ||
+          typeof rawCitation.sourceId !== "string" || !rawCitation.sourceId.trim() ||
+          typeof rawCitation.quote !== "string" || !rawCitation.quote.trim()) return false;
+      const citationKey = `${rawCitation.sourceId}\u0000${rawCitation.quote}`;
+      if (citationKeys.has(citationKey)) return false;
+      citationKeys.add(citationKey);
+      const sourceText = sources.get(rawCitation.sourceId);
+      if (typeof sourceText !== "string" || !sourceText.includes(rawCitation.quote)) return false;
+    }
+    expectedAiFindings.push({
+      code: `AI_${rawFinding.code}`,
+      severity: rawFinding.severity === "blocking" ? "blocking" : rawFinding.severity,
+      message: rawFinding.message,
+      citations: rawFinding.citations,
+    });
+  }
+  return sameJson(payload.findings, [...gate.findings, ...expectedAiFindings]);
+}
+function validateReviewPayload(payload: Record<string, unknown>, result: Record<string, unknown>, publishedAt: string, scope: PublicationRecoveryScope): boolean {
   const semantic = payload.semanticReview as Record<string, unknown> | null | undefined;
   const gate = payload.deterministicGate as Record<string, unknown> | null | undefined;
   if (!semantic || typeof semantic !== "object" || !gate || typeof gate !== "object") return false;
@@ -97,7 +179,8 @@ function validateReviewPayload(payload: Record<string, unknown>): boolean {
     payload.reviewerType === "deterministic_independent_evidence_gate" &&
     payload.semanticReviewerType === "independent_ai_semantic_reviewer" &&
     payload.closureEligible === false && Array.isArray(payload.findings) &&
-    Array.isArray(semantic.findings) && Array.isArray(gate.findings);
+    Array.isArray(semantic.findings) && Array.isArray(gate.findings) &&
+    validateSemanticReviewEvidence(payload, result, publishedAt, scope);
 }
 function validateCompleteReviewResult(result: Record<string, unknown>, payload: Record<string, unknown>, publicationId: string): boolean {
   const review = result.coo_review as Record<string, unknown> | null | undefined;
@@ -147,10 +230,10 @@ export function verifyCommittedPublicationSnapshot(
   const deliverables = correlated(DELIVERABLE_EVENT);
   const reviews = correlated(REVIEW_EVENT);
   if (deliverables.length !== 1 || reviews.length !== 1) return null;
-  if (!deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) || !validateReviewPayload(reviews[0].payload)) return null;
-  if (complete && !validateCompleteReviewResult(result, reviews[0].payload, publicationId)) return null;
   const publishedAt = deliverables[0].created_at;
   if (typeof publishedAt !== "string" || !publishedAt || reviews[0].created_at !== publishedAt) return null;
+  if (!deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) || !validateReviewPayload(reviews[0].payload, result, publishedAt, expectedScope)) return null;
+  if (complete && !validateCompleteReviewResult(result, reviews[0].payload, publicationId)) return null;
 
   const handoffs = correlated(COO_HANDOFF_EVENT);
   if (complete && (handoffs.length !== 1 || handoffs[0].created_at !== publishedAt || handoffs[0].payload?.reviewStatus !== "pending" || handoffs[0].payload?.closureEligible !== false || handoffs[0].payload?.atomic !== true || Number(handoffs[0].payload?.deliverableCount) !== (Array.isArray(result.deliverables) ? result.deliverables.length : 0) || Number(handoffs[0].payload?.taskCount) !== (Array.isArray(result.task_results) ? result.task_results.length : 0))) return null;
