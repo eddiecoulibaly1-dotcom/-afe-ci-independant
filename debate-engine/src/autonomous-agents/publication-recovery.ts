@@ -52,7 +52,7 @@ function sameTimestamp(left: unknown, right: unknown): boolean {
   return validAuditTimestamp(left) && validAuditTimestamp(right) && Date.parse(left) === Date.parse(right);
 }
 function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean, mission: PublicationRecoveryMission): {
-  blockedCount: number; incompleteCount: number; progressPercent: number; incompleteTaskTitles: string[] | null; expectedTaskIds: Set<string>;
+  blockedCount: number; incompleteCount: number; progressPercent: number; incompleteTaskTitles: string[] | null; expectedTaskIds: Set<string>; expectedTaskTitles: Map<string, string>; expectedTaskDescriptions: Map<string, string>;
 } | null {
   const expectedTasks = mission.input_context?.cooTasks;
   if (!Array.isArray(expectedTasks) || !Array.isArray(result.task_results)) return null;
@@ -61,12 +61,16 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
   const seenTaskIds = new Set<string>();
   const expectedTaskIds = new Set<string>();
   const expectedTitles = new Map<string, string>();
+  const expectedDescriptions = new Map<string, string>();
   for (const expected of expectedTasks) {
     if (!expected || typeof expected !== "object" || Array.isArray(expected)) return null;
     const item = expected as Record<string, unknown>;
     if (typeof item.id !== "string" || !item.id.trim() || expectedTaskIds.has(item.id)) return null;
     expectedTaskIds.add(item.id);
-    if (typeof item.title === "string" && item.title.trim()) expectedTitles.set(item.id, item.title);
+    if (typeof item.title !== "string" || !item.title.trim() ||
+        (item.description !== undefined && item.description !== null && typeof item.description !== "string")) return null;
+    expectedTitles.set(item.id, item.title);
+    expectedDescriptions.set(item.id, typeof item.description === "string" ? item.description : "");
   }
   if (tasks.length !== expectedTaskIds.size) return null;
   for (const task of tasks) {
@@ -106,11 +110,11 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
     .map(expected => expected as Record<string, unknown>)
     .filter(expected => taskById.get(String(expected.id))?.status !== "done")
     .map(expected => expectedTitles.get(String(expected.id)) ?? "");
-  return { blockedCount, incompleteCount, progressPercent, incompleteTaskTitles, expectedTaskIds };
+  return { blockedCount, incompleteCount, progressPercent, incompleteTaskTitles, expectedTaskIds, expectedTaskTitles: expectedTitles, expectedTaskDescriptions: expectedDescriptions };
 }
 function validateOperationalTaskEvidence(
   mission: PublicationRecoveryMission,
-  taskSnapshot: { expectedTaskIds: Set<string> },
+  taskSnapshot: { expectedTaskIds: Set<string>; expectedTaskTitles: Map<string, string>; expectedTaskDescriptions: Map<string, string> },
   rows: unknown,
   publicationId: string,
   publishedAt: string,
@@ -121,7 +125,7 @@ function validateOperationalTaskEvidence(
   for (const rawRow of rows) {
     if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) return false;
     const row = rawRow as Record<string, unknown>;
-    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "status", "progress_percent", "blocked_reason", "completed_at", "updated_at", "completion_exception_reason", "completion_evidence"]) ||
+    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "title", "description", "status", "progress_percent", "blocked_reason", "completed_at", "updated_at", "completion_exception_reason", "completion_evidence"]) ||
         typeof row.id !== "string" || !row.id.trim() || rowById.has(row.id) ||
         row.workspace_id !== mission.workspace_id || row.mission_id !== mission.id) return false;
     rowById.set(row.id, row);
@@ -129,7 +133,8 @@ function validateOperationalTaskEvidence(
   for (const rawTask of mission.result.task_results as Array<Record<string, unknown>>) {
     if (!rawTask || typeof rawTask.taskId !== "string" || !taskSnapshot.expectedTaskIds.has(rawTask.taskId)) return false;
     const row = rowById.get(rawTask.taskId);
-    if (!row) return false;
+    if (!row || row.title !== taskSnapshot.expectedTaskTitles.get(rawTask.taskId) ||
+        row.description !== taskSnapshot.expectedTaskDescriptions.get(rawTask.taskId)) return false;
     if (!validAuditTimestamp(row.updated_at) || !sameTimestamp(row.updated_at, publishedAt) ||
         row.completion_exception_reason !== null) return false;
     if (row.status !== rawTask.status ||
