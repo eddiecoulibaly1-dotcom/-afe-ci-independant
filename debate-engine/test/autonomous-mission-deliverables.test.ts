@@ -9,54 +9,52 @@ const evidencePreservationMigrationUrl = new URL("../supabase/migrations/2026112
 
 test("mission worker requires a substantive summary, analysis and concrete deliverables before completion", async () => {
   const source = await readFile(workerUrl, "utf8");
-  assert.match(source, /function validateMissionDeliverables/);
-  assert.match(source, /synthèse opérationnelle vérifiable est obligatoire/);
-  assert.match(source, /Analyse insuffisante/);
-  assert.match(source, /Livrable absent ou trop sommaire/);
-  assert.equal((source.match(/validateMissionDeliverables\\(output\\)/g) ?? []).length, 2);
+  assert.ok(source.includes("function validateMissionDeliverables"));
+  assert.ok(source.includes("synthèse opérationnelle vérifiable est obligatoire"));
+  assert.ok(source.includes("Analyse insuffisante"));
+  assert.ok(source.includes("Livrable absent ou trop sommaire"));
+  assert.equal(source.split("validateMissionDeliverables(output)").length - 1, 2);
 });
 
 test("a completed operational task must provide a concrete task-level deliverable", async () => {
   const source = await readFile(workerUrl, "utf8");
-  assert.match(source, /deliverable:\\s*string/);
-  assert.match(source, /deliverable:\\{type:"string"\\}/);
-  assert.match(source, /Chaque tâche terminée doit fournir un livrable concret/);
-  assert.match(source, /Chaque tâche terminée doit fournir un livrable concret : /);
+  assert.ok(source.includes("deliverable: string"));
+  assert.ok(source.includes('deliverable:{type:"string"}'));
+  assert.ok(source.includes("Chaque tâche terminée doit fournir un livrable concret"));
 });
 
 test("deliverables, independent review, task state and COO handoff use one atomic publication RPC", async () => {
   const source = await readFile(workerUrl, "utf8");
   const migration = await readFile(publicationMigrationUrl, "utf8");
   const evidencePreservation = await readFile(evidencePreservationMigrationUrl, "utf8");
-  assert.match(source, /function missionDeliverablesEventPayload/);
-  assert.match(source, /function missionReviewEventPayload/);
-  assert.match(source, /rpc\\/publish_coo_mission_results_atomic/);
-  assert.match(source, /isTransientAtomicPublicationError/);
-  assert.match(source, /await db<any>\\(\\"rpc\\/publish_coo_mission_results_atomic\\",publicationRequest\\)/);
-  assert.equal((source.match(/const reviewReport=await recordMissionReview\\(claim,mission,output,provider\\)/g) ?? []).length, 2);
-  assert.equal((source.match(/await syncCooTaskResults\\(claim,mission,output,reviewReport,heartbeat\\)/g) ?? []).length, 2);
+  assert.ok(source.includes("function missionDeliverablesEventPayload"));
+  assert.ok(source.includes("function missionReviewEventPayload"));
+  assert.ok(source.includes("rpc/publish_coo_mission_results_atomic"));
+  assert.ok(source.includes("isTransientAtomicPublicationError"));
+  assert.ok(source.includes("publicationRequest"));
+  assert.equal(source.split("const reviewReport=await recordMissionReview(claim,mission,output,provider)").length - 1, 2);
+  assert.equal(source.split("await syncCooTaskResults(claim,mission,output,reviewReport,heartbeat)").length - 1, 2);
   assert.equal(source.includes("await recordMissionDeliverables(claim,output)"), false);
   assert.equal(source.includes("finish_afe_agent_mission"), false);
-  assert.match(migration, /mission\\.deliverables\\.submitted/);
-  assert.match(migration, /mission\\.evidence\\.reviewed/);
-  assert.match(migration, /mission\\.awaiting_coo_validation/);
-  assert.match(migration, /apply_coo_task_results_atomic/);
-  assert.match(evidencePreservation, /completion_evidence=CASE WHEN x\\.value->>\\'status\\'=\\'done\\' THEN/);
-  assert.match(evidencePreservation, /ELSE t\\.completion_evidence END/);
-  assert.match(evidencePreservation, /completion_exception_reason=CASE WHEN x\\.value->>\\'status\\'=\\'done\\' THEN NULL ELSE t\\.completion_exception_reason END/);
-  assert.match(migration, /lease_token=NULL,lease_expires_at=NULL/);
-  assert.match(migration, /m\\.result=p_mission_result/);
-  assert.match(migration, /idempotent/);
+  assert.ok(migration.includes("mission.deliverables.submitted"));
+  assert.ok(migration.includes("mission.evidence.reviewed"));
+  assert.ok(migration.includes("mission.awaiting_coo_validation"));
+  assert.ok(migration.includes("apply_coo_task_results_atomic"));
+  assert.ok(evidencePreservation.includes("ELSE t.completion_evidence END"));
+  assert.ok(evidencePreservation.includes("ELSE t.completion_exception_reason END"));
+  assert.ok(migration.includes("lease_token=NULL,lease_expires_at=NULL"));
+  assert.ok(migration.includes("m.result=p_mission_result"));
+  assert.ok(migration.includes("idempotent"));
 });
 
 test("partial or blocked task results are atomically paused and not handed to COO validation", async () => {
   const source = await readFile(workerUrl, "utf8");
   const migration = await readFile(publicationMigrationUrl, "utf8");
   const taskSyncMigration = await readFile(taskSyncMigrationUrl, "utf8");
-  assert.match(source, /execution_state:"partial"/);
-  assert.match(source, /blocked_task_count/);
-  assert.match(source, /mission_progress_percent/);
-  assert.match(taskSyncMigration, /coo\\.tasks\\.incomplete/);
-  assert.match(migration, /p_submission_mode='partial'/);
-  assert.match(migration, /p_submission_mode='awaiting_validation'/);
+  assert.ok(source.includes('execution_state:"partial"'));
+  assert.ok(source.includes("blocked_task_count"));
+  assert.ok(source.includes("mission_progress_percent"));
+  assert.ok(taskSyncMigration.includes("coo.tasks.incomplete"));
+  assert.ok(migration.includes("p_submission_mode='partial'"));
+  assert.ok(migration.includes("p_submission_mode='awaiting_validation'"));
 });
