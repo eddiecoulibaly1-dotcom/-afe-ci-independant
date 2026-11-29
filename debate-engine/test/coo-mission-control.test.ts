@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
-const coo = await readFile(new URL("../src/coo-platform.ts", import.meta.url), "utf8");\nconst publicationMigration = await readFile(new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql", import.meta.url), "utf8");
+const coo = await readFile(new URL("../src/coo-platform.ts", import.meta.url), "utf8");
+const publicationMigration = await readFile(new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql", import.meta.url), "utf8");
 
 test("both worker paths compute review and publish evidence/results through one transaction", () => {
   assert.equal(worker.split("const reviewReport=await recordMissionReview(claim,mission,output,provider)").length - 1, 2);
