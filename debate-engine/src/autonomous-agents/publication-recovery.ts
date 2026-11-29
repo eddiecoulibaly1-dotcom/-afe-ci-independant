@@ -339,7 +339,8 @@ export function verifyCommittedPublicationSnapshot(
   if (complete && !validateCompleteReviewResult(result, reviews[0].payload, publicationId, publishedAt)) return null;
 
   const handoffs = correlated(COO_HANDOFF_EVENT);
-  if (complete && (handoffs.length !== 1 || !hasExactKeys(handoffs[0].payload, ["publicationId", "reviewStatus", "closureEligible", "atomic", "deliverableCount", "taskCount"]) ||
+  const incompleteEvents = correlated(INCOMPLETE_EVENT);
+  if (complete && (handoffs.length !== 1 || incompleteEvents.length !== 0 || !hasExactKeys(handoffs[0].payload, ["publicationId", "reviewStatus", "closureEligible", "atomic", "deliverableCount", "taskCount"]) ||
       !sameTimestamp(handoffs[0].created_at, publishedAt) || handoffs[0].payload?.reviewStatus !== "pending" || handoffs[0].payload?.closureEligible !== false || handoffs[0].payload?.atomic !== true ||
       Number(handoffs[0].payload?.deliverableCount) !== (Array.isArray(result.deliverables) ? result.deliverables.length : 0) ||
       Number(handoffs[0].payload?.taskCount) !== (Array.isArray(result.task_results) ? result.task_results.length : 0))) return null;

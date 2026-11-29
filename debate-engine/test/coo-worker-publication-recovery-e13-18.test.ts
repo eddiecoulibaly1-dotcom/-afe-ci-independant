@@ -486,6 +486,17 @@ test("partial recovery requires the mission and audit reason to match derived ta
   assert.equal(verifyPublicationSnapshot(eventMismatch, eventMismatchEvents), null);
 });
 
+test("complete recovery rejects a correlated incomplete-task audit event", () => {
+  const mission = completeMission();
+  const events = completeEvents();
+  events.push(event("coo.tasks.incomplete", {
+    atomic: true, blockedCount: 0, incompleteTasks: [], progressPercent: 100,
+    reason: "Contradictory partial-task event",
+  }));
+  assert.equal(verifyPublicationSnapshot(mission, events), null);
+  assert.ok(recovery.includes("incompleteEvents.length !== 0"));
+});
+
 test("recovery binds reviewer separation of duty to the executing agent", () => {
   const wrongScopeMission = completeMission();
   const wrongScopeEvents = completeEvents();
