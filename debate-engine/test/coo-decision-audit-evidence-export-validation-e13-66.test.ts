@@ -42,7 +42,7 @@ const validJson = () => ({
     decidedBy: "reviewer-1",
     decidedAt: "2026-11-29T20:00:00.000Z",
     evidenceStatus: "matched",
-    evidence: [ref],
+    evidence: [{ ...ref }],
     evidenceTruncated: false,
   }],
   orphanEvents: [],
