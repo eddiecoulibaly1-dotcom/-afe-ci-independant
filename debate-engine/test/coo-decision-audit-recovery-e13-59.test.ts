@@ -26,7 +26,7 @@ test("E13.59 missing event and audit recommendations preserve history and block 
 test("E13.59 duplicate evidence recommends preserving rows instead of deleting", () => {
   const result = diagnoseCooDecisionAuditRecovery({ status: "inconsistent", issues: [issue("decision_audit_event_duplicate"), issue("decision_audit_record_duplicate")] });
   assert.ok(result.issueDiagnostics.every(item => /aucune suppression automatique|préserver toutes les lignes/.test(item.nextStep)));
-  assert.equal(result.canResume, false);
+  assert.equal(result.auditGatePassed, false);
 });
 
 test("E13.59 actor and payload mismatches do not recommend changing attribution", () => {
@@ -38,7 +38,7 @@ test("E13.59 actor and payload mismatches do not recommend changing attribution"
 test("E13.59 truncated coverage remains unverified and never infers missing evidence", () => {
   const result = diagnoseCooDecisionAuditRecovery({ status: "unverified", issues: [issue("decision_audit_coverage_truncated", "warning")] });
   assert.equal(result.severity, "warning");
-  assert.equal(result.canResume, false);
+  assert.equal(result.auditGatePassed, false);
   assert.match(result.recommendedNextStep, /ne pas interpréter les absences/);
   assert.match(result.issueDiagnostics[0].nextStep, /ne conclure ni à la présence ni à l'absence/);
 });
