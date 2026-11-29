@@ -45,6 +45,8 @@ export function verifyCommittedPublicationSnapshot(
   if (!complete && !partial) return null;
 
   const allEvents = Array.isArray(events) ? events : [];
+  // The worker requests one row above the ceiling; a full sentinel page means the read may be truncated.
+  if (allEvents.length > 500) return null;
   const correlated = (eventType: string) => allEvents.filter(
     event => event.event_type === eventType && event.payload?.publicationId === publicationId,
   );
