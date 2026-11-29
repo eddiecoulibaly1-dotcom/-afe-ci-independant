@@ -2,6 +2,27 @@ export type CooEvidenceStructureValidation = { valid: boolean; errors: string[] 
 const JSON_TOP_KEYS = ["schemaVersion","runId","exportedAt","inventoryStatus","coverageTruncated","orphanEvidenceTruncated","exportTruncated","decisionCount","decidedCount","totalEventEvidence","totalAuditEvidence","decisions","orphanEvents","orphanAuditRows"];
 const JSON_DECISION_KEYS = ["decisionId","label","decisionStatus","decision","required","decidedBy","decidedAt","evidenceStatus","evidence","evidenceTruncated"];
 const JSON_REF_KEYS = ["source","id","decisionId","actorId","actorType","agentId","action","entityType","entityId","createdAt","matchStatus"];
+const MANIFEST_KEYS = ["manifestVersion","scope","runId","format","filename","exportedAt","sha256","byteLength","inventoryStatus","coverageTruncated","orphanEvidenceTruncated","exportTruncated","decisionCount","decidedCount","totalEventEvidence","totalAuditEvidence"];
+const compareMetadata = (actual: Record<string, unknown>, manifest: Record<string, unknown>, errors: string[], label: string): void => {
+  for (const key of ["runId","inventoryStatus","coverageTruncated","orphanEvidenceTruncated","exportTruncated","decisionCount","decidedCount","totalEventEvidence","totalAuditEvidence"]) if (actual[key] !== manifest[key]) errors.push(label + ":manifest-" + key);
+  if (actual.exportedAt !== manifest.exportedAt) errors.push(label + ":manifest-exportedAt");
+};
+export function validateCooEvidenceManifestStructure(value: unknown): CooEvidenceStructureValidation {
+  const errors: string[] = [], m = record(value);
+  exactKeys(m, MANIFEST_KEYS, "manifest", errors);
+  if (m.manifestVersion !== 1) errors.push("manifest:version");
+  if (m.scope !== "workspace-scoped-run-inventory") errors.push("manifest:scope");
+  if (!nonEmpty(m.runId)) errors.push("manifest:runId");
+  if (m.format !== "json" && m.format !== "csv") errors.push("manifest:format");
+  if (!nonEmpty(m.filename) || m.filename.includes("/") || m.filename.includes("\\\\") || m.filename.includes("..")) errors.push("manifest:filename");
+  if (!dateString(m.exportedAt)) errors.push("manifest:exportedAt");
+  if (typeof m.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(m.sha256)) errors.push("manifest:sha256");
+  if (!count(m.byteLength)) errors.push("manifest:byteLength");
+  if (!status(m.inventoryStatus)) errors.push("manifest:inventoryStatus");
+  for (const key of ["coverageTruncated","orphanEvidenceTruncated","exportTruncated"]) if (!boolean(m[key])) errors.push("manifest:" + key);
+  for (const key of ["decisionCount","decidedCount","totalEventEvidence","totalAuditEvidence"]) if (!count(m[key])) errors.push("manifest:" + key);
+  return { valid: errors.length === 0, errors };
+}
 export const COO_EVIDENCE_STRUCTURE_CSV_HEADERS = ["schemaVersion","runId","exportedAt","inventoryStatus","coverageTruncated","orphanEvidenceTruncated","exportTruncated","decisionId","decisionLabel","decisionStatus","decision","required","decidedBy","decidedAt","evidenceSource","evidenceId","evidenceActorId","evidenceActorType","evidenceAgentId","evidenceAction","evidenceEntityType","evidenceEntityId","evidenceCreatedAt","evidenceMatchStatus","evidenceTruncated"] as const;
 const record = (value: unknown): Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const own = (value: object, key: string): boolean => Object.prototype.hasOwnProperty.call(value, key);
@@ -28,7 +49,7 @@ function validateRef(value: unknown, label: string, errors: string[]): Record<st
   if (!matchStatus(r.matchStatus)) errors.push(label + ":matchStatus");
   return r;
 }
-export function validateCooEvidenceJsonStructure(value: unknown): CooEvidenceStructureValidation {
+export function validateCooEvidenceJsonStructure(value: unknown, manifest?: unknown): CooEvidenceStructureValidation {
   const errors: string[] = [];
   const p = record(value);
   exactKeys(p, JSON_TOP_KEYS, "payload", errors);
@@ -73,6 +94,7 @@ export function validateCooEvidenceJsonStructure(value: unknown): CooEvidenceStr
   if (count(p.decidedCount) && p.decidedCount !== decided) errors.push("payload:decidedCount-mismatch");
   if (count(p.totalEventEvidence) && p.totalEventEvidence < eventRefs) errors.push("payload:totalEventEvidence-underflow");
   if (count(p.totalAuditEvidence) && p.totalAuditEvidence < auditRefs) errors.push("payload:totalAuditEvidence-underflow");
+  if (manifest !== undefined) { const m = record(manifest); compareMetadata(p, m, errors, "payload"); const validation = validateCooEvidenceManifestStructure(manifest); errors.push(...validation.errors); if (m.format !== "json") errors.push("manifest:format-json-required"); }
   return { valid: errors.length === 0, errors };
 }
 export function parseCooEvidenceCsv(text: string): { rows: string[][]; errors: string[] } {
@@ -111,7 +133,7 @@ export function parseCooEvidenceCsv(text: string): { rows: string[][]; errors: s
   if (!rows.length) errors.push("csv:empty");
   return { rows, errors };
 }
-export function validateCooEvidenceCsvStructure(text: string): CooEvidenceStructureValidation {
+export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown): CooEvidenceStructureValidation {
   const parsed = parseCooEvidenceCsv(text);
   const errors = [...parsed.errors];
   if (!parsed.rows.length) return { valid: false, errors };
