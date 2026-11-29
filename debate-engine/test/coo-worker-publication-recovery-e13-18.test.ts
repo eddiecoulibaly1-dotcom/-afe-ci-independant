@@ -43,7 +43,7 @@ const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic
 const resultCompleteFixture = () => ({...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}});
 const resultPartialFixture = () => ({...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
-  id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
+  id: missionId, workspace_id: workspaceId, updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
   blocked_reason: "Livrables soumis — validation indépendante et décision COO requises avant clôture.",
   result: {...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
@@ -53,7 +53,7 @@ const completeEvents = () => [
   event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false,atomic:true,deliverableCount:1,taskCount:1}),
 ];
 const partialMission = () => ({
-  id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }, { id: "task-2", title: "Task 2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
+  id: missionId, workspace_id: workspaceId, updated_at: publishedAt, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }, { id: "task-2", title: "Task 2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
   blocked_reason: "Blocages à traiter : Task 2",
   result: {...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
@@ -752,7 +752,7 @@ test("recovery rejects deterministic review task references outside the declared
 
 test("worker recovery query includes the declared COO task catalogue", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
-  assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
   assert.ok(worker.includes("afe_operational_tasks?workspace_id=eq."));
   assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id},operationalTasks)"));
   assert.ok(worker.includes("deterministicGate:report"));
@@ -866,4 +866,39 @@ test("E13.41 atomic publication clears completion exceptions and stamps task row
   assert.ok(publicationMigration.includes("INSERT INTO public.afe_agent_events(workspace_id,mission_id,agent_id,actor_type,event_type,payload)"));
   assert.ok(publicationMigration.includes("mission.awaiting_coo_validation"));
   assert.ok(publicationMigration.includes("mission.deliverables.submitted"));
+});
+
+
+test("E13.42 recovery reconciles the mission-level update timestamp to the atomic publication", () => {
+  const complete = completeMission();
+  assert.equal(verifyPublicationSnapshot(complete, completeEvents())?.complete, true);
+
+  const missingMissionTimestamp = completeMission();
+  missingMissionTimestamp.updated_at = null;
+  assert.equal(verifyPublicationSnapshot(missingMissionTimestamp, completeEvents()), null);
+
+  const staleMissionTimestamp = completeMission();
+  staleMissionTimestamp.updated_at = "2026-11-29T06:00:01.000Z";
+  assert.equal(verifyPublicationSnapshot(staleMissionTimestamp, completeEvents()), null);
+});
+
+test("E13.42 partial recovery requires mission updated_at to match the publication transaction", () => {
+  const partial = partialMission();
+  assert.deepEqual(verifyPublicationSnapshot(partial, partialEvents()), {
+    complete: false, publicationId, blockedCount: 1, progressPercent: 60,
+  });
+
+  const stalePartial = partialMission();
+  stalePartial.updated_at = "2026-11-29T06:00:01.000Z";
+  assert.equal(verifyPublicationSnapshot(stalePartial, partialEvents()), null);
+});
+
+test("E13.42 worker reads the mission update timestamp for recovery validation", () => {
+  assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,updated_at,lease_token,lease_expires_at&limit=1"));
+});
+
+test("E13.42 atomic publication updates the mission timestamp in the same transaction as the publication event", () => {
+  assert.ok(publicationMigration.includes("blocked_reason=left(COALESCE(p_blocked_reason"));
+  assert.ok(publicationMigration.includes("lease_token=NULL,lease_expires_at=NULL,updated_at=now()"));
+  assert.ok(publicationMigration.includes("INSERT INTO public.afe_agent_events(workspace_id,mission_id,agent_id,actor_type,event_type,payload)"));
 });
