@@ -61,7 +61,7 @@ const partialEvents = () => [
   event("mission.evidence.reviewed", reviewPayload),
   event("coo.tasks.incomplete", { atomic:true, blockedCount:1, incompleteTasks:["Task 2"], progressPercent:60, reason:"Blocages à traiter : Task 2" }),
 ];
-const operationalTaskRows = (mission: any) => mission.result.task_results.map((task: any) => ({
+const operationalTaskRows = (mission: any) => (Array.isArray(mission.result?.task_results) ? mission.result.task_results : []).map((task: any) => ({
   id: task.taskId, workspace_id: mission.workspace_id, mission_id: mission.id,
   completion_evidence: task.status === "done" ? {
     source: "coo_agent_result", workspaceId: mission.workspace_id, missionId: mission.id,
