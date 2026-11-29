@@ -95,7 +95,7 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
     if (incompleteCount !== 0 || blockedCount !== 0 || progressPercent !== 100 || Number(mission.progress_percent) !== 100 ||
         (result.blocked_task_count !== undefined && Number(result.blocked_task_count) !== 0) ||
         (result.mission_progress_percent !== undefined && Number(result.mission_progress_percent) !== 100) ||
-        (mission.blocked_reason != null && String(mission.blocked_reason).trim() !== "")) return null;
+        mission.blocked_reason !== COMPLETE_SUBMISSION_REASON) return null;
   } else {
     if (incompleteCount === 0 || Number(result.blocked_task_count) !== blockedCount ||
         Number(result.mission_progress_percent) !== progressPercent || Number(mission.progress_percent) !== progressPercent) return null;
@@ -289,6 +289,7 @@ function validateCompleteReviewResult(result: Record<string, unknown>, payload: 
 }
 
 
+const COMPLETE_SUBMISSION_REASON = "Livrables soumis — validation indépendante et décision COO requises avant clôture.";
 const DELIVERABLE_EVENT = "mission.deliverables.submitted";
 const REVIEW_EVENT = "mission.evidence.reviewed";
 const COO_HANDOFF_EVENT = "mission.awaiting_coo_validation";
