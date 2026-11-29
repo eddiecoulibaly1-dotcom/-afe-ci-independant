@@ -151,3 +151,15 @@ test("reports missing acquisition/renewal event coverage instead of silently pas
   assert.equal(finding?.severity, "medium");
   assert.equal(finding?.missionIds.length, 0);
 });
+
+
+test("deduplicates legacy claim event when an enriched lease acquisition exists for the same attempt", () => {
+  const report = buildCooLeaseFencingIntegrityReport({ events: [
+    { id: "legacy", mission_id: "m1", event_type: "mission.claimed", created_at: at(1), payload: { attempt: 2, trigger: "cron" } },
+    { id: "acquired", mission_id: "m1", event_type: "mission.lease_acquired", created_at: at(1), payload: { attempt: 2, leaseOwnerId: "owner-2", fencingToken: 2, leaseExpiresAt: at(5) } },
+    { id: "renewed", mission_id: "m1", event_type: "mission.lease_renewed", created_at: at(3), payload: { attempt: 2, leaseOwnerId: "owner-2", fencingToken: 2, leaseExpiresAt: at(8) } }
+  ] });
+  assert.equal(report.findings.some(f => f.code === "COO_LEASE_CLAIM_WORKER_ID_MISSING"), false);
+  assert.equal(report.findings.some(f => f.code === "COO_LEASE_CLAIM_FENCING_TOKEN_MISSING"), false);
+  assert.equal(report.summary.findingCount, 0);
+});
