@@ -51,13 +51,13 @@ const completeEvents = () => [
 ];
 const partialMission = () => ({
   id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }, { id: "task-2", title: "Task 2" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
-  blocked_reason: "External prerequisite missing.",
+  blocked_reason: "Blocages à traiter : Task 2",
   result: {...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
 const partialEvents = () => [
   event("mission.deliverables.submitted", deliverablesPayload(resultPartialFixture())),
   event("mission.evidence.reviewed", reviewPayload),
-  event("coo.tasks.incomplete", { atomic:true, blockedCount:1, incompleteTasks:["Task 2"], progressPercent:60, reason:"External prerequisite missing." }),
+  event("coo.tasks.incomplete", { atomic:true, blockedCount:1, incompleteTasks:["Task 2"], progressPercent:60, reason:"Blocages à traiter : Task 2" }),
 ];
 const verifyPublicationSnapshot = (mission: any, events: any[]) => verifyCommittedPublicationSnapshot(mission, events, scope);
 
@@ -468,6 +468,26 @@ test("recovery rejects blocked tasks without a reason and in-progress tasks mark
   inProgressAt100.result.task_results[1].progressPercent = 100;
   inProgressAt100.result.task_results[1].blockedReason = "";
   assert.equal(verifyPublicationSnapshot(inProgressAt100, partialEvents()), null);
+});
+
+test("partial recovery requires the mission and audit reason to match derived task state", () => {
+  assert.deepEqual(verifyPublicationSnapshot(partialMission(), partialEvents()), {
+    complete: false, publicationId, blockedCount: 1, progressPercent: 60,
+  });
+  const jointlyTampered = partialMission();
+  const jointlyTamperedEvents = partialEvents();
+  jointlyTampered.blocked_reason = "Unrelated reason";
+  jointlyTamperedEvents[2].payload.reason = "Unrelated reason";
+  assert.equal(verifyPublicationSnapshot(jointlyTampered, jointlyTamperedEvents), null);
+  const eventMismatch = partialMission();
+  const eventMismatchEvents = partialEvents();
+  eventMismatchEvents[2].payload.reason = "Unrelated reason";
+  assert.equal(verifyPublicationSnapshot(eventMismatch, eventMismatchEvents), null);
+});
+
+test("partial-reason recovery mirrors the worker's generated reason contract", () => {
+  assert.ok(worker.includes('blockedCount>0?"Blocages à traiter : "'));
+  assert.ok(worker.includes('"Exécution partielle : "+incompleteCount+" tâche(s) restent à terminer.'));
 });
 
 test("partial recovery accepts a consistent in-progress task without a blocker", () => {
