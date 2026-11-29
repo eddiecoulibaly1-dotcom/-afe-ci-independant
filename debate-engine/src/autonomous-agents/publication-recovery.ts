@@ -164,10 +164,12 @@ function validateSemanticReviewEvidence(payload: Record<string, unknown>, result
   const provider = semantic.reviewerProvider;
   const model = semantic.reviewerModel;
   const reviewedAt = semantic.reviewedAt;
+  const gateReviewedAt = gate.reviewedAt;
   if ((provider !== "openai" && provider !== "gemini") || typeof model !== "string" || !model.trim() ||
       semantic.reviewerId !== `system:semantic-review:${provider}:${model}` ||
       !validVerdict(semantic.verdict) || semantic.citationsVerified !== true || semantic.closureEligible !== false ||
       typeof reviewedAt !== "string" || !Number.isFinite(Date.parse(reviewedAt)) || new Date(reviewedAt).toISOString() !== reviewedAt ||
+      typeof gateReviewedAt !== "string" || !Number.isFinite(Date.parse(gateReviewedAt)) || Date.parse(gateReviewedAt) > Date.parse(reviewedAt) ||
       !Number.isFinite(Date.parse(publishedAt)) || Date.parse(reviewedAt) > Date.parse(publishedAt) ||
       !Array.isArray(semantic.findings) || !Array.isArray(payload.findings)) return false;
   const sources = buildRecoveryEvidenceSources(result);
@@ -218,10 +220,15 @@ function validateReviewPayload(payload: Record<string, unknown>, result: Record<
     Array.isArray(semantic.findings) && Array.isArray(gate.findings) &&
     validateSemanticReviewEvidence(payload, result, publishedAt, scope);
 }
-function validateCompleteReviewResult(result: Record<string, unknown>, payload: Record<string, unknown>, publicationId: string): boolean {
+function validateCompleteReviewResult(result: Record<string, unknown>, payload: Record<string, unknown>, publicationId: string, publishedAt: string): boolean {
   const review = result.coo_review as Record<string, unknown> | null | undefined;
   const independent = review?.independentReview as Record<string, unknown> | null | undefined;
-  if (!review || review.status !== "pending" || review.closureEligible !== false || review.publicationId !== publicationId || !independent) return false;
+  const submittedAt = review?.submittedAt;
+  const semantic = payload.semanticReview as Record<string, unknown> | null | undefined;
+  const semanticReviewedAt = semantic?.reviewedAt;
+  if (!review || review.status !== "pending" || review.closureEligible !== false || review.publicationId !== publicationId || !independent ||
+      typeof submittedAt !== "string" || !Number.isFinite(Date.parse(submittedAt)) || new Date(submittedAt).toISOString() !== submittedAt ||
+      typeof semanticReviewedAt !== "string" || Date.parse(submittedAt) < Date.parse(semanticReviewedAt) || Date.parse(submittedAt) > Date.parse(publishedAt)) return false;
   return ["verdict", "reviewerAgentId", "findings", "semanticReview", "closureEligible", "deterministicGate"].every(key => sameJson(payload[key], independent[key]));
 }
 
@@ -269,7 +276,7 @@ export function verifyCommittedPublicationSnapshot(
   const publishedAt = deliverables[0].created_at;
   if (typeof publishedAt !== "string" || !publishedAt || reviews[0].created_at !== publishedAt) return null;
   if (!deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) || !validateReviewPayload(reviews[0].payload, result, publishedAt, expectedScope)) return null;
-  if (complete && !validateCompleteReviewResult(result, reviews[0].payload, publicationId)) return null;
+  if (complete && !validateCompleteReviewResult(result, reviews[0].payload, publicationId, publishedAt)) return null;
 
   const handoffs = correlated(COO_HANDOFF_EVENT);
   if (complete && (handoffs.length !== 1 || handoffs[0].created_at !== publishedAt || handoffs[0].payload?.reviewStatus !== "pending" || handoffs[0].payload?.closureEligible !== false || handoffs[0].payload?.atomic !== true || Number(handoffs[0].payload?.deliverableCount) !== (Array.isArray(result.deliverables) ? result.deliverables.length : 0) || Number(handoffs[0].payload?.taskCount) !== (Array.isArray(result.task_results) ? result.task_results.length : 0))) return null;

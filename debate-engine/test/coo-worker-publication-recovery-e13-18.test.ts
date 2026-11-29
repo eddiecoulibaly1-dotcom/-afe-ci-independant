@@ -335,6 +335,29 @@ test("recovery accepts a deterministic quality finding only when score, finding,
   });
 });
 
+test("recovery enforces deterministic, semantic, submission and publication chronology", () => {
+  const gateAfterSemantic = partialEvents();
+  gateAfterSemantic[1].payload.deterministicGate.reviewedAt = "2026-11-29T06:00:01.000Z";
+  assert.equal(verifyPublicationSnapshot(partialMission(), gateAfterSemantic), null);
+  const submittedBeforeSemantic = completeMission();
+  submittedBeforeSemantic.result.coo_review.submittedAt = "2026-11-29T05:59:59.000Z";
+  assert.equal(verifyPublicationSnapshot(submittedBeforeSemantic, completeEvents()), null);
+  const submittedAfterPublication = completeMission();
+  submittedAfterPublication.result.coo_review.submittedAt = "2026-11-29T06:00:01.000Z";
+  assert.equal(verifyPublicationSnapshot(submittedAfterPublication, completeEvents()), null);
+  const invalidSubmissionStamp = completeMission();
+  invalidSubmissionStamp.result.coo_review.submittedAt = "not-a-timestamp";
+  assert.equal(verifyPublicationSnapshot(invalidSubmissionStamp, completeEvents()), null);
+  const validChronology = completeEvents();
+  validChronology[1].payload.deterministicGate.reviewedAt = "2026-11-29T05:59:59.000Z";
+  validChronology[1].payload.semanticReview.reviewedAt = publishedAt;
+  const validChronologyMission = completeMission();
+  validChronologyMission.result.coo_review.independentReview.deterministicGate.reviewedAt = "2026-11-29T05:59:59.000Z";
+  assert.deepEqual(verifyPublicationSnapshot(validChronologyMission, validChronology), {
+    complete:true,publicationId,blockedCount:0,progressPercent:100
+  });
+});
+
 test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
