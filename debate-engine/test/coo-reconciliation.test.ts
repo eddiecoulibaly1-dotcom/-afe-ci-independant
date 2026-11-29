@@ -101,3 +101,21 @@ test("finding cap is surfaced as partial coverage", () => {
   assert.equal(report.coverage.findingsTruncated, true);
   assert.equal(report.coverage.partial, true);
 });
+
+
+test("integrates stale-worker identity findings and associates them with the COO run", () => {
+  const report = buildCooRunReconciliation({
+    runs: [run],
+    missions: [{ ...mission, agent_id: "agent-b" }],
+    tasks: [task],
+    events: [
+      { id: "lease-a", mission_id: "mission-1", agent_id: "agent-a", actor_type: "system", event_type: "mission.lease_acquired", created_at: "2026-11-29T00:00:00.000Z", payload: { leaseOwnerId: "owner-a", fencingToken: 1, attempt: 1 } },
+      { id: "lease-b", mission_id: "mission-1", agent_id: "agent-b", actor_type: "system", event_type: "mission.lease_replaced", created_at: "2026-11-29T00:02:00.000Z", payload: { leaseOwnerId: "owner-b", fencingToken: 2, attempt: 2 } },
+      { id: "late-write-a", mission_id: "mission-1", agent_id: "agent-a", actor_type: "worker", event_type: "mission.deliverables.submitted", created_at: "2026-11-29T00:03:00.000Z", payload: { leaseOwnerId: "owner-a", fencingToken: 1, attempt: 1, workerId: "agent-a" } }
+    ]
+  });
+  const finding = report.findings.find(f => f.code === "COO_STALE_WORKER_MUTATION_AGENT_MISMATCH");
+  assert.ok(finding);
+  assert.equal(finding.runId, "run-1");
+  assert.equal(finding.missionId, "mission-1");
+});

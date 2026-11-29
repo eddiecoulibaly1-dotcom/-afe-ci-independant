@@ -1,6 +1,7 @@
 import { buildCooWorkspaceRetryIntegrityReport } from "./coo-workspace-retry-integrity.js";
 import { buildCooLeaseFencingIntegrityReport } from "./coo-lease-fencing-integrity.js";
 import { buildCooRecoveryStateIntegrityReport } from "./coo-recovery-state-integrity.js";
+import { buildCooWorkerIdentityIntegrityReport } from "./coo-worker-identity-integrity.js";
 export type CooReconciliationSeverity = "critical" | "high" | "medium" | "low";
 
 export type CooReconciliationFinding = {
@@ -26,6 +27,7 @@ export type CooReconciliationRun = {
 export type CooReconciliationMission = {
   id: string;
   status: string;
+  agent_id?: string | null;
   progress_percent?: number | null;
   created_at?: string | null;
   attempt_count?: unknown;
@@ -52,6 +54,8 @@ export type CooReconciliationTask = {
 export type CooReconciliationEvent = {
   id?: string;
   mission_id?: string | null;
+  agent_id?: string | null;
+  actor_type?: string | null;
   event_type: string;
   created_at?: string | null;
   payload?: Record<string, unknown> | null;
@@ -129,11 +133,31 @@ export function buildCooRunReconciliation(input: {
     });
   }
 
+  const workerIdentityIntegrity = buildCooWorkerIdentityIntegrityReport({
+    missions,
+    events,
+    coverage: { eventsTruncated: Boolean(coverage.eventsTruncated), missionsTruncated: Boolean(coverage.missionsTruncated) }
+  });
+  for (const finding of workerIdentityIntegrity.findings) {
+    const associatedRunIds = new Set(finding.missionIds
+      .map(missionId => missionById.get(missionId)?.input_context?.cooRunId)
+      .filter((runId): runId is string => typeof runId === "string" && runId.trim().length > 0));
+    add({
+      code: finding.code,
+      severity: finding.severity,
+      runId: associatedRunIds.size === 1 ? [...associatedRunIds][0] : undefined,
+      missionId: finding.missionIds.length === 1 ? finding.missionIds[0] : undefined,
+      title: finding.title,
+      details: `${finding.details} Missions: ${finding.missionIds.join(", ")}. Events: ${finding.eventIds.join(", ")}.`,
+      recommendation: finding.recommendation
+    });
+  }
+
   const leaseFencingIntegrity = buildCooLeaseFencingIntegrityReport({
     events,
     coverage: { eventsTruncated: Boolean(coverage.eventsTruncated) }
   });
-  for (const finding of leaseFencingIntegrity.findings) {
+  for (const finding of leaseFencingIntegrity.findings {
     const associatedRunIds = new Set(finding.missionIds
       .map(missionId => missionById.get(missionId)?.input_context?.cooRunId)
       .filter((runId): runId is string => typeof runId === "string" && runId.trim().length > 0));
