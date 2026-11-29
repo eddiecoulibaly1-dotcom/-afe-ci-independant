@@ -1265,14 +1265,21 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       ) : [];
       const missions = [...new Map([...runMissionRows, ...dispatchMissionRows].map(mission => [String(mission.id), mission])).values()];
       const missionIds = missions.map(mission => String(mission.id)).filter(Boolean);
-      const runIdsFilter = runIds.map(enc).join(",");
-      const [tasks, departments, decisionEvents, decisionAuditRows] = await Promise.all([
+      const runIdBatches = Array.from({ length: Math.ceil(runIds.length / 25) }, (_, index) => runIds.slice(index * 25, (index + 1) * 25));
+      const [tasks, departments, decisionEvidenceBatches] = await Promise.all([
         missionIds.length ? db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=in.(" + missionIds.map(enc).join(",") + ")&select=id,mission_id,coo_task_key&limit=5000") : Promise.resolve([]),
         db<any[]>("afe_org_departments?workspace_id=eq." + enc(workspaceId) + "&select=id,slug&limit=500"),
-        runIds.length ? db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=in.(" + runIdsFilter + ")&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&limit=1000") : Promise.resolve([]),
-        runIds.length ? db<any[]>("debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=in.(" + runIdsFilter + ")&select=id,actor_id,action,entity_type,entity_id,details,created_at&limit=1000") : Promise.resolve([])
+        Promise.all(runIdBatches.map(async batch => {
+          const batchFilter = batch.map(enc).join(",");
+          return Promise.all([
+            db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&event_type=eq.coo.orchestration.dg_decision&payload->>cooRunId=in.(" + batchFilter + ")&select=id,agent_id,actor_type,actor_id,event_type,payload,created_at&limit=1000"),
+            db<any[]>("debate_workspace_audit?workspace_id=eq." + enc(workspaceId) + "&action=eq.coo.orchestration.dg_decision&entity_type=eq.coo_run&entity_id=in.(" + batchFilter + ")&select=id,actor_id,action,entity_type,entity_id,details,created_at&limit=1000")
+          ]);
+        }))
       ]);
-      const decisionAuditCoverageTruncated = decisionEvents.length >= 1000 || decisionAuditRows.length >= 1000;
+      const decisionEvents = decisionEvidenceBatches.flatMap(([events]) => events);
+      const decisionAuditRows = decisionEvidenceBatches.flatMap(([, auditRows]) => auditRows);
+      const decisionAuditCoverageTruncated = decisionEvidenceBatches.some(([events, auditRows]) => events.length >= 1000 || auditRows.length >= 1000);
       const departmentSlugs = Object.fromEntries(departments.map(department => [String(department.id), String(department.slug)]));
       const reconciledRuns = runs.map(run => {
         const plan = run.plan ?? {};
