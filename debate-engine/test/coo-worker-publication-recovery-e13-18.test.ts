@@ -430,6 +430,61 @@ test("audit event timestamps accept equivalent timezone representations of the s
   });
 });
 
+test("recovery rejects duplicate task IDs and unknown task-result fields", () => {
+  const duplicate = partialMission();
+  duplicate.result.task_results.push({...duplicate.result.task_results[0]});
+  assert.equal(verifyPublicationSnapshot(duplicate, partialEvents()), null);
+  const extraField = completeMission();
+  extraField.result.task_results[0].unexpected = "unvalidated";
+  assert.equal(verifyPublicationSnapshot(extraField, completeEvents()), null);
+});
+
+test("recovery rejects invalid task progress values instead of clamping or truncating", () => {
+  for (const progress of [-1, 101, 99.5, "100"]) {
+    const mission = completeMission();
+    mission.result.task_results[0].progressPercent = progress;
+    assert.equal(verifyPublicationSnapshot(mission, completeEvents()), null);
+  }
+});
+
+test("recovery requires concrete deliverable and consistent status for completed tasks", () => {
+  const shortDeliverable = completeMission();
+  shortDeliverable.result.task_results[0].deliverable = "done";
+  assert.equal(verifyPublicationSnapshot(shortDeliverable, completeEvents()), null);
+  const staleBlockedReason = completeMission();
+  staleBlockedReason.result.task_results[0].blockedReason = "still blocked";
+  assert.equal(verifyPublicationSnapshot(staleBlockedReason, completeEvents()), null);
+  const notFullyDone = completeMission();
+  notFullyDone.result.task_results[0].progressPercent = 99;
+  assert.equal(verifyPublicationSnapshot(notFullyDone, completeEvents()), null);
+});
+
+test("recovery rejects blocked tasks without a reason and in-progress tasks marked complete", () => {
+  const missingBlockedReason = partialMission();
+  missingBlockedReason.result.task_results[1].blockedReason = "";
+  assert.equal(verifyPublicationSnapshot(missingBlockedReason, partialEvents()), null);
+  const inProgressAt100 = partialMission();
+  inProgressAt100.result.task_results[1].status = "in_progress";
+  inProgressAt100.result.task_results[1].progressPercent = 100;
+  inProgressAt100.result.task_results[1].blockedReason = "";
+  assert.equal(verifyPublicationSnapshot(inProgressAt100, partialEvents()), null);
+});
+
+test("recovery accepts a coherent in-progress partial task snapshot", () => {
+  const mission = partialMission();
+  const task = mission.result.task_results[1];
+  task.status = "in_progress";
+  task.blockedReason = "";
+  mission.blocked_reason = "Execution continues.";
+  mission.result.blocked_task_count = 0;
+  const events = partialEvents();
+  events[2].payload.blockedCount = 0;
+  events[2].payload.reason = "Execution continues.";
+  assert.deepEqual(verifyPublicationSnapshot(mission, events), {
+    complete: false, publicationId, blockedCount: 0, progressPercent: 60,
+  });
+});
+
 test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
