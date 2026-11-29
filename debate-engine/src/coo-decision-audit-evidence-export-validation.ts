@@ -183,7 +183,7 @@ export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown
   if (headers.length !== COO_EVIDENCE_STRUCTURE_CSV_HEADERS.length || headers.some((header, index) => header !== COO_EVIDENCE_STRUCTURE_CSV_HEADERS[index])) errors.push("csv:header-mismatch");
   const expected = COO_EVIDENCE_STRUCTURE_CSV_HEADERS.length, dataRows = parsed.rows.slice(1);
   let runId: string | null = null, exportedAt: string | null = null, metadataSignature: string | null = null;
-  const decisionIds = new Set<string>(), decidedIds = new Set<string>(), decisionMetadata = new Map<string,string>();
+  const decisionIds = new Set<string>(), decidedIds = new Set<string>(), decisionMetadata = new Map<string,{signature:string;status:string;eventCount:number;auditCount:number;eventMatched:boolean;auditMatched:boolean}>;
   let eventCount = 0, auditCount = 0, anyDecisionEvidenceTruncated = false, orphanRows = 0;
   for (const [index, values] of dataRows.entries()) {
     const label = "csv:row-" + (index + 2);
@@ -222,15 +222,19 @@ export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown
       decisionIds.add(id);
       const signature = values.slice(8,14).join("\u0000") + "\u0000" + values[24];
       const prior = decisionMetadata.get(id);
-      if (prior !== undefined && prior !== signature) errors.push(label + ":decision-row-mismatch");
-      else if (prior === undefined) decisionMetadata.set(id, signature);
+      if (prior !== undefined && prior.signature !== signature) errors.push(label + ":decision-row-mismatch");
+      else if (prior === undefined) decisionMetadata.set(id, {signature,status:decisionStatus,eventCount:0,auditCount:0,eventMatched:true,auditMatched:true});
     }
     if (id && (decisionStatus === "approved" || decisionStatus === "rejected")) decidedIds.add(id);
-    if (source === "agent_event") eventCount += 1;
-    if (source === "workspace_audit") auditCount += 1;
+    if (source === "agent_event") { eventCount += 1; const evidence=decisionMetadata.get(id); if(evidence){evidence.eventCount+=1;evidence.eventMatched=evidence.eventMatched&&values[23]==="matched";} }
+    if (source === "workspace_audit") { auditCount += 1; const evidence=decisionMetadata.get(id); if(evidence){evidence.auditCount+=1;evidence.auditMatched=evidence.auditMatched&&values[23]==="matched";} }
   }
   if (dataRows.length && dataRows[0][3] === "consistent" && dataRows[0][4] === "true") errors.push("csv:coverage-status-mismatch");
   if (dataRows.length && dataRows[0][3] === "consistent" && orphanRows > 0) errors.push("csv:consistent-status-mismatch");
+  if (dataRows.length && dataRows[0][3] === "consistent" && dataRows[0][6] === "false") for (const [id,evidence] of decisionMetadata) {
+    if (evidence.status === "pending") { if(evidence.eventCount||evidence.auditCount) errors.push("csv:consistent-pending-evidence:"+id); }
+    else if (evidence.status === "approved" || evidence.status === "rejected") if(evidence.eventCount!==1||evidence.auditCount!==1||!evidence.eventMatched||!evidence.auditMatched) errors.push("csv:consistent-decision-evidence:"+id);
+  }
   if (manifest !== undefined) {
     const m = record(manifest), actual: Record<string, unknown> = {
       runId: runId ?? m.runId, exportedAt: exportedAt ?? m.exportedAt, inventoryStatus: dataRows[0]?.[3] ?? m.inventoryStatus,

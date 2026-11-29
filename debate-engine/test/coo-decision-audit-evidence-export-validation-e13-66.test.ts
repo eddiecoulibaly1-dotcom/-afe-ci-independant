@@ -63,6 +63,7 @@ const csv = (input: string[] | string[][] = csvRow()) => {
   const rows = Array.isArray(input[0]) ? input as string[][] : [input as string[]];
   return COO_EVIDENCE_STRUCTURE_CSV_HEADERS.join(",") + "\r\n" + rows.map(row => row.map(value => /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value).join(",")).join("\r\n") + "\r\n";
 };
+const auditCsvRow = () => { const row=csvRow(); row[14]="workspace_audit"; row[15]="audit-1"; row[17]=""; row[18]=""; row[19]="coo.orchestration.dg_decision"; row[20]="coo_run"; row[21]="run-1"; return row; };
 
 test("E13.66 accepts valid allowlisted JSON export", () => {
   assert.equal(validateCooEvidenceJsonStructure(validJson()).valid, true);
@@ -100,7 +101,7 @@ test("E13.66 rejects unsupported evidence source and invalid timestamps", () => 
   assert.ok(result.errors.includes("decision[0].evidence[0]:createdAt-format"));
 });
 test("E13.66 accepts a valid CSV header and row", () => {
-  assert.equal(validateCooEvidenceCsvStructure(csv()).valid, true);
+  assert.equal(validateCooEvidenceCsvStructure(csv([csvRow(),auditCsvRow()])).valid, true);
 });
 test("E13.66 rejects unexpected CSV headers and extra columns", () => {
   const header = [...COO_EVIDENCE_STRUCTURE_CSV_HEADERS, "secret"];
@@ -117,8 +118,10 @@ test("E13.66 rejects malformed quoting and row width", () => {
   assert.ok(result.errors.includes("csv:row-2:column-count"));
 });
 test("E13.66 rejects formula-risk cells unless exporter escaped them", () => {
-  assert.ok(validateCooEvidenceCsvStructure(csv(csvRow({ decision: "=SUM(1,2)" }))).errors.includes("csv:row-2:formula-risk"));
-  assert.equal(validateCooEvidenceCsvStructure(csv(csvRow({ decision: "'=SUM(1,2)" }))).valid, true);
+  const dangerous=csvRow(); dangerous[8]="=SUM(1,2)";
+  assert.ok(validateCooEvidenceCsvStructure(csv(dangerous)).errors.includes("csv:row-2:formula-risk"));
+  const safe=csvRow(); safe[8]="'=SUM(1,2)";
+  assert.equal(validateCooEvidenceCsvStructure(csv([safe,auditCsvRow()])).valid, true);
 });
 test("E13.66 CSV parser handles quoted commas, quotes and line breaks", () => {
   const parsed = parseCooEvidenceCsv('a,b\r\n"line 1\nline 2","a""b"\r\n');
@@ -162,8 +165,8 @@ test("E13.66 JSON metadata must match the sidecar manifest", () => {
   assert.ok(mismatch.errors.includes("payload:manifest-runId"));
 });
 test("E13.66 CSV counts and metadata must match the sidecar manifest", () => {
-  assert.equal(validateCooEvidenceCsvStructure(csv(), validManifest("csv")).valid, true);
-  const mismatch = validateCooEvidenceCsvStructure(csv(), { ...validManifest("csv"), totalEventEvidence: 2 });
+  assert.equal(validateCooEvidenceCsvStructure(csv([csvRow(),auditCsvRow()]), { ...validManifest("csv"), totalAuditEvidence: 1 }).valid, true);
+  const mismatch = validateCooEvidenceCsvStructure(csv([csvRow(),auditCsvRow()]), { ...validManifest("csv"), totalAuditEvidence: 1, totalEventEvidence: 2 });
   assert.equal(mismatch.valid, false);
   assert.ok(mismatch.errors.includes("csv:event-count-mismatch"));
 });
@@ -201,4 +204,12 @@ test("E13.67 CSV validates decision state and orphan evidence rows", () => {
   const orphan=csvRow(); orphan[3]="inconsistent"; orphan[7]=""; orphan[8]=""; orphan[9]="orphan"; orphan[10]=""; orphan[11]=""; orphan[12]=""; orphan[13]=""; orphan[23]="orphan"; orphan[24]="";
   assert.equal(validateCooEvidenceCsvStructure(csv(orphan)).valid,true);
   orphan[23]="matched"; assert.ok(validateCooEvidenceCsvStructure(csv(orphan)).errors.includes("csv:row-2:orphan-matchStatus"));
+});
+
+
+test("E13.67 consistent CSV decisions require one matched row from each evidence source", () => {
+  const incomplete=csvRow();
+  assert.ok(validateCooEvidenceCsvStructure(csv(incomplete)).errors.includes("csv:consistent-decision-evidence:decision-1"));
+  const complete=csv([csvRow(),auditCsvRow()]);
+  assert.equal(validateCooEvidenceCsvStructure(complete).valid,true);
 });
