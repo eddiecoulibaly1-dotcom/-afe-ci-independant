@@ -10,7 +10,7 @@ const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
 const missionId = "mission-018";
 const workspaceId = "workspace-018";
-const scope = { missionId, workspaceId };
+const scope = { missionId, workspaceId, submittingAgentId: "executor-018" };
 const semanticReviewFixture = {
   reviewerId:"system:semantic-review:openai:gpt-4.1-mini",reviewerProvider:"openai",reviewerModel:"gpt-4.1-mini",
   verdict:"accepted",findings:[{code:"TRACEABILITY",severity:"minor",message:"Citation verified in mission summary.",citations:[{sourceId:"mission.summary",quote:"Mission summary with verifiable content."}]}],
@@ -486,6 +486,28 @@ test("partial recovery requires the mission and audit reason to match derived ta
   assert.equal(verifyPublicationSnapshot(eventMismatch, eventMismatchEvents), null);
 });
 
+test("recovery binds reviewer separation of duty to the executing agent", () => {
+  const wrongScopeMission = completeMission();
+  const wrongScopeEvents = completeEvents();
+  const wrongExecutor = "executor-other";
+  wrongScopeEvents[1].payload.submittingAgentId = wrongExecutor;
+  wrongScopeEvents[1].payload.deterministicGate.submittingAgentId = wrongExecutor;
+  wrongScopeMission.result.coo_review.independentReview.submittingAgentId = wrongExecutor;
+  wrongScopeMission.result.coo_review.independentReview.deterministicGate.submittingAgentId = wrongExecutor;
+  assert.equal(verifyPublicationSnapshot(wrongScopeMission, wrongScopeEvents), null);
+
+  const selfReviewMission = completeMission();
+  const selfReviewEvents = completeEvents();
+  const semanticReviewer = semanticReviewFixture.reviewerId;
+  selfReviewEvents[1].payload.submittingAgentId = semanticReviewer;
+  selfReviewEvents[1].payload.deterministicGate.submittingAgentId = semanticReviewer;
+  selfReviewMission.result.coo_review.independentReview.submittingAgentId = semanticReviewer;
+  selfReviewMission.result.coo_review.independentReview.deterministicGate.submittingAgentId = semanticReviewer;
+  assert.equal(verifyCommittedPublicationSnapshot(selfReviewMission, selfReviewEvents, {
+    ...scope, submittingAgentId: semanticReviewer,
+  }), null);
+});
+
 test("recovery revalidates mission-level deliverable quality and list types", () => {
   assert.ok(recovery.includes("result.summary.trim().length < 20"));
   assert.ok(recovery.includes("result.analysis.trim().length < 40"));
@@ -618,6 +640,6 @@ test("recovery rejects deterministic review task references outside the declared
 test("worker recovery query includes the declared COO task catalogue", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
   assert.ok(worker.includes("&select=id,workspace_id,input_context,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
-  assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id})"));
+  assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id,submittingAgentId:claim.agent_id})"));
   assert.ok(worker.includes("deterministicGate:report"));
 });
