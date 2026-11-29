@@ -1,4 +1,4 @@
--- E13.50 rollback: restore E13.49 strict task-key validation function.
+-- E13.50 rollback: restore E13.49 task-key validation function.
 CREATE OR REPLACE FUNCTION public.dispatch_coo_workstream_atomic(
  p_workspace_id uuid,p_run_id uuid,p_department_id uuid,p_director_id uuid,p_created_by uuid,
  p_mission_title text,p_objective text,p_input_context jsonb,p_priority smallint,p_autonomy_level smallint,
