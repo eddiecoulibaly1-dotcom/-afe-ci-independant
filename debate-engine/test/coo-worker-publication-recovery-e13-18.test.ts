@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { verifyCommittedPublicationSnapshot } from "../src/autonomous-agents/publication-recovery.js";
 
 const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
