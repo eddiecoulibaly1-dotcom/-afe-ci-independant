@@ -4,7 +4,7 @@ import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
 import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, resolveTaskDepartmentId } from "./coo-reporting.js";
-import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
+import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooDecisionRegister, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
@@ -768,6 +768,18 @@ type CooPlan = {
   decisionRegister?: CooDecisionRegisterEntry[];
 };
 
+function expectedCooDecisionRegister(runId: string, plan: any): CooDecisionRegisterEntry[] {
+  const decisionsRequired = Array.isArray(plan?.decisionsRequired) ? plan.decisionsRequired : [];
+  return createCooDecisionRegister(runId, decisionsRequired, sensitiveItemsForPlan(plan ?? {}));
+}
+function cooDecisionRegisterIssues(runId: string, plan: any, entries: unknown) {
+  return validateCooDecisionRegister(runId, entries, expectedCooDecisionRegister(runId, plan));
+}
+function assertCooDecisionRegister(runId: string, plan: any, entries: unknown) {
+  const issues = cooDecisionRegisterIssues(runId, plan, entries);
+  if (issues.length) throw fail("Registre DG invalide : " + issues.map(issue => issue.code).join(", "), 409);
+  return entries as CooDecisionRegisterEntry[];
+}
 function sensitiveItemsForPlan(plan: CooPlan) {
   const sensitiveAction = /\b(?:payer|autoriser un paiement|effectuer un paiement|initier un virement|transférer des fonds|engager une dépense|signer un contrat|conclure un contrat|publier un contenu|déployer en production|mettre en production|lancer une migration|modifier les accès|changer les habilitations|supprimer définitivement|effacer définitivement)\b/i;
   return (plan.workstreams ?? []).flatMap(stream => [stream.missionTitle, stream.objective, ...(stream.tasks ?? []).flatMap(task => [task.title, task.description])]).filter(value => sensitiveAction.test(String(value ?? "")));
@@ -813,7 +825,12 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
   const idempotencyKey = clean(input.idempotencyKey, 160) || randomUUID();
   const prior = await db<any[]>("afe_coo_runs?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(idempotencyKey) + "&limit=1");
   const priorRun = prior[0] ?? null;
-  const priorDecisionRegister = Array.isArray(priorRun?.plan?.decisionRegister) ? priorRun.plan.decisionRegister : [];
+  const priorPlan = priorRun?.plan ?? {};
+  const priorExpectedDecisionRegister = priorRun ? expectedCooDecisionRegister(priorRun.id, priorPlan) : [];
+  const priorHasDecisionRegister = Boolean(priorRun && Object.prototype.hasOwnProperty.call(priorPlan, "decisionRegister"));
+  const priorDecisionRegister: CooDecisionRegisterEntry[] = priorHasDecisionRegister
+    ? assertCooDecisionRegister(priorRun.id, priorPlan, priorPlan.decisionRegister)
+    : assertCooDecisionRegister(priorRun?.id ?? "", priorPlan, priorExpectedDecisionRegister);
   const priorApprovalPending = priorRun?.status === "approval_required" && (priorDecisionRegister.length === 0 || hasPendingRequiredCooDecisions(priorDecisionRegister) || hasRejectedRequiredCooDecisions(priorDecisionRegister));
   if (priorRun && (["dispatched","cancelled"].includes(priorRun.status) || priorApprovalPending)) return { run: priorRun, replayed: true };
   const dayStart = new Date(Date.now() - 86400000).toISOString();
@@ -907,8 +924,8 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
     if (sensitiveItems.length) {
       plan.decisionsRequired = [...new Set([...(plan.decisionsRequired ?? []), "Approbation humaine obligatoire : le plan contient une action potentiellement sensible ou irréversible."])];
     }
-    if (!Array.isArray(plan.decisionRegister)) plan.decisionRegister = createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItems);
-    const decisionRegister = Array.isArray(plan.decisionRegister) ? plan.decisionRegister : [];
+    if (!Object.prototype.hasOwnProperty.call(plan, "decisionRegister")) plan.decisionRegister = createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItems);
+    const decisionRegister = assertCooDecisionRegister(run.id, plan, plan.decisionRegister);
     const requiredDecisionPending = hasPendingRequiredCooDecisions(decisionRegister) || hasRejectedRequiredCooDecisions(decisionRegister);
     // Persist the validated plan before dispatch so a timeout or crash can resume without regenerating it.
     await db("afe_coo_runs?id=eq." + enc(run.id) + "&workspace_id=eq." + enc(workspaceId), {
@@ -1173,7 +1190,10 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       if (!["approve","reject"].includes(decision)) throw fail("Décision invalide : approve ou reject attendu.");
       if (note.length < 8) throw fail("La note DG doit contenir au moins 8 caractères.");
       const plan = run.plan ?? {};
-      const existingRegister: CooDecisionRegisterEntry[] = Array.isArray(plan.decisionRegister) ? plan.decisionRegister : createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItemsForPlan(plan));
+      const expectedRegister = expectedCooDecisionRegister(run.id, plan);
+      const existingRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister")
+        ? assertCooDecisionRegister(run.id, plan, plan.decisionRegister)
+        : assertCooDecisionRegister(run.id, plan, expectedRegister);
       const applied = applyCooDecisionRegister(existingRegister, p[8], decision as "approve" | "reject", note, user.id, nowIso());
       if (!applied.target) throw fail("Décision DG introuvable dans le registre.", 404);
       if (applied.changed) {
@@ -1220,10 +1240,21 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       const departmentSlugs = Object.fromEntries(departments.map(department => [String(department.id), String(department.slug)]));
       const reconciledRuns = runs.map(run => {
         const plan = run.plan ?? {};
-        if (!Array.isArray(plan.decisionRegister) && run.status === "approval_required") {
-          plan.decisionRegister = createCooDecisionRegister(run.id, plan.decisionsRequired ?? [], sensitiveItemsForPlan(plan));
+        const expectedRegister = expectedCooDecisionRegister(run.id, plan);
+        const hasRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
+        const registerCandidate = hasRegister ? plan.decisionRegister : expectedRegister;
+        const decisionRegisterIssues = validateCooDecisionRegister(run.id, registerCandidate, expectedRegister);
+        if (!hasRegister && run.status === "approval_required" && decisionRegisterIssues.length === 0) plan.decisionRegister = expectedRegister;
+        const reconciliation = reconcileCooRun(run, missions, tasks, departmentSlugs);
+        if (decisionRegisterIssues.length) {
+          reconciliation.status = "inconsistent";
+          reconciliation.issues.push({
+            code: "decision_register_integrity",
+            severity: "error",
+            message: "Registre DG corrompu ou divergent : " + decisionRegisterIssues.map(issue => issue.code).join(", ") + "."
+          });
         }
-        return { ...run, plan, reconciliation: reconcileCooRun(run, missions, tasks, departmentSlugs) };
+        return { ...run, plan, decisionRegisterIntegrity: { status: decisionRegisterIssues.length ? "invalid" : "valid", issues: decisionRegisterIssues }, reconciliation };
       });
       const reconciliationSummary = {
         checkedRuns: reconciledRuns.length,
