@@ -36,7 +36,7 @@ export function classifyPublicationRecoveryOutcome(
   error?: unknown,
   dispatchedMessages?: number,
 ): RecoveredWorkerOutcome | null {
-  if (!recovered || !missionId.trim() || !recovered.publicationId.trim()) return null;
+  if (!recovered || typeof recovered.complete !== "boolean" || typeof missionId !== "string" || !missionId.trim() || typeof recovered.publicationId !== "string" || !recovered.publicationId.trim()) return null;
   if (!Number.isInteger(recovered.blockedCount) || recovered.blockedCount < 0) return null;
   if (!Number.isInteger(recovered.progressPercent) || recovered.progressPercent < 0 || recovered.progressPercent > 100) return null;
   if (recovered.complete && (recovered.blockedCount !== 0 || recovered.progressPercent !== 100)) return null;
