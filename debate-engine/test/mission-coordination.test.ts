@@ -83,7 +83,8 @@ test("both global and workspace worker paths fence all mission side effects with
  const source=await readFile(workerUrl,"utf8");
  assert.equal((source.match(/await heartbeat.assertOwned\(\);assertCooPublicationFence\(claim,/g)||[]).length,8);
  assert.equal((source.match(/await heartbeat.assertOwned\(\);assertCooPublicationFence\(claim,[^;]+;await recordIncompleteDeliberation/g)||[]).length,2);
- assert.equal((source.match(/assertCooPublicationFence\(claim,[^;]+;const pendingResult/g)||[]).length,2);
+ assert.equal((source.match(/await syncCooTaskResults\(claim,mission,output,reviewReport,heartbeat\)/g)||[]).length,2);
+ assert.ok(source.includes("rpc/publish_coo_mission_results_atomic"));
 });
 
 test("global and workspace claim functions require successful prerequisite completion",async()=>{
@@ -142,10 +143,12 @@ test("worker heartbeat history is durable, server-only and records idle cron tic
 
 test("worker task and final mission writes are fenced by an unexpired running lease",async()=>{
  const worker=await readFile(workerUrl,"utf8");
- assert.ok((worker.match(/&status=eq\.running&lease_expires_at=gt\./g)||[]).length>=3);\n const publication=await readFile(new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql",import.meta.url),"utf8");\n assert.match(publication,/lease_expires_at<=now\\(\\)/);\n assert.match(publication,/rpc\\/publish_coo_mission_results_atomic/);
- assert.match(worker,/validateMissionDeliverables\(output\);await heartbeat\.assertOwned\(\);assertCooPublicationFence\(claim,/);
+ assert.ok((worker.match(/&status=eq\\.running&lease_expires_at=gt\\./g)||[]).length>=3);
+ const publication=await readFile(new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql",import.meta.url),"utf8");
+ assert.ok(publication.includes("lease_expires_at<=now()"));
+ assert.ok(publication.includes("publish_coo_mission_results_atomic"));
+ assert.match(worker,/validateMissionDeliverables\\(output\\);await heartbeat\\.assertOwned\\(\\);assertCooPublicationFence\\(claim,/);
 });
-
 test("COO supervision uses real worker heartbeats and distinguishes failed cross-direction prerequisites",async()=>{
  const source=await readFile(cooPlatformUrl,"utf8");
  assert.match(source,/afe_coo_worker_ticks\?environment=eq\./);
