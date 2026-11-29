@@ -6,6 +6,7 @@ import { verifyCommittedPublicationSnapshot } from "../src/autonomous-agents/pub
 const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
 const recovery = await readFile(new URL("../src/autonomous-agents/publication-recovery.ts", import.meta.url), "utf8");
 const publicationMigration = await readFile(new URL("../supabase/migrations/20261129052847_afe_ci_coo_atomic_result_publication_e13_15.sql", import.meta.url), "utf8");
+const taskDispatchMigration = await readFile(new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -62,18 +63,22 @@ const partialEvents = () => [
   event("mission.evidence.reviewed", reviewPayload),
   event("coo.tasks.incomplete", { atomic:true, blockedCount:1, incompleteTasks:["Task 2"], progressPercent:60, reason:"Blocages à traiter : Task 2" }),
 ];
-const operationalTaskRows = (mission: any) => (Array.isArray(mission.result?.task_results) ? mission.result.task_results : []).map((task: any) => ({
-  id: task.taskId, workspace_id: mission.workspace_id, mission_id: mission.id,
-  status: task.status, progress_percent: task.progressPercent,
-  blocked_reason: task.status === "blocked" ? task.blockedReason.slice(0, 3000) : null,
-  completed_at: task.status === "done" ? publishedAt : null,
-  updated_at: publishedAt, completion_exception_reason: null,
-  completion_evidence: task.status === "done" ? {
-    source: "coo_agent_result", workspaceId: mission.workspace_id, missionId: mission.id,
-    taskId: task.taskId, publicationId: mission.result.publication_id, summary: task.summary,
-    deliverable: task.deliverable, submittedAt: publishedAt,
-  } : null,
-}));
+const operationalTaskRows = (mission: any) => (Array.isArray(mission.input_context?.cooTasks) ? mission.input_context.cooTasks : []).map((expectedTask: any) => {
+  const task = (Array.isArray(mission.result?.task_results) ? mission.result.task_results : []).find((item: any) => item.taskId === expectedTask.id);
+  return {
+    id: expectedTask.id, workspace_id: mission.workspace_id, mission_id: mission.id,
+    title: expectedTask.title, description: expectedTask.description ?? "",
+    status: task?.status ?? "in_progress", progress_percent: task?.progressPercent ?? 0,
+    blocked_reason: task?.status === "blocked" ? task.blockedReason.slice(0, 3000) : null,
+    completed_at: task?.status === "done" ? publishedAt : null,
+    updated_at: publishedAt, completion_exception_reason: null,
+    completion_evidence: task?.status === "done" ? {
+      source: "coo_agent_result", workspaceId: mission.workspace_id, missionId: mission.id,
+      taskId: task.taskId, publicationId: mission.result.publication_id, summary: task.summary,
+      deliverable: task.deliverable, submittedAt: publishedAt,
+    } : null,
+  };
+});
 const verifyPublicationSnapshot = (mission: any, events: any[], rows: any[] = operationalTaskRows(mission)) =>
   verifyCommittedPublicationSnapshot(mission, events, scope, rows);
 
@@ -814,7 +819,7 @@ test("E13.40 partial recovery reconciles blocked and in-progress operational tas
 });
 
 test("E13.40 worker reads operational task state fields needed for post-commit recovery", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 
@@ -858,7 +863,7 @@ test("E13.41 partial recovery requires transaction-matched task updates and clea
 });
 
 test("E13.41 worker reads task update timestamp and exception columns for recovery validation", () => {
-  assert.ok(worker.includes("&select=id,workspace_id,mission_id,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
 });
 
 test("E13.41 atomic publication clears completion exceptions and stamps task rows inside the same transaction", () => {
@@ -901,4 +906,54 @@ test("E13.42 atomic publication updates the mission timestamp in the same transa
   assert.ok(publicationMigration.includes("blocked_reason=left(COALESCE(p_blocked_reason"));
   assert.ok(publicationMigration.includes("lease_token=NULL,lease_expires_at=NULL,updated_at=now()"));
   assert.ok(publicationMigration.includes("INSERT INTO public.afe_agent_events(workspace_id,mission_id,agent_id,actor_type,event_type,payload)"));
+});
+
+
+test("E13.43 recovery reconciles persisted task title and description with the mission catalogue", () => {
+  const complete = completeMission();
+  const completeRows = operationalTaskRows(complete);
+  assert.equal(verifyPublicationSnapshot(complete, completeEvents(), completeRows)?.complete, true);
+
+  const staleTitle = completeMission();
+  const staleTitleRows = operationalTaskRows(staleTitle);
+  staleTitleRows[0].title = "Changed task title";
+  assert.equal(verifyPublicationSnapshot(staleTitle, completeEvents(), staleTitleRows), null);
+
+  const staleDescription = completeMission();
+  const staleDescriptionRows = operationalTaskRows(staleDescription);
+  staleDescriptionRows[0].description = "Unexpected task description";
+  assert.equal(verifyPublicationSnapshot(staleDescription, completeEvents(), staleDescriptionRows), null);
+});
+
+test("E13.43 partial recovery rejects changed metadata for blocked and in-progress operational tasks", () => {
+  const partial = partialMission();
+  const rows = operationalTaskRows(partial);
+  assert.deepEqual(verifyPublicationSnapshot(partial, partialEvents(), rows), {
+    complete: false, publicationId, blockedCount: 1, progressPercent: 60,
+  });
+
+  const changedMetadata = partialMission();
+  const changedRows = operationalTaskRows(changedMetadata);
+  changedRows[1].title = "Altered blocked task";
+  assert.equal(verifyPublicationSnapshot(changedMetadata, partialEvents(), changedRows), null);
+});
+
+test("E13.43 worker reads task title and description for recovery metadata validation", () => {
+  assert.ok(worker.includes("&select=id,workspace_id,mission_id,title,description,status,progress_percent,blocked_reason,completed_at,updated_at,completion_exception_reason,completion_evidence&limit=501"));
+});
+
+test("E13.43 atomic dispatch persists task catalogue title and description", () => {
+  assert.ok(taskDispatchMigration.includes("task->>'title'"));
+  assert.ok(taskDispatchMigration.includes("COALESCE(task->>'description','')"));
+});
+
+
+test("E13.43 recovery rejects invalid task catalogue title and description metadata", () => {
+  const missingTitle = completeMission();
+  missingTitle.input_context.cooTasks[0].title = " ";
+  assert.equal(verifyPublicationSnapshot(missingTitle, completeEvents()), null);
+
+  const invalidDescription = completeMission();
+  invalidDescription.input_context.cooTasks[0].description = { unexpected: true };
+  assert.equal(verifyPublicationSnapshot(invalidDescription, completeEvents()), null);
 });
