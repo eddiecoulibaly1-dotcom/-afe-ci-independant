@@ -53,7 +53,7 @@ const csvRow = (overrides: Record<string, string> = {}) => {
     "1", "run-1", "2026-11-29T20:00:00.000Z", "consistent", "false", "false", "false",
     "decision-1", "Decision one", "approved", "approve", "true", "reviewer-1",
     "2026-11-29T20:00:00.000Z", "agent_event", "evt-1", "actor-1", "agent", "agent-1",
-    "decision_evidence", "decision", "decision-1", "2026-11-29T20:00:00.000Z", "matched", "false",
+    "", "", "", "2026-11-29T20:00:00.000Z", "matched", "false",
   ];
   const indexes: Record<string, number> = { runId: 1, exportedAt: 2, inventoryStatus: 3, decisionStatus: 9, decision: 10, required: 11, evidenceSource: 14, evidenceId: 15, evidenceCreatedAt: 22, evidenceMatchStatus: 23 };
   for (const [key, value] of Object.entries(overrides)) { const index = indexes[key]; if (index !== undefined) row[index] = value; }
