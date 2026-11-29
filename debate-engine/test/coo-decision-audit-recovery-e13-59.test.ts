@@ -8,7 +8,7 @@ const issue = (code, severity = "error") => ({ code, severity, message: "Fixture
 test("E13.59 consistent audit evidence requires no repair and allows recovery", () => {
   const result = diagnoseCooDecisionAuditRecovery({ status: "consistent", issues: [], checkedDecisions: 2 });
   assert.equal(result.severity, "none");
-  assert.equal(result.canResume, true);
+  assert.equal(result.auditGatePassed, true);
   assert.equal(result.automaticRepairAllowed, false);
   assert.equal(result.issueDiagnostics.length, 0);
 });
@@ -16,7 +16,7 @@ test("E13.59 consistent audit evidence requires no repair and allows recovery", 
 test("E13.59 missing event and audit recommendations preserve history and block recovery", () => {
   const result = diagnoseCooDecisionAuditRecovery({ status: "inconsistent", issues: [issue("decision_audit_event_missing"), issue("decision_audit_record_missing")] });
   assert.equal(result.severity, "critical");
-  assert.equal(result.canResume, false);
+  assert.equal(result.auditGatePassed, false);
   assert.equal(result.automaticRepairAllowed, false);
   assert.match(result.recommendedNextStep, /Suspendre reprise et dispatch/);
   assert.match(result.issueDiagnostics[0].nextStep, /ne pas fabriquer/);
@@ -55,5 +55,5 @@ test("E13.59 orchestrations UI includes diagnostic and safe recovery guidance", 
   assert.match(platform, /Diagnostic et reprise sûre/);
   assert.match(platform, /diagnosis\.recommendedNextStep/);
   assert.match(platform, /diagnosis\.automaticRepairAllowed/);
-  assert.match(platform, /diagnosis\.canResume/);
-});
+  assert.match(platform, /diagnosis\.auditGatePassed/);
+  });
