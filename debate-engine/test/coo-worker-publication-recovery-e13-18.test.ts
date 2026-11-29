@@ -27,6 +27,7 @@ const deterministicGateFixture = {
 const reviewReport = {
   workspaceId,missionId,submittingAgentId:"executor-018",verdict:"accepted",reviewerAgentId:semanticReviewFixture.reviewerId,
   findings:[{code:"AI_TRACEABILITY",severity:"minor",message:"Citation verified in mission summary.",citations:[{sourceId:"mission.summary",quote:"Mission summary with verifiable content."}]}],
+  reviewedAt:publishedAt,qualityScore:deterministicGateFixture.qualityScore,qualityChecks:deterministicGateFixture.qualityChecks.map(x=>({...x})),
   semanticReview:semanticReviewFixture,closureEligible:false,deterministicGate:deterministicGateFixture
 };
 const commonResult = {"summary":"Mission summary with verifiable content.","analysis":"Detailed analysis with concrete reasoning and observations.","deliverables":["Concrete deliverable with verification details."],"risks":[],"assumptions":[]};
@@ -137,7 +138,7 @@ test("recovery is deterministic and idempotent across repeated read-only checks"
 });
 
 test("recovery rejects an event page over the 500-row safety ceiling", () => {
-  const noisy = [...completeEvents(), ...Array.from({ length: 498 }, (_, i) => event("unrelated.audit.event", { sequence: i })), event("unrelated.audit.event", { sequence: 499 })];
+  const noisy = [...completeEvents(), ...Array.from({ length: 499 }, (_, i) => event("mission.deliverables.submitted", { publicationId: "historical-" + i }))];
   assert.equal(noisy.length, 502);
   assert.equal(verifyPublicationSnapshot(completeMission(), noisy), null);
 });
@@ -355,6 +356,72 @@ test("recovery enforces deterministic, semantic, submission and publication chro
   validChronologyMission.result.coo_review.independentReview.deterministicGate.reviewedAt = "2026-11-29T05:59:59.000Z";
   assert.deepEqual(verifyPublicationSnapshot(validChronologyMission, validChronology), {
     complete:true,publicationId,blockedCount:0,progressPercent:100
+  });
+});
+
+test("recovery rejects malformed, unexpected, or extra audit-envelope fields", () => {
+  const malformedTimestamp = completeEvents();
+  malformedTimestamp[0].created_at = "not-a-timestamp";
+  assert.equal(verifyPublicationSnapshot(completeMission(), malformedTimestamp), null);
+  const extraEnvelopeField = completeEvents();
+  (extraEnvelopeField[0] as any).actor_id = "unexpected";
+  assert.equal(verifyPublicationSnapshot(completeMission(), extraEnvelopeField), null);
+  const unexpectedType = completeEvents();
+  unexpectedType[0].event_type = "coo.publication.unknown";
+  assert.equal(verifyPublicationSnapshot(completeMission(), unexpectedType), null);
+});
+
+test("recovery rejects unknown fields in deliverable, review, handoff, and partial audit payloads", () => {
+  const extraDeliverable = completeEvents();
+  extraDeliverable[0].payload.extra = "not part of the publication contract";
+  assert.equal(verifyPublicationSnapshot(completeMission(), extraDeliverable), null);
+  const extraReview = completeEvents();
+  extraReview[1].payload.extra = "unverified review metadata";
+  assert.equal(verifyPublicationSnapshot(completeMission(), extraReview), null);
+  const extraHandoff = completeEvents();
+  extraHandoff[2].payload.extra = true;
+  assert.equal(verifyPublicationSnapshot(completeMission(), extraHandoff), null);
+  const extraIncomplete = partialEvents();
+  extraIncomplete[2].payload.extra = "unknown field";
+  assert.equal(verifyPublicationSnapshot(partialMission(), extraIncomplete), null);
+});
+
+test("recovery cross-checks top-level review mirrors against deterministic-gate snapshot", () => {
+  const wrongReviewedAt = completeEvents();
+  wrongReviewedAt[1].payload.reviewedAt = "2026-11-29T05:59:59.000Z";
+  assert.equal(verifyPublicationSnapshot(completeMission(), wrongReviewedAt), null);
+  const wrongScore = completeEvents();
+  wrongScore[1].payload.qualityScore = 99;
+  assert.equal(verifyPublicationSnapshot(completeMission(), wrongScore), null);
+  const wrongChecks = completeEvents();
+  wrongChecks[1].payload.qualityChecks[0].detail = "Contradictory top-level check";
+  assert.equal(verifyPublicationSnapshot(completeMission(), wrongChecks), null);
+  const wrongSnapshot = completeMission();
+  wrongSnapshot.result.coo_review.independentReview.qualityScore = 99;
+  assert.equal(verifyPublicationSnapshot(wrongSnapshot, completeEvents()), null);
+  const extraReviewEnvelope = completeMission();
+  extraReviewEnvelope.result.coo_review.extra = "unvalidated";
+  assert.equal(verifyPublicationSnapshot(extraReviewEnvelope, completeEvents()), null);
+});
+
+test("recovery rejects unknown keys in deterministic, semantic, and independent review snapshots", () => {
+  const extraGate = completeEvents();
+  extraGate[1].payload.deterministicGate.extra = "unknown";
+  assert.equal(verifyPublicationSnapshot(completeMission(), extraGate), null);
+  const extraSemantic = completeEvents();
+  extraSemantic[1].payload.semanticReview.extra = "unknown";
+  assert.equal(verifyPublicationSnapshot(completeMission(), extraSemantic), null);
+  const extraIndependent = completeMission();
+  extraIndependent.result.coo_review.independentReview.extra = "unknown";
+  assert.equal(verifyPublicationSnapshot(extraIndependent, completeEvents()), null);
+});
+
+test("audit event timestamps accept equivalent timezone representations of the same transaction instant", () => {
+  const events = completeEvents();
+  events[1].created_at = "2026-11-29T06:00:00+00:00";
+  events[2].created_at = "2026-11-29T06:00:00+00:00";
+  assert.deepEqual(verifyPublicationSnapshot(completeMission(), events), {
+    complete: true, publicationId, blockedCount: 0, progressPercent: 100,
   });
 });
 
