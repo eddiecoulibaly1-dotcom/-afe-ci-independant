@@ -769,11 +769,22 @@ type CooPlan = {
 };
 
 function expectedCooDecisionRegister(runId: string, plan: any): CooDecisionRegisterEntry[] {
-  const decisionsRequired = Array.isArray(plan?.decisionsRequired) ? plan.decisionsRequired : [];
-  return createCooDecisionRegister(runId, decisionsRequired, sensitiveItemsForPlan(plan ?? {}));
+  const safePlan = plan && typeof plan === "object" ? plan : {};
+  const decisionsRequired = Array.isArray(safePlan.decisionsRequired) ? safePlan.decisionsRequired : [];
+  const sensitiveItems = Array.isArray(safePlan.workstreams) ? sensitiveItemsForPlan(safePlan) : [];
+  return createCooDecisionRegister(runId, decisionsRequired, sensitiveItems);
 }
 function cooDecisionRegisterIssues(runId: string, plan: any, entries: unknown) {
-  return validateCooDecisionRegister(runId, entries, expectedCooDecisionRegister(runId, plan));
+  const issues = validateCooDecisionRegister(runId, entries, expectedCooDecisionRegister(runId, plan));
+  if (plan && typeof plan === "object" && Object.prototype.hasOwnProperty.call(plan, "decisionsRequired")) {
+    if (!Array.isArray(plan.decisionsRequired) || plan.decisionsRequired.length > 20 || plan.decisionsRequired.some((item: unknown) => typeof item !== "string" || !item.trim() || item.length > 1200)) {
+      issues.push({ code: "decision_register_source_invalid", message: "La source decisionsRequired du plan est invalide." });
+    }
+  }
+  if (plan && typeof plan === "object" && Object.prototype.hasOwnProperty.call(plan, "workstreams") && !Array.isArray(plan.workstreams)) {
+    issues.push({ code: "decision_register_workstreams_invalid", message: "Le périmètre des chantiers du plan est invalide." });
+  }
+  return issues;
 }
 function assertCooDecisionRegister(runId: string, plan: any, entries: unknown) {
   const issues = cooDecisionRegisterIssues(runId, plan, entries);
@@ -1245,7 +1256,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
         const expectedRegister = expectedCooDecisionRegister(run.id, plan);
         const hasRegister = Object.prototype.hasOwnProperty.call(plan, "decisionRegister");
         const registerCandidate = hasRegister ? plan.decisionRegister : expectedRegister;
-        const decisionRegisterIssues = validateCooDecisionRegister(run.id, registerCandidate, expectedRegister);
+        const decisionRegisterIssues = cooDecisionRegisterIssues(run.id, plan, registerCandidate);
         if (!hasRegister && expectedRegister.length) decisionRegisterIssues.push({ code: "decision_register_missing", message: "Le registre DG attendu n'est pas persisté." });
         if (!hasRegister && run.status === "approval_required" && decisionRegisterIssues.length === 0) plan.decisionRegister = expectedRegister;
         const reconciliation = reconcileCooRun(run, missions, tasks, departmentSlugs);
