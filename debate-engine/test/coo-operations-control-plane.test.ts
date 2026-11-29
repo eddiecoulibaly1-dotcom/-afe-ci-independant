@@ -217,7 +217,7 @@ test("agent worker preserves partial mission results when COO tasks are blocked 
   const migrationUrl = new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url);
   const source = await readFile(workerUrl, "utf8");
   const migration = await readFile(migrationUrl, "utf8");
-  assert.match(source, /rpc\/apply_coo_task_results_atomic/);
+  assert.match(source, /rpc\/publish_coo_mission_results_atomic/);
   assert.match(source, /p_lease_token:claim\.lease_token/);
   assert.match(migration, /execution_state/);
   assert.match(migration, /blocked_task_count/);

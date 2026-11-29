@@ -64,7 +64,7 @@ test("COO missions carry task identifiers through atomic dispatch and workers sy
   assert.match(migration, /'cooTasks',tasks/);
   assert.match(worker, /task_results/);
   assert.match(worker, /syncCooTaskResults/);
-  assert.match(worker, /rpc\/apply_coo_task_results_atomic/);
+  assert.match(worker, /rpc\/publish_coo_mission_results_atomic/);
   assert.match(migration, /status='paused'/);
   assert.match(migration, /coo\.tasks\.incomplete/);
 });
@@ -178,7 +178,7 @@ test("E9.2-D8 stale lease and task-result chaos cases are fenced and validated b
   assert.match(migration, /Completed task requires full progress and deliverable/);
   assert.match(migration, /Blocked task requires reason/);
   assert.match(migration, /status='paused'/);
-  assert.match(worker, /rpc\/apply_coo_task_results_atomic/);
+  assert.match(worker, /rpc\/publish_coo_mission_results_atomic/);
   assert.doesNotMatch(worker, /afe_operational_tasks\?id=eq\./);
 });
 
@@ -197,7 +197,7 @@ test("E9.2-D9 final audit: orchestration, governance, validation, reconciliation
   const migration = await readFile(atomicityUrl, "utf8");
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   assert.match(source, /rpc\/dispatch_coo_workstream_atomic/);
-  assert.match(worker, /rpc\/apply_coo_task_results_atomic/);
+  assert.match(worker, /rpc\/publish_coo_mission_results_atomic/);
   assert.match(source, /priorApprovalPending/);
   assert.match(source, /validateCooPlan/);
   assert.match(source, /reconcileCooRun/);
