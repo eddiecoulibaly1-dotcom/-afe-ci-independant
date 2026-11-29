@@ -5,7 +5,7 @@ CREATE OR REPLACE FUNCTION public.dispatch_coo_workstream_atomic(
  p_due_at timestamptz,p_mission_key text,p_tasks jsonb
 ) RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE m public.afe_agent_missions%ROWTYPE; d public.afe_org_departments%ROWTYPE; a public.afe_agents%ROWTYPE; r public.afe_coo_runs%ROWTYPE;
- task jsonb;old_task jsonb;tid uuid;tkey text;tasks jsonb:='[]'::jsonb;n integer:=0;old_tasks jsonb;idx integer:=0;expected_priority smallint;expected_due_at timestamptz;
+ task jsonb;old_task jsonb;tid uuid;tkey text;tasks jsonb:='[]'::jsonb;n integer:=0;old_tasks jsonb;idx integer:=0;expected_priority smallint;expected_due_at timestamptz;seen_task_keys text[]:=ARRAY[]::text[];
 BEGIN
  IF p_tasks IS NULL THEN RAISE EXCEPTION 'Tasks array must contain 1..8 entries';END IF;
  IF jsonb_typeof(p_tasks)<>'array' THEN RAISE EXCEPTION 'Tasks array must contain 1..8 entries';END IF;
@@ -29,7 +29,11 @@ BEGIN
   idx:=idx+1;tkey:=task->>'task_key';
   expected_priority:=GREATEST(1,LEAST(5,COALESCE((task->>'priority')::integer,3)));
   expected_due_at:=COALESCE((task->>'due_at')::timestamptz,p_due_at);
-  IF length(tkey)<4 OR length(tkey)>180 THEN RAISE EXCEPTION 'Invalid task key';END IF;
+  IF jsonb_typeof(task->'task_key')<>'string' OR tkey IS NULL OR tkey<>btrim(tkey) OR length(tkey)<4 OR length(tkey)>180 THEN RAISE EXCEPTION 'Invalid task key';END IF;
+  IF tkey=ANY(seen_task_keys) THEN RAISE EXCEPTION 'Duplicate task key';END IF;
+  seen_task_keys:=array_append(seen_task_keys,tkey);
+  IF jsonb_typeof(task->'title')<>'string' OR task->>'title' IS NULL OR length(btrim(task->>'title'))=0 THEN RAISE EXCEPTION 'Invalid task title';END IF;
+  IF task->'description' IS NOT NULL AND task->'description'<>'null'::jsonb AND jsonb_typeof(task->'description')<>'string' THEN RAISE EXCEPTION 'Invalid task description';END IF;
   IF jsonb_typeof(old_tasks)='array' THEN
    old_task:=old_tasks->(idx-1);
    IF jsonb_typeof(old_task)<>'object' OR old_task->>'id' IS NULL OR
