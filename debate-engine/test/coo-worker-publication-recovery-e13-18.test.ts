@@ -43,6 +43,7 @@ const resultCompleteFixture = () => ({...commonResult,task_results:cloneFixture(
 const resultPartialFixture = () => ({...commonResult,task_results:cloneFixture(partialTaskResults),publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
   id: missionId, workspace_id: workspaceId, input_context: { cooTasks: [{ id: "task-1", title: "Task 1" }] }, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
+  blocked_reason: "Livrables soumis — validation indépendante et décision COO requises avant clôture.",
   result: {...commonResult,task_results:cloneFixture(completeTaskResults),publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:cloneFixture(reviewReport),submittedAt:publishedAt,publicationId}},
 });
 const completeEvents = () => [
@@ -484,6 +485,19 @@ test("partial recovery requires the mission and audit reason to match derived ta
   const eventMismatchEvents = partialEvents();
   eventMismatchEvents[2].payload.reason = "Unrelated reason";
   assert.equal(verifyPublicationSnapshot(eventMismatch, eventMismatchEvents), null);
+});
+
+test("complete recovery requires the exact worker-generated validation handoff reason", () => {
+  assert.deepEqual(verifyPublicationSnapshot(completeMission(), completeEvents()), {
+    complete: true, publicationId, blockedCount: 0, progressPercent: 100,
+  });
+  const missingReason = completeMission();
+  missingReason.blocked_reason = "";
+  assert.equal(verifyPublicationSnapshot(missingReason, completeEvents()), null);
+  const alteredReason = completeMission();
+  alteredReason.blocked_reason = "Livrables soumis";
+  assert.equal(verifyPublicationSnapshot(alteredReason, completeEvents()), null);
+  assert.ok(worker.includes('reason=complete?"Livrables soumis — validation indépendante et décision COO requises avant clôture."'));
 });
 
 test("recovery rejects unknown execution states and review snapshots on partial publications", () => {
