@@ -15,6 +15,8 @@ const taskCatalogIdempotencyMigration = await readFile(new URL("../supabase/migr
 const taskCatalogIdempotencyRollback = await readFile(new URL("../supabase/rollback/20261129133800_coo_dispatch_task_catalog_idempotency_e13_48.sql", import.meta.url), "utf8");
 const taskKeyValidationMigration = await readFile(new URL("../supabase/migrations/20261129134200_coo_dispatch_task_key_validation_e13_49.sql", import.meta.url), "utf8");
 const taskKeyValidationRollback = await readFile(new URL("../supabase/rollback/20261129134200_coo_dispatch_task_key_validation_e13_49.sql", import.meta.url), "utf8");
+const strictTaskFieldsMigration = await readFile(new URL("../supabase/migrations/20261129144700_coo_dispatch_strict_task_fields_e13_50.sql", import.meta.url), "utf8");
+const strictTaskFieldsRollback = await readFile(new URL("../supabase/rollback/20261129144700_coo_dispatch_strict_task_fields_e13_50.sql", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -1159,4 +1161,18 @@ test("E13.49 atomic dispatch rejects missing, malformed and duplicate task keys"
   assert.ok(taskKeyValidationMigration.includes("Invalid task description"));
   assert.ok(taskKeyValidationRollback.includes("Task catalogue count mismatch"));
   assert.ok(!taskKeyValidationRollback.includes("Duplicate task key"));
+});
+test("E13.50 dispatch rejects priority coercion and out-of-range values and requires timezone-qualified due_at", () => {
+  assert.ok(strictTaskFieldsMigration.includes("jsonb_typeof(task->'priority')<>'number'"));
+  assert.ok(strictTaskFieldsMigration.includes("priority_text !~ '^[1-5]$'"));
+  assert.ok(strictTaskFieldsMigration.includes("expected_priority:=3"));
+  assert.ok(strictTaskFieldsMigration.includes("Invalid task priority"));
+  assert.ok(strictTaskFieldsMigration.includes("jsonb_typeof(task->'due_at')<>'string'"));
+  assert.ok(strictTaskFieldsMigration.includes("due_text !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'"));
+  assert.ok(strictTaskFieldsMigration.includes("expected_due_at:=p_due_at"));
+  assert.ok(strictTaskFieldsMigration.includes("expected_due_at:=due_text::timestamptz"));
+  assert.ok(strictTaskFieldsMigration.includes("Invalid task due_at"));
+  assert.ok(strictTaskFieldsRollback.includes("Duplicate task key"));
+  assert.ok(!strictTaskFieldsRollback.includes("Invalid task priority"));
+  assert.ok(!strictTaskFieldsRollback.includes("Invalid task due_at"));
 });
