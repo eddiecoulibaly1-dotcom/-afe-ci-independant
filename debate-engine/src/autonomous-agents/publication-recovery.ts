@@ -202,7 +202,7 @@ function validateSemanticReviewEvidence(payload: Record<string, unknown>, result
   const hasBlockingSemanticFinding = (semantic.findings as Array<Record<string, unknown>>).some(finding => finding.severity === "blocking");
   const hasMajorSemanticFinding = (semantic.findings as Array<Record<string, unknown>>).some(finding => finding.severity === "major");
   if ((hasBlockingSemanticFinding && semantic.verdict !== "rejected") || (hasMajorSemanticFinding && semantic.verdict === "accepted")) return false;
-  return sameJson(payload.findings, [...gate.findings, ...expectedAiFindings]);
+  return sameJson(payload.findings, [...(gate.findings as Array<Record<string, unknown>>), ...expectedAiFindings]);
 }
 function validateReviewPayload(payload: Record<string, unknown>, result: Record<string, unknown>, publishedAt: string, scope: PublicationRecoveryScope): boolean {
   const semantic = payload.semanticReview as Record<string, unknown> | null | undefined;
