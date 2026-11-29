@@ -12,7 +12,7 @@ export type CooDecisionAuditRecoveryDiagnosis = {
   issueDiagnostics: Array<{ code: string; label: string; nextStep: string }>;
   preserveEvidence: string;
   automaticRepairAllowed: false;
-  canResume: boolean;
+  auditGatePassed: boolean;
 };
 
 const ISSUE_GUIDANCE: Record<string, { label: string; nextStep: string }> = {
@@ -67,6 +67,6 @@ export function diagnoseCooDecisionAuditRecovery(integrity: {
     issueDiagnostics,
     preserveEvidence,
     automaticRepairAllowed: false,
-    canResume: status === "consistent"
+    auditGatePassed: status === "consistent"
   };
 }
