@@ -9,7 +9,7 @@ export async function readBoundedCooEvidencePages<T extends { id?: unknown }>(
 ): Promise<BoundedEvidencePageResult<T>> {
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
   const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
-  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > DEFAULT_PAGE_SIZE) throw new RangeError("COO evidence pageSize must be between 1 and 1000.");
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 500) throw new RangeError("COO evidence pageSize must be between 1 and 500.");
   if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > 10) throw new RangeError("COO evidence maxPages must be between 1 and 10.");
   const rows: T[] = [];
   const seen = new Set<string>();
