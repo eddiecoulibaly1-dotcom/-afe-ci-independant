@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan } from "../src/coo-planning.js";
+import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooDecisionRegister, validateCooPlan } from "../src/coo-planning.js";
 
 test("COO planning consolidates duplicate department workstreams without losing tasks", () => {
   const result = consolidateDepartmentWorkstreams([
@@ -299,4 +299,47 @@ test("E9.2-D7 rejects task-level and mission-level malformed shapes instead of c
   const codes = new Set(validateCooPlan(plan, { maxWorkstreams: 2, maxTasksPerWorkstream: 2, maxTasksPerRun: 2 }, ["finance-investissements"]).map(issue => issue.code));
   assert.ok(codes.has("task_deadline_invalid"));
   assert.ok(codes.has("task_priority_invalid"));
+});
+
+test("E13.53 validates a DG decision register against the expected run-bound entries", () => {
+  const expected = createCooDecisionRegister("run-e13-53", ["Suivi DG"], ["Signer un contrat"]);
+  assert.deepEqual(validateCooDecisionRegister("run-e13-53", expected, expected), []);
+  assert.ok(validateCooDecisionRegister("run-other", expected, expected).some(issue => issue.code === "decision_register_id_invalid"));
+  const changed = expected.map(entry => ({ ...entry, label: entry.label + " modifié" }));
+  assert.ok(validateCooDecisionRegister("run-e13-53", changed, expected).some(issue => issue.code === "decision_register_expected_entry_mismatch"));
+});
+
+test("E13.53 rejects duplicate, malformed, oversized and unknown-field register entries", () => {
+  const expected = createCooDecisionRegister("run-e13-53b", ["Suivi DG"], ["Signer un contrat"]);
+  const duplicate = [expected[0], { ...expected[0] }];
+  assert.ok(validateCooDecisionRegister("run-e13-53b", duplicate).some(issue => issue.code === "decision_register_id_duplicate"));
+  assert.ok(validateCooDecisionRegister("run-e13-53b", [{ ...expected[0], unexpected: true }]).some(issue => issue.code === "decision_register_field_unknown"));
+  assert.ok(validateCooDecisionRegister("run-e13-53b", [{ ...expected[0], id: "foreign:dg:0" }]).some(issue => issue.code === "decision_register_id_invalid"));
+  assert.ok(validateCooDecisionRegister("run-e13-53b", Array.from({ length: 22 }, (_, i) => ({ ...expected[0], id: "run-e13-53b:dg:" + i }))).some(issue => issue.code === "decision_register_shape"));
+  assert.ok(validateCooDecisionRegister("run-e13-53b", null).some(issue => issue.code === "decision_register_shape"));
+});
+
+test("E13.53 validates decision state, note, decider and timezone-qualified timestamp", () => {
+  const expected = createCooDecisionRegister("run-e13-53c", [], ["Action sensible"]);
+  const approved = applyCooDecisionRegister(expected, "run-e13-53c:dg:sensitive", "approve", "Approbation après revue.", "dg-user", "2026-11-29T15:00:00Z");
+  assert.deepEqual(validateCooDecisionRegister("run-e13-53c", approved.entries, expected), []);
+  const rejected = applyCooDecisionRegister(expected, "run-e13-53c:dg:sensitive", "reject", "Refus après examen.", "dg-user", "2026-11-29T15:01:00+00:00");
+  assert.deepEqual(validateCooDecisionRegister("run-e13-53c", rejected.entries, expected), []);
+  const inconsistent = [{ ...expected[0], status: "approved", decision: "reject", note: "motif assez long", decidedBy: "dg-user", decidedAt: "2026-11-29T15:00:00" }];
+  const codes = validateCooDecisionRegister("run-e13-53c", inconsistent).map(issue => issue.code);
+  assert.ok(codes.includes("decision_register_status_decision_mismatch"));
+  assert.ok(codes.includes("decision_register_timestamp_invalid"));
+  assert.ok(validateCooDecisionRegister("run-e13-53c", [{ ...expected[0], status: "pending", decidedBy: "dg-user" }]).some(issue => issue.code === "decision_register_pending_metadata_invalid"));
+});
+
+test("E13.53 prevents applying a decision to a corrupted register and preserves approval gates", () => {
+  const expected = createCooDecisionRegister("run-e13-53d", ["Suivi DG"], ["Action sensible"]);
+  assert.equal(hasPendingRequiredCooDecisions(expected), true);
+  const approved = applyCooDecisionRegister(expected, "run-e13-53d:dg:sensitive", "approve", "Approbation après revue.", "dg-user", "2026-11-29T15:02:00Z");
+  assert.equal(hasPendingRequiredCooDecisions(approved.entries), false);
+  assert.equal(hasRejectedRequiredCooDecisions(approved.entries), false);
+  const corrupted = expected.map(entry => entry.id.endsWith(":sensitive") ? { ...entry, required: false } : entry);
+  assert.throws(() => applyCooDecisionRegister(corrupted, "run-e13-53d:dg:sensitive", "approve", "Approbation après revue.", "dg-user", "2026-11-29T15:03:00Z"), /Registre DG invalide/);
+  const rejected = applyCooDecisionRegister(expected, "run-e13-53d:dg:sensitive", "reject", "Refus après examen.", "dg-user", "2026-11-29T15:04:00Z");
+  assert.equal(hasRejectedRequiredCooDecisions(rejected.entries), true);
 });
