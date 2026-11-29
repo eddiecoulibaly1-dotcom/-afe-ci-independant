@@ -294,6 +294,7 @@ export function validateCooPlan(
       if (typeof task.description !== "string" || task.description.trim().length < 20 || task.description.length > 6000) add("task_description_invalid", taskLabel + " : description requise (20 à 6 000 caractères).");
       if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) add("task_priority_invalid", taskLabel + " : priorité entière de 1 à 5 requise.");
       if (!Number.isInteger(task.dueInHours) || task.dueInHours < 1 || task.dueInHours > 720) add("task_deadline_invalid", taskLabel + " : échéance relative de 1 à 720 heures requise.");
+      if (Number.isInteger(task.dueInHours) && Number.isInteger(stream.dueInHours) && task.dueInHours > stream.dueInHours) add("task_deadline_after_mission", taskLabel + " : échéance de tâche postérieure à l'échéance du chantier.");
       const titleKey = typeof task.title === "string" ? task.title.trim().toLocaleLowerCase() : "";
       if (titleKey && taskTitles.has(titleKey)) add("task_title_duplicate", taskLabel + " : titre dupliqué dans le même chantier.");
       if (titleKey) taskTitles.add(titleKey);
