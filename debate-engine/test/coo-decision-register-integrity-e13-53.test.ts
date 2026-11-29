@@ -17,7 +17,7 @@ test("E13.53 validates generated registers before persistence and decisions befo
   const planValidation = platform.indexOf("const decisionRegister = assertCooDecisionRegister(run.id, plan, plan.decisionRegister)");
   const planPersist = platform.indexOf("body: JSON.stringify({ status: \"planning\", plan, error_message: null, completed_at: null })");
   assert.ok(planValidation >= 0 && planPersist > planValidation, "plan register integrity must precede persistence");
-  const decisionValidation = platform.indexOf("const existingRegister = Object.prototype.hasOwnProperty.call(plan, \"decisionRegister\")");
+  const decisionValidation = platform.indexOf("const existingRegister = assertPersistedCooDecisionRegister(run.id, plan, hasStoredRegister, plan.decisionRegister)");
   const applyDecision = platform.indexOf("const applied = applyCooDecisionRegister(existingRegister");
   assert.ok(decisionValidation >= 0 && applyDecision > decisionValidation, "stored register must be validated before applying DG decision");
 });
