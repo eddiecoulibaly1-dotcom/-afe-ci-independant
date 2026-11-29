@@ -60,7 +60,6 @@ function eventMismatch(codes: string[]) { return codes.some(code => code.startsW
 function auditMismatch(codes: string[]) { return codes.some(code => code.startsWith("decision_audit_record_") && !code.endsWith("_duplicate")); }
 export function buildCooDecisionAuditEvidenceInventory(
   runId: string,
-  cooAgentId: string | null | undefined,
   entries: unknown,
   events: unknown,
   auditRows: unknown,
@@ -75,7 +74,6 @@ export function buildCooDecisionAuditEvidenceInventory(
   const runAuditRows = (Array.isArray(auditRows) ? auditRows as any[] : []).filter(row =>
     row?.action === "coo.orchestration.dg_decision" && row?.entity_type === "coo_run" && row?.entity_id === runId
   );
-  const registerIds = new Set(register.filter(entry => entry && typeof entry.id === "string").map(entry => entry.id));
   const eventDecisionId = (row: any) => text(row?.payload?.decisionId);
   const auditDecisionId = (row: any) => text(row?.details?.decisionId);
   const orphanEvents = runEvents.filter(row => {
