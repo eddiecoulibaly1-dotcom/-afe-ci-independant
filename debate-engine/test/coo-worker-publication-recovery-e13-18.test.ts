@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { verifyCommittedPublicationSnapshot } from "../src/autonomous-agents/publication-recovery.js";
 
 const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+const recovery = await readFile(new URL("../src/autonomous-agents/publication-recovery.ts", import.meta.url), "utf8");
 
 const publishedAt = "2026-11-29T06:00:00.000Z";
 const publicationId = "pub-018";
@@ -483,6 +484,45 @@ test("partial recovery requires the mission and audit reason to match derived ta
   const eventMismatchEvents = partialEvents();
   eventMismatchEvents[2].payload.reason = "Unrelated reason";
   assert.equal(verifyPublicationSnapshot(eventMismatch, eventMismatchEvents), null);
+});
+
+test("recovery revalidates mission-level deliverable quality and list types", () => {
+  assert.ok(recovery.includes("result.summary.trim().length < 20"));
+  assert.ok(recovery.includes("result.analysis.trim().length < 40"));
+  assert.ok(recovery.includes("result.deliverables.length === 0"));
+  assert.ok(recovery.includes('result.risks.some(item => typeof item !== "string")'));
+  assert.ok(recovery.includes('result.assumptions.some(item => typeof item !== "string")'));
+  assert.ok(worker.includes("Array.isArray(output.risks)"));
+  assert.ok(worker.includes("Array.isArray(output.assumptions)"));
+
+  const weakDeliverable = completeMission();
+  weakDeliverable.result.deliverables = ["OK"];
+  const weakDeliverableEvents = completeEvents();
+  weakDeliverableEvents[0].payload.deliverables = ["OK"];
+  assert.equal(verifyPublicationSnapshot(weakDeliverable, weakDeliverableEvents), null);
+
+  const malformedRisks = completeMission();
+  malformedRisks.result.risks = "not-an-array" as any;
+  assert.equal(verifyPublicationSnapshot(malformedRisks, completeEvents()), null);
+  const malformedAssumptions = completeMission();
+  malformedAssumptions.result.assumptions = { invented: true } as any;
+  assert.equal(verifyPublicationSnapshot(malformedAssumptions, completeEvents()), null);
+
+  const weakSummary = completeMission();
+  weakSummary.result.summary = "short";
+  const weakSummaryEvents = completeEvents();
+  weakSummaryEvents[0].payload.summary = "short";
+  weakSummaryEvents[1].payload.semanticReview.findings[0].citations[0].quote = "short";
+  weakSummaryEvents[1].payload.findings[0].citations[0].quote = "short";
+  weakSummary.result.coo_review.independentReview.semanticReview.findings[0].citations[0].quote = "short";
+  weakSummary.result.coo_review.independentReview.findings[0].citations[0].quote = "short";
+  assert.equal(verifyPublicationSnapshot(weakSummary, weakSummaryEvents), null);
+
+  const weakAnalysis = completeMission();
+  weakAnalysis.result.analysis = "too brief";
+  const weakAnalysisEvents = completeEvents();
+  weakAnalysisEvents[0].payload.analysis = "too brief";
+  assert.equal(verifyPublicationSnapshot(weakAnalysis, weakAnalysisEvents), null);
 });
 
 test("partial-reason recovery mirrors the worker's generated reason contract", () => {
