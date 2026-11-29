@@ -1,4 +1,8 @@
+export type PublicationRecoveryScope = { missionId: string; workspaceId: string };
+
 export type PublicationRecoveryMission = {
+  id?: unknown;
+  workspace_id?: unknown;
   status?: unknown;
   lease_token?: unknown;
   lease_expires_at?: unknown;
@@ -7,6 +11,8 @@ export type PublicationRecoveryMission = {
 };
 
 export type PublicationRecoveryEvent = {
+  mission_id?: unknown;
+  workspace_id?: unknown;
   event_type?: unknown;
   created_at?: unknown;
   payload?: Record<string, unknown> | null;
@@ -32,8 +38,10 @@ const INCOMPLETE_EVENT = "coo.tasks.incomplete";
 export function verifyCommittedPublicationSnapshot(
   mission: PublicationRecoveryMission | null | undefined,
   events: PublicationRecoveryEvent[] | null | undefined,
+  expectedScope: PublicationRecoveryScope,
 ): RecoveredPublication | null {
-  if (!mission || mission.status !== "paused" || mission.lease_token != null || mission.lease_expires_at != null) return null;
+  if (!expectedScope || typeof expectedScope.missionId !== "string" || !expectedScope.missionId.trim() || typeof expectedScope.workspaceId !== "string" || !expectedScope.workspaceId.trim()) return null;
+  if (!mission || mission.id !== expectedScope.missionId || mission.workspace_id !== expectedScope.workspaceId || mission.status !== "paused" || mission.lease_token != null || mission.lease_expires_at != null) return null;
   const result = mission.result;
   if (!result || typeof result !== "object") return null;
 
@@ -44,7 +52,9 @@ export function verifyCommittedPublicationSnapshot(
   const partial = result.execution_state === "partial";
   if (!complete && !partial) return null;
 
-  const allEvents = Array.isArray(events) ? events : [];
+  if (!Array.isArray(events)) return null;
+  const allEvents = events;
+  if (allEvents.some(event => !event || event.mission_id !== expectedScope.missionId || event.workspace_id !== expectedScope.workspaceId)) return null;
   // The worker requests one row above the ceiling; a full sentinel page means the read may be truncated.
   if (allEvents.length > 500) return null;
   const correlated = (eventType: string) => allEvents.filter(
