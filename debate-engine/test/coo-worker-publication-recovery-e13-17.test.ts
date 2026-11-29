@@ -19,13 +19,13 @@ test("post-publication recovery verifies paused mission, cleared lease and publi
 });
 
 test("complete publication recovery requires exactly one COO handoff event", () => {
-  assert.match(worker, /complete&&count\("mission\.awaiting_coo_validation"\)!==1/);
+  assert.ok(worker.includes("if(complete&&(handoffs.length!==1||handoffs[0].created_at!==publishedAt))return null;"));
   assert.match(worker, /result\.coo_review\?\.status==="pending"/);
   assert.match(worker, /result\.coo_review\?\.closureEligible===false/);
 });
 
 test("partial publication recovery requires atomic incomplete-task event and no COO handoff", () => {
-  assert.match(worker, /partial&&\(count\("mission\.awaiting_coo_validation"\)!==0/);
+  assert.ok(worker.includes("if(partial&&(handoffs.length!==0||!events.some(event=>event.event_type===\"coo.tasks.incomplete\"&&event.payload?.atomic===true&&event.created_at===publishedAt)))return null;"));
   assert.match(worker, /event\.event_type==="coo\.tasks\.incomplete"&&event\.payload\?\.atomic===true/);
   assert.match(worker, /result\.execution_state==="partial"/);
 });
