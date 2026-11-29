@@ -178,6 +178,33 @@ test("E9.2-D6 decision replay is idempotent and cannot alter a recorded decision
   assert.throws(() => applyCooDecisionRegister(first.entries, "run-d6c:dg:0", "reject", "Décision différente.", "dg", "2026-11-26T20:01:00Z"), /ne peut pas être inversée/);
 });
 
+test("E13.51 rejects unknown plan, workstream and task properties", () => {
+  const plan = {
+    summary: "Plan de contrôle opérationnel",
+    priority: 3,
+    workstreams: [{
+      departmentSlug: "finance-investissements",
+      missionTitle: "Diagnostic financier",
+      objective: "Analyser les hypothèses financières et documenter les constats vérifiables.",
+      priority: 3,
+      dueInHours: 24,
+      extraWorkstreamField: true,
+      tasks: [{
+        title: "Collecter données financières",
+        description: "Rassembler les sources financières et documenter leur provenance.",
+        priority: 3,
+        dueInHours: 24,
+        extraTaskField: true
+      }]
+    }],
+    decisionsRequired: [],
+    assumptions: [],
+    extraPlanField: true
+  };
+  const codes = new Set(validateCooPlan(plan, { maxWorkstreams: 2, maxTasksPerWorkstream: 2, maxTasksPerRun: 3 }, ["finance-investissements"]).map(issue => issue.code));
+  for (const code of ["plan_field_unknown", "workstream_field_unknown", "task_field_unknown"]) assert.ok(codes.has(code), "Expected strict schema issue " + code);
+});
+
 test("E9.2-D7 accepts a bounded plan with eligible departments and actionable task fields", () => {
   const plan = {
     summary: "Plan de contrôle opérationnel",
