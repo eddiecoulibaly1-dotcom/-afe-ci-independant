@@ -37,7 +37,7 @@ BEGIN
   due_text:=task->>'due_at';
   IF task->'due_at' IS NULL OR task->'due_at'='null'::jsonb THEN expected_due_at:=p_due_at;
   ELSE
-   IF jsonb_typeof(task->'due_at')<>'string' OR due_text !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' THEN RAISE EXCEPTION 'Invalid task due_at';END IF;
+   IF jsonb_typeof(task->'due_at')<>'string' OR due_text !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$' THEN RAISE EXCEPTION 'Invalid task due_at';END IF;
    expected_due_at:=due_text::timestamptz;
   END IF;
   IF jsonb_typeof(task->'task_key')<>'string' OR tkey IS NULL OR tkey<>btrim(tkey) OR length(tkey)<4 OR length(tkey)>180 THEN RAISE EXCEPTION 'Invalid task key';END IF;
