@@ -29,15 +29,13 @@ export function verifyLocalCooEvidenceManifest(
   const safeFilename = (name: unknown): name is string =>
     typeof name === "string" &&
     /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/.test(name) &&
-    !name.includes("..") &&
-    !/[\\/\\u0000-\\u001f\\u007f]/.test(name);
+    !name.includes("..");
   const nonEmpty = (v: unknown): v is string =>
-    typeof v === "string" && v.trim().length > 0 && v.length <= 128 &&
-    !/[\\u0000-\\u001f\\u007f]/.test(v);
+    typeof v === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(v);
   const count = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
   const flag = (v: unknown): v is boolean => typeof v === "boolean";
   const validIsoUtc = (v: unknown): boolean => {
-    if (typeof v !== "string" || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(v)) return false;
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v)) return false;
     const parsed = Date.parse(v);
     return Number.isFinite(parsed) && new Date(parsed).toISOString() === v;
   };
