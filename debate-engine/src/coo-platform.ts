@@ -10,7 +10,7 @@ import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { diagnoseCooDecisionAuditRecovery } from "./coo-decision-audit-recovery.js";
 import { buildCooDecisionAuditEvidenceInventory } from "./coo-decision-audit-evidence-inventory.js";
-import { buildCooDecisionAuditEvidenceExportPayload, buildCooDecisionAuditEvidenceExportManifest } from "./coo-decision-audit-evidence-export.js";
+import { buildCooDecisionAuditEvidenceExportPayload } from "./coo-decision-audit-evidence-export.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
