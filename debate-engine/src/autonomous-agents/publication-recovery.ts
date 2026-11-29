@@ -114,8 +114,10 @@ function validateDeliverablesPayload(result: Record<string, unknown>, payload: R
       typeof result.analysis !== "string" || result.analysis.trim().length < 40 ||
       !Array.isArray(result.deliverables) || result.deliverables.length === 0 ||
       result.deliverables.some(item => typeof item !== "string" || item.trim().length < 20 || /^(fait|terminé|ok|done|aucun)$/i.test(item.trim())) ||
-      !Array.isArray(result.risks) || result.risks.some(item => typeof item !== "string") ||
-      !Array.isArray(result.assumptions) || result.assumptions.some(item => typeof item !== "string")) return false;
+      !Array.isArray(result.next_steps) || result.next_steps.length === 0 ||
+      result.next_steps.some(item => typeof item !== "string" || item.trim().length < 10) ||
+      !Array.isArray(result.risks) || result.risks.some(item => typeof item !== "string" || !item.trim()) ||
+      !Array.isArray(result.assumptions) || result.assumptions.some(item => typeof item !== "string" || !item.trim())) return false;
   const expectedTaskDeliverables = taskResults.map(task => ({
     taskId: task.taskId, status: task.status, deliverable: task.deliverable, summary: task.summary,
   }));
