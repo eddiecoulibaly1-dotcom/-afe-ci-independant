@@ -1168,7 +1168,7 @@ test("E13.50 dispatch rejects priority coercion and out-of-range values and requ
   assert.ok(strictTaskFieldsMigration.includes("expected_priority:=3"));
   assert.ok(strictTaskFieldsMigration.includes("Invalid task priority"));
   assert.ok(strictTaskFieldsMigration.includes("jsonb_typeof(task->'due_at')<>'string'"));
-  assert.ok(strictTaskFieldsMigration.includes("due_text !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})
+  assert.ok(strictTaskFieldsMigration.includes("due_text !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})'"));
   assert.ok(strictTaskFieldsMigration.includes("expected_due_at:=p_due_at"));
   assert.ok(strictTaskFieldsMigration.includes("expected_due_at:=due_text::timestamptz"));
   assert.ok(strictTaskFieldsMigration.includes("Invalid task due_at"));
