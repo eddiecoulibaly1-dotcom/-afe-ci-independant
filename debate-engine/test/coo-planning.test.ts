@@ -350,7 +350,7 @@ test("E13.54 enforces DG decision chronology relative to run creation and valida
   assert.deepEqual(validateCooDecisionRegister("run-e13-54", approved.entries, expected, "2026-11-29T14:59:00Z", "2026-11-29T15:05:00Z"), []);
   const beforeRun = applyCooDecisionRegister(expected, "run-e13-54:dg:sensitive", "approve", "Approbation après revue.", "dg-user", "2026-11-29T14:58:00Z");
   assert.ok(validateCooDecisionRegister("run-e13-54", beforeRun.entries, expected, "2026-11-29T14:59:00Z", "2026-11-29T15:05:00Z").some(issue => issue.code === "decision_register_before_run"));
-  const future = applyCooDecisionRegister(expected, "run-e13-54:dg:sensitive", "approve", "Approbation après revue.", "dg-user", "2026-11-29T15:20:00Z");
-  assert.ok(validateCooDecisionRegister("run-e13-54", future.entries, expected, "2026-11-29T14:59:00Z", "2026-11-29T15:05:00Z").some(issue => issue.code === "decision_register_future_timestamp"));
+  const future = [{ ...expected[0], status: "approved", decision: "approve", note: "Approbation après revue.", decidedBy: "dg-user", decidedAt: "2026-11-29T15:20:00Z" }];
+  assert.ok(validateCooDecisionRegister("run-e13-54", future, expected, "2026-11-29T14:59:00Z", "2026-11-29T15:05:00Z").some(issue => issue.code === "decision_register_future_timestamp"));
   assert.ok(validateCooDecisionRegister("run-e13-54", approved.entries, expected, "invalid-created-at", "2026-11-29T15:05:00Z").some(issue => issue.code === "decision_register_run_created_at_invalid"));
 });
