@@ -351,7 +351,9 @@ test("recovery enforces deterministic, semantic, submission and publication chro
   const validChronology = completeEvents();
   validChronology[1].payload.deterministicGate.reviewedAt = "2026-11-29T05:59:59.000Z";
   validChronology[1].payload.semanticReview.reviewedAt = publishedAt;
-  assert.deepEqual(verifyPublicationSnapshot(completeMission(), validChronology), {
+  const validChronologyMission = completeMission();
+  validChronologyMission.result.coo_review.independentReview.deterministicGate.reviewedAt = "2026-11-29T05:59:59.000Z";
+  assert.deepEqual(verifyPublicationSnapshot(validChronologyMission, validChronology), {
     complete:true,publicationId,blockedCount:0,progressPercent:100
   });
 });
