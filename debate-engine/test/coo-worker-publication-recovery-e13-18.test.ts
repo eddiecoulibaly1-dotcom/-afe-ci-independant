@@ -474,6 +474,7 @@ test("partial recovery accepts a consistent in-progress task without a blocker",
   const mission = partialMission();
   mission.result.task_results[1].status = "in_progress";
   mission.result.task_results[1].blockedReason = "";
+  mission.result.blocked_task_count = 0;
   mission.blocked_reason = "Exécution partielle : 1 tâche(s) restent à terminer.";
   const events = partialEvents();
   (events[0].payload.taskDeliverables as any[])[1].status = "in_progress";
