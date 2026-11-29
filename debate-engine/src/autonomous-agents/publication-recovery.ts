@@ -120,7 +120,7 @@ function validateOperationalTaskEvidence(
   for (const rawRow of rows) {
     if (!rawRow || typeof rawRow !== "object" || Array.isArray(rawRow)) return false;
     const row = rawRow as Record<string, unknown>;
-    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "status", "progress_percent", "blocked_reason", "completed_at", "completion_evidence"]) ||
+    if (!hasExactKeys(row, ["id", "workspace_id", "mission_id", "status", "progress_percent", "blocked_reason", "completed_at", "updated_at", "completion_exception_reason", "completion_evidence"]) ||
         typeof row.id !== "string" || !row.id.trim() || rowById.has(row.id) ||
         row.workspace_id !== mission.workspace_id || row.mission_id !== mission.id) return false;
     rowById.set(row.id, row);
@@ -129,6 +129,8 @@ function validateOperationalTaskEvidence(
     if (!rawTask || typeof rawTask.taskId !== "string" || !taskSnapshot.expectedTaskIds.has(rawTask.taskId)) return false;
     const row = rowById.get(rawTask.taskId);
     if (!row) return false;
+    if (!validAuditTimestamp(row.updated_at) || !sameTimestamp(row.updated_at, publishedAt) ||
+        row.completion_exception_reason !== null) return false;
     if (row.status !== rawTask.status ||
         typeof row.progress_percent !== "number" || !Number.isInteger(row.progress_percent) ||
         row.progress_percent < 0 || row.progress_percent > 100 || row.progress_percent !== rawTask.progressPercent) return false;
