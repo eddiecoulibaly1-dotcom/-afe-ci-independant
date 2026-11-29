@@ -77,12 +77,22 @@ test("downgrades high-confidence lease findings when event coverage is partial",
   assert.equal(report.coverage.partial, true);
 });
 
-test("ignores events without lease metadata or a lease lifecycle signal", () => {
+test("ignores unrelated events and reports empty lease-acquisition metadata", () => {
   const report = buildCooLeaseFencingIntegrityReport({ events: [
     { id: "plain", mission_id: "m1", event_type: "mission.note_added", created_at: at(0), payload: { text: "No lease details" } },
     { id: "claim", mission_id: "m1", event_type: "mission.lease_acquired", created_at: at(1), payload: {} }
   ] });
-  assert.equal(report.summary.findingCount, 0);
+  assert.equal(report.findings.some(f => f.eventIds.includes("plain")), false);
+  assert.ok(report.findings.some(f => f.code === "COO_LEASE_CLAIM_WORKER_ID_MISSING" && f.eventIds.includes("claim")));
+  assert.ok(report.findings.some(f => f.code === "COO_LEASE_CLAIM_FENCING_TOKEN_MISSING" && f.eventIds.includes("claim")));
+});
+
+test("flags lease acquisition with fencing token but no worker identity", () => {
+  const report = buildCooLeaseFencingIntegrityReport({ events: [
+    { id: "claim", mission_id: "m1", event_type: "mission.lease_acquired", created_at: at(0), payload: { fencingToken: 8 } }
+  ] });
+  assert.ok(report.findings.some(f => f.code === "COO_LEASE_CLAIM_WORKER_ID_MISSING"));
+  assert.equal(report.findings.some(f => f.code === "COO_LEASE_FENCING_TOKEN_INVALID"), false);
 });
 
 test("integrates lease/fencing findings into run reconciliation", () => {
