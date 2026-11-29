@@ -134,14 +134,15 @@ export function parseCooEvidenceCsv(text: string): { rows: string[][]; errors: s
   return { rows, errors };
 }
 export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown): CooEvidenceStructureValidation {
-  const parsed = parseCooEvidenceCsv(text);
-  const errors = [...parsed.errors];
+  const parsed = parseCooEvidenceCsv(text), errors = [...parsed.errors];
   if (!parsed.rows.length) return { valid: false, errors };
   const headers = parsed.rows[0];
   if (headers.length !== COO_EVIDENCE_STRUCTURE_CSV_HEADERS.length || headers.some((header, index) => header !== COO_EVIDENCE_STRUCTURE_CSV_HEADERS[index])) errors.push("csv:header-mismatch");
-  const expected = COO_EVIDENCE_STRUCTURE_CSV_HEADERS.length;
+  const expected = COO_EVIDENCE_STRUCTURE_CSV_HEADERS.length, dataRows = parsed.rows.slice(1);
   let runId: string | null = null, exportedAt: string | null = null;
-  for (const [index, values] of parsed.rows.slice(1).entries()) {
+  const decisionIds = new Set<string>(), decidedIds = new Set<string>();
+  let eventCount = 0, auditCount = 0;
+  for (const [index, values] of dataRows.entries()) {
     const label = "csv:row-" + (index + 2);
     if (values.length !== expected) { errors.push(label + ":column-count"); continue; }
     if (values[0] !== "1") errors.push(label + ":schemaVersion");
@@ -159,7 +160,31 @@ export function validateCooEvidenceCsvStructure(text: string, manifest?: unknown
     if (values[22] !== "" && !dateString(values[22])) errors.push(label + ":evidenceCreatedAt");
     if (values[23] !== "" && !matchStatus(values[23])) errors.push(label + ":evidenceMatchStatus");
     if (values[24] !== "" && values[24] !== "true" && values[24] !== "false") errors.push(label + ":evidenceTruncated");
-    for (const cell of values) if (/^\s*[=+\-@]/.test(cell) && !cell.startsWith("'")) errors.push(label + ":formula-risk");
+    for (const cell of values) if (/^[\\uFEFF\\u0000-\\u001f\\u007f]|^\\s*[=+\\-@]/.test(cell) && !cell.startsWith("'")) errors.push(label + ":formula-risk");
+    const id = values[7], decisionStatus = values[9], source = values[14];
+    if (id && decisionStatus !== "orphan") decisionIds.add(id);
+    if (id && (decisionStatus === "approved" || decisionStatus === "rejected")) decidedIds.add(id);
+    if (source === "agent_event") eventCount += 1;
+    if (source === "workspace_audit") auditCount += 1;
+  }
+  if (manifest !== undefined) {
+    const m = record(manifest), actual: Record<string, unknown> = {
+      runId: runId ?? m.runId, exportedAt: exportedAt ?? m.exportedAt, inventoryStatus: dataRows[0]?.[3] ?? m.inventoryStatus,
+      coverageTruncated: dataRows[0]?.[4] === "true" || dataRows.length === 0 && m.coverageTruncated === true,
+      orphanEvidenceTruncated: dataRows[0]?.[5] === "true" || dataRows.length === 0 && m.orphanEvidenceTruncated === true,
+      exportTruncated: dataRows[0]?.[6] === "true" || dataRows.length === 0 && m.exportTruncated === true,
+      decisionCount: decisionIds.size, decidedCount: decidedIds.size, totalEventEvidence: m.totalEventEvidence, totalAuditEvidence: m.totalAuditEvidence,
+    };
+    compareMetadata(actual, m, errors, "csv");
+    const validation = validateCooEvidenceManifestStructure(manifest); errors.push(...validation.errors);
+    if (m.format !== "csv") errors.push("manifest:format-csv-required");
+    if (m.exportTruncated === true) {
+      if (eventCount > (count(m.totalEventEvidence) ? m.totalEventEvidence : 0)) errors.push("csv:event-count-overflow");
+      if (auditCount > (count(m.totalAuditEvidence) ? m.totalAuditEvidence : 0)) errors.push("csv:audit-count-overflow");
+    } else {
+      if (eventCount !== m.totalEventEvidence) errors.push("csv:event-count-mismatch");
+      if (auditCount !== m.totalAuditEvidence) errors.push("csv:audit-count-mismatch");
+    }
   }
   return { valid: errors.length === 0, errors };
 }
