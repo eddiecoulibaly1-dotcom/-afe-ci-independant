@@ -1,5 +1,6 @@
 import { buildCooWorkspaceRetryIntegrityReport } from "./coo-workspace-retry-integrity.js";
 import { buildCooLeaseFencingIntegrityReport } from "./coo-lease-fencing-integrity.js";
+import { buildCooRecoveryStateIntegrityReport } from "./coo-recovery-state-integrity.js";
 export type CooReconciliationSeverity = "critical" | "high" | "medium" | "low";
 
 export type CooReconciliationFinding = {
@@ -27,6 +28,12 @@ export type CooReconciliationMission = {
   status: string;
   progress_percent?: number | null;
   created_at?: string | null;
+  attempt_count?: unknown;
+  max_attempts?: unknown;
+  lease_token?: unknown;
+  lease_expires_at?: string | null;
+  run_after?: string | null;
+  updated_at?: string | null;
   input_context?: Record<string, unknown> | null;
   result?: {
     task_results?: Array<{ taskId?: string; status?: string; progressPercent?: number; deliverable?: string }> | null;
@@ -137,6 +144,26 @@ export function buildCooRunReconciliation(input: {
       missionId: finding.missionIds.length === 1 ? finding.missionIds[0] : undefined,
       title: finding.title,
       details: `${finding.details} Missions: ${finding.missionIds.join(", ")}. Events: ${finding.eventIds.join(", ")}.`,
+      recommendation: finding.recommendation
+    });
+  }
+
+  const recoveryStateIntegrity = buildCooRecoveryStateIntegrityReport({
+    missions,
+    events,
+    coverage: { eventsTruncated: Boolean(coverage.eventsTruncated), missionsTruncated: Boolean(coverage.missionsTruncated), generatedAt: coverage.generatedAt }
+  });
+  for (const finding of recoveryStateIntegrity.findings) {
+    const associatedRunIds = new Set(finding.missionIds
+      .map(missionId => missionById.get(missionId)?.input_context?.cooRunId)
+      .filter((runId): runId is string => typeof runId === "string" && runId.trim().length > 0));
+    add({
+      code: finding.code,
+      severity: finding.severity,
+      runId: associatedRunIds.size === 1 ? [...associatedRunIds][0] : undefined,
+      missionId: finding.missionIds.length === 1 ? finding.missionIds[0] : undefined,
+      title: finding.title,
+      details: `${finding.details} Events: ${finding.eventIds.join(", ")}.`,
       recommendation: finding.recommendation
     });
   }

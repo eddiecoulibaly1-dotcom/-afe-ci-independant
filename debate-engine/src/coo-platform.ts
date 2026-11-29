@@ -1018,9 +1018,9 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       const limits = { runs: 300, missions: 1500, tasks: 3000, events: 3000 };
       const [runs, missions, tasks, events] = await Promise.all([
         db<any[]>("afe_coo_runs?workspace_id=eq." + enc(workspaceId) + "&created_at=gte." + enc(since) + "&select=id,status,missions_created,plan,created_at,completed_at&order=created_at.desc&limit=" + limits.runs),
-        db<any[]>("afe_agent_missions?workspace_id=eq." + enc(workspaceId) + "&select=id,status,progress_percent,created_at,input_context,result&order=created_at.desc&limit=" + limits.missions),
+        db<any[]>("afe_agent_missions?workspace_id=eq." + enc(workspaceId) + "&select=id,status,progress_percent,created_at,input_context,result,attempt_count,max_attempts,lease_token,lease_expires_at,run_after,updated_at&order=created_at.desc&limit=" + limits.missions),
         db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&select=id,mission_id,status,progress_percent,blocked_reason,created_at&order=created_at.desc&limit=" + limits.tasks),
-        db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&created_at=gte." + enc(since) + "&event_type=in.(coo.delegation.dispatched,coo.tasks.incomplete,mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,mission.retry_scheduled,mission.failed,mission.deliberation_incomplete)&select=id,mission_id,event_type,payload,created_at&order=created_at.desc&limit=" + limits.events)
+        db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&created_at=gte." + enc(since) + "&event_type=in.(coo.delegation.dispatched,coo.tasks.incomplete,mission.deliverables.submitted,mission.evidence.reviewed,mission.awaiting_coo_validation,mission.retry_scheduled,mission.failed,mission.deliberation_incomplete,mission.lease_expired_retry_scheduled,mission.lease_expired_failed)&select=id,mission_id,event_type,payload,created_at&order=created_at.desc&limit=" + limits.events)
       ]);
       const generatedAt = nowIso();
       const report = buildCooRunReconciliation({ runs, missions, tasks, events, coverage: {
