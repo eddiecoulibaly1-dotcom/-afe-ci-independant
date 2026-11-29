@@ -55,7 +55,10 @@ function validateTaskSnapshot(result: Record<string, unknown>, complete: boolean
   }
   const progressPercent = tasks.length ? Math.round(sumProgress / tasks.length) : 100;
   if (complete) {
-    if (incompleteCount !== 0 || blockedCount !== 0 || progressPercent !== 100 || Number(mission.progress_percent) !== 100) return null;
+    if (incompleteCount !== 0 || blockedCount !== 0 || progressPercent !== 100 || Number(mission.progress_percent) !== 100 ||
+        (result.blocked_task_count !== undefined && Number(result.blocked_task_count) !== 0) ||
+        (result.mission_progress_percent !== undefined && Number(result.mission_progress_percent) !== 100) ||
+        (mission.blocked_reason != null && String(mission.blocked_reason).trim() !== "")) return null;
   } else {
     if (incompleteCount === 0 || Number(result.blocked_task_count) !== blockedCount ||
         Number(result.mission_progress_percent) !== progressPercent || Number(mission.progress_percent) !== progressPercent) return null;
@@ -74,18 +77,35 @@ function validateDeliverablesPayload(result: Record<string, unknown>, payload: R
     sameJson(payload.assumptions, Array.isArray(result.assumptions) ? result.assumptions : []) &&
     sameJson(payload.taskDeliverables, expectedTaskDeliverables);
 }
-function validateReviewPayload(payload: Record<string, unknown>): boolean {
-  return ["accepted", "revision_required", "rejected"].includes(String(payload.verdict)) &&
-    typeof payload.reviewerAgentId === "string" && payload.reviewerAgentId.trim().length > 0 &&
-    payload.closureEligible === false && Array.isArray(payload.findings) &&
-    payload.semanticReview !== null && typeof payload.semanticReview === "object";
+function validVerdict(value: unknown): value is "accepted" | "revision_required" | "rejected" {
+  return value === "accepted" || value === "revision_required" || value === "rejected";
 }
-function validateCompleteReviewResult(result: Record<string, unknown>, payload: Record<string, unknown>): boolean {
+function combinedReviewVerdict(deterministic: unknown, semantic: unknown): "accepted" | "revision_required" | "rejected" | null {
+  if (!validVerdict(deterministic) || !validVerdict(semantic)) return null;
+  if (deterministic === "rejected" || semantic === "rejected") return "rejected";
+  if (deterministic === "revision_required" || semantic === "revision_required") return "revision_required";
+  return "accepted";
+}
+function validateReviewPayload(payload: Record<string, unknown>): boolean {
+  const semantic = payload.semanticReview as Record<string, unknown> | null | undefined;
+  const gate = payload.deterministicGate as Record<string, unknown> | null | undefined;
+  if (!semantic || typeof semantic !== "object" || !gate || typeof gate !== "object") return false;
+  const expectedVerdict = combinedReviewVerdict(gate.verdict, semantic.verdict);
+  return expectedVerdict !== null && payload.verdict === expectedVerdict &&
+    typeof payload.reviewerAgentId === "string" && payload.reviewerAgentId.trim().length > 0 &&
+    payload.reviewerAgentId === semantic.reviewerId &&
+    payload.reviewerType === "deterministic_independent_evidence_gate" &&
+    payload.semanticReviewerType === "independent_ai_semantic_reviewer" &&
+    payload.closureEligible === false && Array.isArray(payload.findings) &&
+    Array.isArray(semantic.findings) && Array.isArray(gate.findings);
+}
+function validateCompleteReviewResult(result: Record<string, unknown>, payload: Record<string, unknown>, publicationId: string): boolean {
   const review = result.coo_review as Record<string, unknown> | null | undefined;
   const independent = review?.independentReview as Record<string, unknown> | null | undefined;
-  if (!review || review.status !== "pending" || review.closureEligible !== false || !independent) return false;
-  return ["verdict", "reviewerAgentId", "findings", "semanticReview", "closureEligible"].every(key => sameJson(payload[key], independent[key]));
+  if (!review || review.status !== "pending" || review.closureEligible !== false || review.publicationId !== publicationId || !independent) return false;
+  return ["verdict", "reviewerAgentId", "findings", "semanticReview", "closureEligible", "deterministicGate"].every(key => sameJson(payload[key], independent[key]));
 }
+
 
 const DELIVERABLE_EVENT = "mission.deliverables.submitted";
 const REVIEW_EVENT = "mission.evidence.reviewed";
@@ -128,12 +148,12 @@ export function verifyCommittedPublicationSnapshot(
   const reviews = correlated(REVIEW_EVENT);
   if (deliverables.length !== 1 || reviews.length !== 1) return null;
   if (!deliverables[0].payload || !reviews[0].payload || !validateDeliverablesPayload(result, deliverables[0].payload) || !validateReviewPayload(reviews[0].payload)) return null;
-  if (complete && !validateCompleteReviewResult(result, reviews[0].payload)) return null;
+  if (complete && !validateCompleteReviewResult(result, reviews[0].payload, publicationId)) return null;
   const publishedAt = deliverables[0].created_at;
   if (typeof publishedAt !== "string" || !publishedAt || reviews[0].created_at !== publishedAt) return null;
 
   const handoffs = correlated(COO_HANDOFF_EVENT);
-  if (complete && (handoffs.length !== 1 || handoffs[0].created_at !== publishedAt || handoffs[0].payload?.reviewStatus !== "pending" || handoffs[0].payload?.closureEligible !== false)) return null;
+  if (complete && (handoffs.length !== 1 || handoffs[0].created_at !== publishedAt || handoffs[0].payload?.reviewStatus !== "pending" || handoffs[0].payload?.closureEligible !== false || handoffs[0].payload?.atomic !== true || Number(handoffs[0].payload?.deliverableCount) !== (Array.isArray(result.deliverables) ? result.deliverables.length : 0) || Number(handoffs[0].payload?.taskCount) !== (Array.isArray(result.task_results) ? result.task_results.length : 0))) return null;
   if (partial) {
     const incomplete = correlated(INCOMPLETE_EVENT);
     const incompletePayload = incomplete[0]?.payload;
