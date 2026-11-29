@@ -10,25 +10,34 @@ const publicationId = "pub-018";
 const missionId = "mission-018";
 const workspaceId = "workspace-018";
 const scope = { missionId, workspaceId };
+const reviewReport = {"verdict":"accepted","reviewerAgentId":"reviewer-018","findings":[],"semanticReview":{"verdict":"accepted","reviewerId":"reviewer-018","findings":[]},"closureEligible":false,"deterministicGate":{"verdict":"accepted","findings":[]}};
+const commonResult = {"summary":"Mission summary with verifiable content.","analysis":"Detailed analysis with concrete reasoning and observations.","deliverables":["Concrete deliverable with verification details."],"risks":[],"assumptions":[]};
+const completeTaskResults = [{"taskId":"task-1","status":"done","progressPercent":100,"blockedReason":"","summary":"Completed task summary.","deliverable":"Task 1 concrete output with evidence."}];
+const partialTaskResults = [{"taskId":"task-1","status":"done","progressPercent":100,"blockedReason":"","summary":"Completed task summary.","deliverable":"Task 1 concrete output with evidence."},{"taskId":"task-2","status":"blocked","progressPercent":20,"blockedReason":"External prerequisite missing.","summary":"Task 2 partial summary.","deliverable":"Task 2 partial output."}];
 const event = (event_type: string, payload: Record<string, unknown> = {}, created_at = publishedAt) =>
   ({ mission_id: missionId, workspace_id: workspaceId, event_type, payload: { publicationId, ...payload }, created_at });
+const deliverablesPayload = (result: any) => ({publicationId,summary:result.summary,analysis:result.analysis,deliverables:result.deliverables,taskDeliverables:result.task_results.map((x:any)=>({taskId:x.taskId,status:x.status,deliverable:x.deliverable,summary:x.summary})),risks:result.risks,assumptions:result.assumptions});
+const reviewPayload = {...reviewReport,publicationId,reviewerType:"deterministic_independent_evidence_gate",semanticReviewerType:"independent_ai_semantic_reviewer",deterministicGate:reviewReport.deterministicGate};
+const resultCompleteFixture = () => ({...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:'pending',closureEligible:false,independentReview:reviewReport,submittedAt:publishedAt,publicationId}});
+const resultPartialFixture = () => ({...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:'partial',blocked_task_count:1,mission_progress_percent:60});
 const completeMission = () => ({
   id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 100,
-  result: { publication_id: publicationId, blocked_task_count: 0, coo_review: { status: "pending", closureEligible: false } },
+  result: {...commonResult,task_results:completeTaskResults,publication_id:publicationId,blocked_task_count:0,coo_review:{status:"pending",closureEligible:false,independentReview:reviewReport,submittedAt:publishedAt,publicationId}},
 });
 const completeEvents = () => [
-  event("mission.deliverables.submitted"),
-  event("mission.evidence.reviewed"),
-  event("mission.awaiting_coo_validation"),
+  event("mission.deliverables.submitted", deliverablesPayload(resultCompleteFixture())),
+  event("mission.evidence.reviewed", reviewPayload),
+  event("mission.awaiting_coo_validation", {reviewStatus:"pending",closureEligible:false}),
 ];
 const partialMission = () => ({
   id: missionId, workspace_id: workspaceId, status: "paused", lease_token: null, lease_expires_at: null, progress_percent: 60,
-  result: { publication_id: publicationId, execution_state: "partial", blocked_task_count: 1 },
+  blocked_reason: "External prerequisite missing.",
+  result: {...commonResult,task_results:partialTaskResults,publication_id:publicationId,execution_state:"partial",blocked_task_count:1,mission_progress_percent:60},
 });
 const partialEvents = () => [
-  event("mission.deliverables.submitted"),
-  event("mission.evidence.reviewed"),
-  event("coo.tasks.incomplete", { atomic: true }),
+  event("mission.deliverables.submitted", deliverablesPayload(resultPartialFixture())),
+  event("mission.evidence.reviewed", reviewPayload),
+  event("coo.tasks.incomplete", { atomic:true, blockedCount:1, incompleteTasks:["Task 2"], progressPercent:60, reason:"External prerequisite missing." }),
 ];
 const verifyPublicationSnapshot = (mission: any, events: any[]) => verifyCommittedPublicationSnapshot(mission, events, scope);
 
@@ -130,8 +139,42 @@ test("recovery fails closed when mission or audit events are outside the expecte
   assert.equal(verifyPublicationSnapshot(completeMission(), wrongEventWorkspace), null);
 });
 
+
+test("recovery rejects deliverables event payload drift from committed mission result", () => {
+  const mismatched = completeEvents();
+  mismatched[0].payload.summary = "Contradictory summary";
+  assert.equal(verifyPublicationSnapshot(completeMission(), mismatched), null);
+  const mismatchedTasks = completeEvents();
+  mismatchedTasks[0].payload.taskDeliverables[0].deliverable = "Different task output";
+  assert.equal(verifyPublicationSnapshot(completeMission(), mismatchedTasks), null);
+});
+
+test("complete recovery rejects review or handoff evidence drift", () => {
+  const mismatchedReview = completeEvents();
+  mismatchedReview[1].payload.verdict = "rejected";
+  assert.equal(verifyPublicationSnapshot(completeMission(), mismatchedReview), null);
+  const mismatchedHandoff = completeEvents();
+  mismatchedHandoff[2].payload.closureEligible = true;
+  assert.equal(verifyPublicationSnapshot(completeMission(), mismatchedHandoff), null);
+});
+
+test("partial recovery rejects incomplete-task evidence inconsistent with committed task results", () => {
+  const wrongBlockedCount = partialEvents();
+  wrongBlockedCount[2].payload.blockedCount = 0;
+  assert.equal(verifyPublicationSnapshot(partialMission(), wrongBlockedCount), null);
+  const wrongProgress = partialEvents();
+  wrongProgress[2].payload.progressPercent = 59;
+  assert.equal(verifyPublicationSnapshot(partialMission(), wrongProgress), null);
+  const wrongReason = partialEvents();
+  wrongReason[2].payload.reason = "Different reason";
+  assert.equal(verifyPublicationSnapshot(partialMission(), wrongReason), null);
+  const wrongIncompleteList = partialEvents();
+  wrongIncompleteList[2].payload.incompleteTasks = [];
+  assert.equal(verifyPublicationSnapshot(partialMission(), wrongIncompleteList), null);
+});
+
 test("worker reads one row above the recovery ceiling and binds the recovery query scope", () => {
   assert.ok(worker.includes("&select=workspace_id,mission_id,event_type,payload,created_at&limit=501"));
-  assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,lease_token,lease_expires_at&limit=1"));
+  assert.ok(worker.includes("&select=id,workspace_id,status,result,progress_percent,blocked_reason,lease_token,lease_expires_at&limit=1"));
   assert.ok(worker.includes("return verifyCommittedPublicationSnapshot(mission,events,{missionId:claim.mission_id,workspaceId:claim.workspace_id})"));
 });
