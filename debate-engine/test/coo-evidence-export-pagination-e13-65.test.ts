@@ -10,7 +10,12 @@ async function readFixture(count: number) {
   const result = await readBoundedCooEvidencePages((offset, limit) => { calls.push({ offset, limit }); return Promise.resolve(fixture.slice(offset, offset + limit)); });
   return { result, calls };
 }
-test("E13.65 999 rows complete in one page", async () => {
+test("E13.65 pagination settings reject unsafe page sizes and page counts", async () => {
+  await assert.rejects(readBoundedCooEvidencePages(async () => [], { pageSize: 501 }), RangeError);
+  await assert.rejects(readBoundedCooEvidencePages(async () => [], { maxPages: 11 }), RangeError);
+});
+
+test("E13.65 999 rows complete in two pages", async () => {
   const { result, calls } = await readFixture(999);
   assert.equal(result.rows.length, 999); assert.equal(result.coverageTruncated, false);
   assert.deepEqual(calls, [{ offset: 0, limit: 501 }, { offset: 500, limit: 501 }]);
