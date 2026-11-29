@@ -947,11 +947,11 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
       for (const task of stream.tasks) if (!textOk(task.title, 220) || !textOk(task.description, 6000)) throw new Error("Tâche COO invalide dans " + department.name);
       const missionKey = run.id + ":" + department.slug;
       const baseContext = { cooRunId: run.id, cooAgentId: coo.id, instruction, cooSummary: plan.summary, assumptions: plan.assumptions, decisionsRequired: plan.decisionsRequired };
-      const missionDueAt = new Date(Date.now() + Math.max(1, Math.min(720, Number(stream.dueInHours) || 24)) * 3600000).toISOString();
+      const missionDueAt = new Date(Date.now() + stream.dueInHours * 3600000).toISOString();
       const rpcTasks = stream.tasks.map((task:any,index:number)=>({
         task_key: missionKey + ":task:" + index, title: clean(task.title,220), description: clean(task.description,6000),
-        priority: Math.max(1,Math.min(5,Number(task.priority)||3)),
-        due_at: new Date(Date.now()+Math.max(1,Math.min(720,Number(task.dueInHours)||Number(stream.dueInHours)||24))*3600000).toISOString()
+        priority: task.priority,
+        due_at: new Date(Date.now()+task.dueInHours*3600000).toISOString()
       }));
       let dispatchEntry: {missionId:string;departmentSlug:string;departmentName:string;directorAgent:string;taskCount:number};
       try {
@@ -959,7 +959,7 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
           method:"POST", headers:{Prefer:"return=representation"},
           body:JSON.stringify({p_workspace_id:workspaceId,p_run_id:run.id,p_department_id:department.id,p_director_id:director.id,p_created_by:user.id,
             p_mission_title:clean(stream.missionTitle,220),p_objective:clean(stream.objective,12000),p_input_context:baseContext,
-            p_priority:Math.max(1,Math.min(5,Number(stream.priority)||plan.priority||3)),
+            p_priority:stream.priority,
             p_autonomy_level:Math.max(1,Math.min(2,Number(director.autonomy_level)||1)),p_due_at:missionDueAt,p_mission_key:missionKey,p_tasks:rpcTasks})
         });
         const atomicMission=atomicResult?.mission,atomicTasks=atomicResult?.cooTasks;
