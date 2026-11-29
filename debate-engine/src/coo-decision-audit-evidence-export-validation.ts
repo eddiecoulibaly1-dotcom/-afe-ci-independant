@@ -14,7 +14,7 @@ export function validateCooEvidenceManifestStructure(value: unknown): CooEvidenc
   if (m.scope !== "workspace-scoped-run-inventory") errors.push("manifest:scope");
   if (!nonEmpty(m.runId)) errors.push("manifest:runId");
   if (m.format !== "json" && m.format !== "csv") errors.push("manifest:format");
-  if (!nonEmpty(m.filename) || m.filename.includes("/") || m.filename.includes("\\\\") || m.filename.includes("..")) errors.push("manifest:filename");
+  if (!nonEmpty(m.filename) || m.filename.includes("/") || m.filename.includes("\\") || m.filename.includes("..")) errors.push("manifest:filename");
   if (!dateString(m.exportedAt)) errors.push("manifest:exportedAt");
   if (typeof m.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(m.sha256)) errors.push("manifest:sha256");
   if (!count(m.byteLength)) errors.push("manifest:byteLength");
@@ -89,8 +89,8 @@ export function validateCooEvidenceJsonStructure(value: unknown, manifest?: unkn
       else if (validated.source === "workspace_audit") auditRefs += 1;
     });
   });
-  events.forEach((value, index) => validateRef(value, "orphanEvents[" + index + "]", errors));
-  audits.forEach((value, index) => validateRef(value, "orphanAuditRows[" + index + "]", errors));
+  events.forEach((value, index) => { const validated = validateRef(value, "orphanEvents[" + index + "]", errors); if (validated.source !== "agent_event") errors.push("orphanEvents[" + index + "]:source-mismatch"); });
+  audits.forEach((value, index) => { const validated = validateRef(value, "orphanAuditRows[" + index + "]", errors); if (validated.source !== "workspace_audit") errors.push("orphanAuditRows[" + index + "]:source-mismatch"); });
   if (count(p.decidedCount) && p.decidedCount !== decided) errors.push("payload:decidedCount-mismatch");
   if (count(p.totalEventEvidence) && p.totalEventEvidence < eventRefs) errors.push("payload:totalEventEvidence-underflow");
   if (count(p.totalAuditEvidence) && p.totalAuditEvidence < auditRefs) errors.push("payload:totalAuditEvidence-underflow");
