@@ -312,8 +312,8 @@ export function verifyCommittedPublicationSnapshot(
   const publicationId = String(result.publication_id ?? "").trim();
   if (!publicationId) return null;
   const review = result.coo_review as Record<string, unknown> | null | undefined;
-  const complete = review?.status === "pending" && review.closureEligible === false && result.execution_state !== "partial";
-  const partial = result.execution_state === "partial";
+  const complete = review?.status === "pending" && review.closureEligible === false && result.execution_state === undefined;
+  const partial = result.execution_state === "partial" && result.coo_review === undefined;
   if (!complete && !partial) return null;
 
   if (!Array.isArray(events)) return null;
