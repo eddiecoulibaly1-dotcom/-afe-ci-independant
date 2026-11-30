@@ -25,7 +25,7 @@ function add(issues:CooMissionReportQualityIssue[],code:string,severity:"blockin
 }
 function isPlaceholder(value:string):boolean {
   const key=normalize(value);
-  return new Set(["todo","tbd","placeholder","a completer","a remplir","non fourni","non disponible","aucun livrable","pas de livrable","brouillon","draft","sample","lorem ipsum","en cours","livrable en cours","a produire"]).has(key);
+  return new Set(["todo","tbd","placeholder","a completer","a remplir","non fourni","non disponible","aucun livrable","pas de livrable","brouillon","draft","sample","lorem ipsum","en cours","livrable en cours","a produire"]).has(key) || /(^| )(todo|tbd|placeholder|a completer|a remplir|non fourni|non disponible|brouillon|draft|sample|lorem ipsum)( |$)/.test(key);
 }
 export function evaluateCooMissionReportQuality(input:CooMissionReportQualityInput) {
   const issues:CooMissionReportQualityIssue[]=[];
