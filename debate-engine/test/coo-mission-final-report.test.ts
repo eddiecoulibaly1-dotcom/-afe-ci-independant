@@ -126,9 +126,27 @@ test("completed mission blocks when submitted payload differs from stored result
 });
 test("submitted event fallback remains supported when stored result omits deliverables",()=>{
  const mission=baseMission({status:"completed",result:{summary:"Synthèse substantielle.",analysis:"Analyse détaillée et argumentée.",deliverables:[],task_results:[]}});
- const event={id:"e1",event_type:"mission.deliverables.submitted",created_at:"2026-11-30T10:00:00Z",payload:{summary:mission.result.summary,analysis:mission.result.analysis,deliverables:["Livrable de mission concret et vérifiable."],taskDeliverables:[{taskId:"t1",status:"done",deliverable:"Livrable de tâche concret et vérifiable.",summary:"Tâche accomplie."}],risks:["Risque"],assumptions:["Hypothèse"]}};
+ const event={id:"e1",event_type:"mission.deliverables.submitted",created_at:"2026-11-30T10:00:00Z",payload:{summary:mission.result.summary,analysis:mission.result.analysis,deliverables:["Analyse et livrables détaillés de la mission : tableau de résultats concret et vérifiable."],taskDeliverables:[{taskId:"t1",status:"done",deliverable:"Analyse et livrables détaillés de la mission — tâche accomplie avec preuves.",summary:"Tâche accomplie."}],risks:["Risque"],assumptions:["Hypothèse"]}};
  const report=buildCooMissionFinalReport({mission,tasks:taskRows,events:[event],independentReview:acceptedReview,humanDecision:acceptedDecision});
  assert.equal(report.provenance.consistencyStatus,"consistent");
  assert.equal(report.provenance.verified,true);
+ assert.equal(report.completeness.closureVerified,true);
+});
+
+test("completed report blocks when submission event omits mirrored deliverables",()=>{
+ const result=baseMission({status:"completed"}).result;
+ const event={id:"e2",event_type:"mission.deliverables.submitted",created_at:"2026-11-30T10:00:00Z",payload:{summary:result.summary,analysis:result.analysis,risks:result.risks,assumptions:result.assumptions}};
+ const report=buildCooMissionFinalReport({mission:baseMission({status:"completed"}),tasks:taskRows,events:[event],independentReview:acceptedReview,humanDecision:acceptedDecision});
+ assert.equal(report.completeness.closureVerified,false);
+ assert.ok(report.completeness.submissionConsistencyIssues.includes("deliverables_missing_in_submission"));
+ assert.ok(report.completeness.submissionConsistencyIssues.includes("task_results_missing_in_submission"));
+ assert.ok(report.quality.blockingIssues.some((issue:any)=>issue.code==="submission_payload_mismatch"));
+});
+test("mission summary and analysis can fall back to submission payload for legacy result",()=>{
+ const mission=baseMission({status:"completed",result:{deliverables:[],task_results:[]}});
+ const event={id:"e3",event_type:"mission.deliverables.submitted",created_at:"2026-11-30T10:00:00Z",payload:{summary:"Synthèse substantielle provenant de la soumission.",analysis:"Analyse détaillée, argumentée et suffisamment longue depuis la soumission.",deliverables:["Analyse et livrables détaillés de la mission : tableau de résultats concret et vérifiable."],taskDeliverables:[{taskId:"t1",status:"done",deliverable:"Analyse et livrables détaillés de la mission — tâche accomplie avec preuves.",summary:"Tâche accomplie."}],risks:["Risque"],assumptions:["Hypothèse"]}};
+ const report=buildCooMissionFinalReport({mission,tasks:taskRows,events:[event],independentReview:acceptedReview,humanDecision:acceptedDecision});
+ assert.equal(report.executiveSummary,event.payload.summary);
+ assert.equal(report.analysis,event.payload.analysis);
  assert.equal(report.completeness.closureVerified,true);
 });
