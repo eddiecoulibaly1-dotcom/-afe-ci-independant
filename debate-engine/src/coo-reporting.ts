@@ -65,11 +65,14 @@ export function buildCooDecisionSections(
   const blockedTasks = tasks.filter(t => t.status === "blocked");
   const overdueTasks = tasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now() && !["done", "cancelled"].includes(t.status));
   const criticalAlerts = priorityAlerts.filter(a => a.severity === "critical");
+  const reportedRiskPattern = /risque|menace|exposition|vuln[eé]rabilit|incertitude|fragilit|mitigation|d[eé]pendance|perte|retard|concentration|non.?conformit[eé]|impact n[eé]gatif/i;
+  const reportedRisks = uniqueEvidence.filter(item => reportedRiskPattern.test(item.deliverable)).map(item => ({ ...item, classification: "reported-risk-mention", requiresValidation: true }));
   const recommendations = [
     ...(blockedTasks.length ? ["Prioriser la levée des tâches bloquées et documenter les dépendances avant de valider les conclusions concernées."] : []),
     ...(overdueTasks.length ? ["Arbitrer les tâches en retard : confirmer leur responsable, replanifier les échéances et expliquer les écarts."] : []),
     ...(pendingApprovals.length ? ["Traiter les approbations humaines en attente; aucune action soumise à validation ne doit être considérée comme autorisée."] : []),
     ...(criticalAlerts.length ? ["Escalader les alertes critiques et demander une preuve de résolution ou un plan de mitigation."] : []),
+    ...(reportedRisks.length ? ["Faire examiner et classer les risques mentionnés dans les livrables; ils ne constituent pas encore un registre de risques validé."] : []),
     ...(financialEvidence.length ? ["Faire valider les éléments financiers et convertir les preuves narratives en plan de trésorerie daté et rapproché."] : ["Faire produire un plan de trésorerie chiffré et sourcé avant toute décision financière."]),
     ...(projectionEvidence.length ? ["Vérifier les hypothèses, l'horizon et les scénarios des projections documentées."] : ["Faire produire des projections avec hypothèses explicites, horizon et scénarios avant tout arbitrage stratégique."])
   ];
@@ -97,7 +100,8 @@ export function buildCooDecisionSections(
       blockedTasks: blockedTasks.map(t => ({ title: t.title, department: t.department_name, blockedReason: t.blocked_reason ?? null })),
       overdueTasks: overdueTasks.map(t => ({ title: t.title, department: t.department_name, dueAt: t.due_at, status: t.status })),
       missionsAtRisk,
-      alerts: priorityAlerts
+      alerts: priorityAlerts,
+      reportedRisks
     },
     recommendations,
     decisionReadiness: {
