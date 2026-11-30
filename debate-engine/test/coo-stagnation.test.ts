@@ -107,7 +107,7 @@ test("COO alert lifecycle is wired to stagnation detection and clears to pending
   assert.match(source, /alert\.alert_type\s*===\s*"mission_stagnant"/);
   assert.match(source, /alert\.alert_type\s*===\s*"task_stagnant"/);
   assert.match(source, /condition_cleared_pending_verification/);
-  assert.match(source, /found\\[0\\]\\.severity !== alert\\.severity/);
+  assert.match(source, /found\[0\]\.severity !== alert\.severity/);
   assert.match(source, /key: "mission-stagnant:"/);
   assert.match(source, /key: "task-stagnant:"/);
   assert.match(source, /severity: alert.severity, title: alert.title, description: alert.description, updated_at: refreshedAt/);
