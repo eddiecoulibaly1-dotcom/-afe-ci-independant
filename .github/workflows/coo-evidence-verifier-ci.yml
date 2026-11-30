@@ -5,6 +5,8 @@ on:
     branches:
       - fix/coo-manifest-verifier-e13-73
       - fix/coo-evidence-uniqueness-e13-74
+      - fix/coo-evidence-uniqueness-e13-74
+      - fix/coo-orphan-csv-validation-e13-75
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
