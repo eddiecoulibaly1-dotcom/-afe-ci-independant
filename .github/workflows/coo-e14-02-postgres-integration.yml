@@ -25,6 +25,9 @@ on:
       - test/coo-retry-audit-row-validation-e14-23
       - test/coo-retry-audit-query-scope-e14-24
       - test/coo-retry-audit-workspace-matrix-e14-25
+      - test/coo-retry-audit-fanout-budget-e14-26
+      - test/coo-retry-audit-workspace-matrix-e14-25
+      - test/coo-retry-audit-fanout-budget-e14-26
       - test/coo-retry-audit-query-scope-e14-24
       - test/coo-retry-audit-workspace-matrix-e14-25
   pull_request:
