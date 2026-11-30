@@ -1521,6 +1521,10 @@ export async function handleCooReportWorker(req: IncomingMessage, res: ServerRes
   if (!validSecret) {
     send(res, 401, { error: "Unauthorized" }); return true;
   }
+  if (!cooWorkerExecutionAllowed()) {
+    send(res, 503, { error: "COO report worker disabled: Preview DB isolation is not confirmed.", code: "PREVIEW_DATABASE_ISOLATION_REQUIRED" });
+    return true;
+  }
   try {
     const rows = await db<any[]>("afe_coo_settings?daily_report_enabled=eq.true&select=workspace_id");
     const results = [];
