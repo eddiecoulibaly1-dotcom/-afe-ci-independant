@@ -31,7 +31,18 @@ test("division by zero is flagged without certifying a result",()=>{
  const audit=mission([check("divide",[input("cost",2000,"FCFA","verified","s"),input("birds",0,"pintades","verified","s")],0,"FCFA/pintade")]);
  assert.equal(audit.status,"failed");assert.ok(audit.issues.some(x=>x.code.endsWith("DIVISION_BY_ZERO")));
 });
-test("percentage of a base is deterministically computed",()=>{
+
+test("multiply and divide validate compound units",()=>{
+ const product=mission([check("multiply",[input("quantity",2,"kg","verified","s"),input("price",3,"FCFA","verified","s")],6,"FCFA*kg")]);
+ const invalidProduct=mission([check("multiply",[input("quantity",2,"kg","verified","s"),input("price",3,"FCFA","verified","s")],6,"kg")]);
+ const quotient=mission([check("divide",[input("cost",10000,"FCFA","verified","s"),input("birds",4,"pintades","verified","s")],2500,"FCFA/pintade")]);
+ const invalidQuotient=mission([check("divide",[input("cost",10000,"FCFA","verified","s"),input("birds",4,"pintades","verified","s")],2500,"FCFA")]);
+ assert.equal(product.status,"passed");
+ assert.equal(invalidProduct.status,"failed");
+ assert.equal(quotient.status,"passed");
+ assert.equal(invalidQuotient.status,"failed");
+});
+\ntest("percentage of a base is deterministically computed",()=>{
  const audit=mission([check("percentage_of",[input("base",20000,"FCFA","verified","s"),input("rate",15,"%","verified","s")],3000,"FCFA")]);
  assert.equal(audit.status,"passed");assert.equal(audit.checks[0].calculatedResult,3000);
 });
