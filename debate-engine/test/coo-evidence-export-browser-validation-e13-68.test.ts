@@ -79,23 +79,24 @@ test("E13.79 CSV preserves CRLF inside quoted multiline cells while mixed CRLF, 
  assert.equal(result.valid,true,result.errors.join("; "));
 });
 
+
 const emptyInventoryPayload=()=>{const p=payload();p.decisions=[];p.decisionCount=0;p.decidedCount=0;p.totalEventEvidence=0;p.totalAuditEvidence=0;return p;};
 test("E13.80 CSV rejects an empty file and accepts a header-only zero-inventory export",()=>{
  const p=emptyInventoryPayload(),m=manifest("csv",p);
  const empty=validateCooEvidenceExportBrowserStructure("report.csv",m,"");
  assert.ok(empty.errors.includes("csv:empty"),empty.errors.join("; "));
- for(const content of [headers.join(","),headers.join(",")+"\\r\\n"]){
+ for(const content of [headers.join(","),headers.join(",")+"\r\n"]){
   const r=validateCooEvidenceExportBrowserStructure("report.csv",m,content);
   assert.equal(r.valid,true,r.errors.join("; "));
  }
 });
 test("E13.80 CSV explicitly rejects blank records between rows and after a valid final record",()=>{
  const p=payload(),rows=[csvRow(ref),csvRow(audit)];rows[1][8]=rows[0][8];
- const encoded=rows.map(r=>r.map(v=>/[",\\r\\n]/.test(v)?'\\"'+v.replace(/\\"/g,'\\"\\"')+'\\"':v).join(","));
- const between=headers.join(",")+"\\r\\n"+encoded[0]+"\\r\\n\\r\\n"+encoded[1]+"\\r\\n";
+ const encoded=rows.map(r=>r.map(v=>/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v).join(","));
+ const between=headers.join(",")+"\r\n"+encoded[0]+"\r\n\r\n"+encoded[1]+"\r\n";
  const middle=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),between);
  assert.ok(middle.errors.includes("csv:empty-record"),middle.errors.join("; "));
- const trailing=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(rows)+"\\r\\n");
+ const trailing=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(rows)+"\r\n");
  assert.ok(trailing.errors.includes("csv:empty-record"),trailing.errors.join("; "));
 });
 test("E13.80 CSV keeps empty cells valid in a pending decision row",()=>{
@@ -107,7 +108,7 @@ test("E13.80 CSV keeps empty cells valid in a pending decision row",()=>{
 });
 test("E13.80 CSV accepts a valid final record without a line terminator",()=>{
  const p=payload(),rows=[csvRow(ref),csvRow(audit)];rows[1][8]=rows[0][8];
- const content=csvText(rows).replace(/\\r\\n$/,"");
+ const content=csvText(rows).replace(/\r\n$/,"");
  const r=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),content);
  assert.equal(r.valid,true,r.errors.join("; "));
 });
