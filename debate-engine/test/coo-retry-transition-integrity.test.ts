@@ -65,7 +65,7 @@ test("terminal failures use a past schedule and queued retries have a scheduling
 
 test("retry audit scanner paginates bounded sources, fails closed, and remains read-only behind isolation gate", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
-  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.js", import.meta.url), "utf8");
+  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.ts", import.meta.url), "utf8");
   assert.match(scanner, /created_at=gte/);
   assert.match(scanner, /created_at=lte/);
   assert.match(scanner, /fetchBoundedPages/);
@@ -120,7 +120,7 @@ test("E14.15: retry audit gap runtime logs expose aggregate counts only", async 
 
 test("E14.16: retry audit gap findings are suppressed whenever a bounded scan is incomplete", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
-  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.js", import.meta.url), "utf8");
+  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.ts", import.meta.url), "utf8");
   const callStart = worker.indexOf("const auditScan=await inspectRetryTransitionAuditGaps()");
   const callEnd = worker.indexOf("const recoveryScan=await inspectLeaseRecoveryState()", callStart);
   const call = worker.slice(callStart, callEnd);

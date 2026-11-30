@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 test("E14.17: worker uses Range headers and delegates bounded scans to the COO scanner module", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
-  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.js", import.meta.url), "utf8");
+  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.ts", import.meta.url), "utf8");
   assert.match(worker, /"Range":offset\+"-"\+end/);
   assert.match(worker, /"Range-Unit":"items"/);
   assert.match(worker, /scanRetryTransitionAuditGaps/);
@@ -22,7 +22,7 @@ test("E14.17: worker uses Range headers and delegates bounded scans to the COO s
 
 test("E14.17: incomplete scans suppress findings and worker remains read-only behind isolation gate", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
-  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.js", import.meta.url), "utf8");
+  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.ts", import.meta.url), "utf8");
   assert.match(scanner, /incomplete:true/);
   assert.match(scanner, /findings:\[\]/);
   assert.match(scanner, /row_limit_reached/);
@@ -37,8 +37,8 @@ test("E14.17: incomplete scans suppress findings and worker remains read-only be
 
 test("E14.18: scanner query budget and telemetry stay source-only and minimized", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
-  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.js", import.meta.url), "utf8");
-  const budget = await readFile(new URL("../src/autonomous-agents/retry-audit-scan-query-budget.js", import.meta.url), "utf8");
+  const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.ts", import.meta.url), "utf8");
+  const budget = await readFile(new URL("../src/autonomous-agents/retry-audit-scan-query-budget.ts", import.meta.url), "utf8");
   assert.match(scanner, /budget\.consume\(source\)/);
   assert.match(scanner, /query_budget_exhausted/);
   assert.match(scanner, /query_failed/);
