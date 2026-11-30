@@ -10,6 +10,7 @@ import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js
 import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { detectStaleCooWorkerHeartbeat } from "./coo-worker-heartbeat.js";
+import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -29,6 +30,9 @@ export function cooWorkerMode(): "cron" | "manual_preview" | "manual" {
   if (environment === "production") return "cron";
   if (environment === "preview") return "manual_preview";
   return "manual";
+}
+export function cooWorkerExecutionAllowed(): boolean {
+  return isCooWorkerExecutionAllowed(process.env.VERCEL_ENV, process.env.COO_PREVIEW_DB_ISOLATED);
 }
 
 async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -1192,6 +1196,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
     }
     if (resource === "execute-next" && method === "POST") {
       if (process.env.VERCEL_ENV !== "preview") throw fail("Le déclenchement manuel est réservé à l'environnement Preview.", 404);
+      if (!cooWorkerExecutionAllowed()) throw fail("Exécution bloquée : isolation DB Preview non confirmée (COO_PREVIEW_DB_ISOLATED=true requis).", 503);
       await requireAccess(workspaceId, user, "owner");
       const cfg = await settings(workspaceId);
       if (!cfg.coo_enabled || cfg.coo_kill_switch) throw fail("Le COO IA est désactivé ou son arrêt d'urgence est activé.", 423);
@@ -1206,6 +1211,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
     if (resource === "supervision" && method === "GET" && p.length === 6) { send(res, 200, await handleSupervision(workspaceId, user)); return true; }
     if (resource === "supervision" && p[6] === "recover" && method === "POST" && p.length === 7) {
       if (process.env.VERCEL_ENV !== "preview") throw fail("La reprise manuelle est réservée à l’environnement Preview.", 404);
+      if (!cooWorkerExecutionAllowed()) throw fail("Reprise bloquée : isolation DB Preview non confirmée (COO_PREVIEW_DB_ISOLATED=true requis).", 503);
       await requireAccess(workspaceId, user, "owner");
       const recovered = await db<number>("rpc/reap_expired_afe_agent_mission_leases", { method:"POST", body:JSON.stringify({p_workspace_id:workspaceId,p_batch_size:25}) });
       await audit(workspaceId,user.id,"coo.supervision.expired_leases_reaped","workspace",workspaceId,{recovered:Number(recovered)||0,batchSize:25});
