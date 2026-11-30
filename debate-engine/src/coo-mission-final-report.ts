@@ -48,6 +48,40 @@ function text(value: unknown): string {
 function listFrom(value: unknown): Array<Record<string, unknown>> {
   return objectArray(value);
 }
+function normalizeEvidenceText(value: unknown): string {
+  return text(value).toLowerCase().normalize("NFD").replace(/\\p{Diacritic}/gu,"").replace(/[^a-z0-9]+/g," ").trim();
+}
+function compareSubmissionPayload(result: Record<string,unknown>, payload: Record<string,unknown>, rawTaskResults: Record<string,unknown>[], eventTaskDeliverables: Record<string,unknown>[]): string[] {
+  const issues:string[]=[];
+  for(const field of ["summary","analysis"]){
+    const a=text(result[field]),b=text(payload[field]);
+    if(a.trim()&&b.trim()&&normalizeEvidenceText(a)!==normalizeEvidenceText(b))issues.push(field);
+  }
+  const resultDeliverables=strings(result.deliverables),eventDeliverables=strings(payload.deliverables);
+  if(resultDeliverables.length&&eventDeliverables.length){
+    const a=resultDeliverables.map(normalizeEvidenceText).sort(),b=eventDeliverables.map(normalizeEvidenceText).sort();
+    if(JSON.stringify(a)!==JSON.stringify(b))issues.push("deliverables");
+  }
+  if(rawTaskResults.length&&eventTaskDeliverables.length){
+    const resultById=new Map(rawTaskResults.map(item=>[String(item.taskId??item.task_id??""),item]));
+    const eventById=new Map(eventTaskDeliverables.map(item=>[String(item.taskId??item.task_id??""),item]));
+    const ids=[...new Set([...resultById.keys(),...eventById.keys()])];
+    let taskMismatch=false;
+    if(resultById.size!==rawTaskResults.length||eventById.size!==eventTaskDeliverables.length||resultById.size!==eventById.size)taskMismatch=true;
+    for(const id of ids){
+      const a=resultById.get(id),b=eventById.get(id);
+      if(!id||!a||!b){taskMismatch=true;continue;}
+      const statusA=text(a.status),statusB=text(b.status);
+      if(statusA&&statusB&&statusA!==statusB)taskMismatch=true;
+      const deliverableA=text(a.deliverable),deliverableB=text(b.deliverable);
+      if(deliverableA.trim()&&deliverableB.trim()&&normalizeEvidenceText(deliverableA)!==normalizeEvidenceText(deliverableB))taskMismatch=true;
+      const summaryA=text(a.summary),summaryB=text(b.summary);
+      if(summaryA.trim()&&summaryB.trim()&&normalizeEvidenceText(summaryA)!==normalizeEvidenceText(summaryB))taskMismatch=true;
+    }
+    if(taskMismatch)issues.push("task_results");
+  }
+  return issues;
+}
 export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   const { mission, tasks, events } = input;
   const result = mission.result ?? {};
@@ -55,6 +89,8 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   const submittedPayload = submitted?.payload ?? {};
   const rawTaskResults = listFrom(result.task_results);
   const taskDeliverables = listFrom(submittedPayload.taskDeliverables);
+  const submissionConsistencyIssues = submitted ? compareSubmissionPayload(result,submittedPayload,rawTaskResults,taskDeliverables) : [];
+  const submissionConsistencyStatus = !submitted ? "not_available" : submissionConsistencyIssues.length ? "mismatch" : "consistent";
   const mergedTaskResults = rawTaskResults.length ? rawTaskResults : taskDeliverables;
   const expectedTasks = Array.isArray(mission.input_context?.cooTasks) ? mission.input_context!.cooTasks!.filter(task => typeof task.id === "string" && task.id.trim()) : [];
   const expectedIds = expectedTasks.map(task => String(task.id));
@@ -96,9 +132,11 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   const quality = evaluateCooMissionReportQuality({
     summary: text(result.summary), analysis: text(result.analysis), deliverables, risks, assumptions, recommendations,
     taskResults, expectedTaskIds: expectedIds, operationalTasks: tasks.map(task => ({ id: task.id, status: task.status ?? undefined })),
-    complianceComplete: compliance.complete, submissionEventPresent: Boolean(submitted)
+    complianceComplete: compliance.complete, submissionEventPresent: Boolean(submitted), missionCompleted,
+    submissionConsistencyIssues
   });
-  const closureVerified = missionCompleted && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted && compliance.complete && quality.blockingCount === 0;
+  const submissionProvenanceVerified = Boolean(submitted) && submissionConsistencyIssues.length === 0;
+  const closureVerified = missionCompleted && submissionProvenanceVerified && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted && compliance.complete && quality.blockingCount === 0;
   const completeness = {
     hasSummary: text(result.summary).trim().length >= 20,
     hasAnalysis: text(result.analysis).trim().length >= 40,
@@ -119,6 +157,10 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     mandatoryRequirementCount: compliance.mandatoryCount,
     qualityReadyForReview: quality.readyForReview,
     qualityBlockingCount: quality.blockingCount,
+    submissionEventPresent: Boolean(submitted),
+    submissionConsistencyStatus,
+    submissionConsistencyIssues,
+    submissionProvenanceVerified,
     qualityWarningCount: quality.warningCount,
     missingMandatoryRequirementIds: compliance.missingMandatoryIds,
     partialMandatoryRequirementIds: compliance.partialMandatoryIds,
@@ -154,7 +196,7 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     independentReview: { verdict: reviewVerdict, findings: objectArray(input.independentReview?.findings), qualityScore: input.independentReview?.qualityScore ?? null },
     humanDecision: input.humanDecision ?? null,
     completeness,
-    provenance: { submittedEventId: submitted?.id ?? null, submittedAt: submitted?.created_at ?? null, missionResultUpdatedAt: mission.updated_at ?? null },
+    provenance: { submittedEventId: submitted?.id ?? null, submittedAt: submitted?.created_at ?? null, missionResultUpdatedAt: mission.updated_at ?? null, submissionEventPresent: Boolean(submitted), consistencyStatus: submissionConsistencyStatus, consistencyIssues: submissionConsistencyIssues, verified: submissionProvenanceVerified },
     statement: closureVerified ? "Clôture opérationnelle vérifiée selon le contrat de rapport." : "Ce rapport consolidé ne constitue pas une décision de clôture; les contrôles et preuves manquants sont explicités."
   };
 }
