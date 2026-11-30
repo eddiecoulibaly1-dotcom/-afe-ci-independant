@@ -14,7 +14,11 @@ export type ReportingMission = {
 };
 export type ReportingTask = {
   id: string;
+  title?: string;
   created_at?: string | null;
+  due_at?: string | null;
+  blocked_reason?: string | null;
+  department_name?: string | null;
   mission_id?: string | null;
   status: string;
   effective_department_id?: string | null;
