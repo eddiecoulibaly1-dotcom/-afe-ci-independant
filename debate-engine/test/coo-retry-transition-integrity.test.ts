@@ -70,6 +70,7 @@ test("retry audit scanner paginates bounded sources and remains read-only behind
   const scan = worker.slice(scanStart, scanEnd);
   assert.ok(scanStart >= 0 && scanEnd > scanStart);
   assert.match(scan, /created_at=gte/);
+  assert.match(scan, /created_at=lte/);
   assert.match(scan, /fetchBoundedPages/);
   assert.match(scan, /RETRY_AUDIT_SCAN_PAGE_SIZES/);
   assert.match(scan, /RETRY_AUDIT_SCAN_MAX_ROWS/);
