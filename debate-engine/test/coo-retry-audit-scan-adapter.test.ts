@@ -282,3 +282,63 @@ test("E14.22: valid terminal retry evidence is accepted and reconciled", async (
   assert.equal(result.findings[0].state, "committed");
   assert.equal(result.findings[0].plannedStatus, "failed");
 });
+
+
+test("E14.23: malformed related-event rows fail closed before mission reads", async () => {
+  const calls: string[] = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("transition-event-invalid")], related_events: [null], missions: missionState }, source => calls.push(source)),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["related_events"]);
+  assert.equal(result.failureCode, "invalid_evidence");
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(calls, ["intents", "related_events"]);
+});
+
+test("E14.23: related-event payload must be an object", async () => {
+  const malformedEvent = {
+    id: "event-malformed",
+    workspace_id: workspaceId,
+    mission_id: missionId,
+    event_type: "mission.retry_scheduled",
+    payload: "invalid",
+  };
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("transition-event-payload")], related_events: [malformedEvent], missions: missionState }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["related_events"]);
+  assert.equal(result.failureCode, "invalid_evidence");
+  assert.equal(result.findings.length, 0);
+});
+
+test("E14.23: malformed mission-state row fails closed instead of throwing", async () => {
+  const calls: string[] = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("transition-mission-invalid")], related_events: [], missions: [null] }, source => calls.push(source)),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["missions"]);
+  assert.equal(result.failureCode, "invalid_evidence");
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(calls, ["intents", "related_events", "missions"]);
+});
+
+test("E14.23: contradictory duplicate mission-state rows fail closed", async () => {
+  const contradictory = [
+    missionState[0],
+    { ...missionState[0], status: "failed", attempt_count: 5 },
+  ];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("transition-mission-conflict")], related_events: [], missions: contradictory }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["missions"]);
+  assert.equal(result.failureCode, "invalid_evidence");
+  assert.equal(result.findings.length, 0);
+});
