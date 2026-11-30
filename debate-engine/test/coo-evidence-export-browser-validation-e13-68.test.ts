@@ -112,3 +112,23 @@ test("E13.80 CSV accepts a valid final record without a line terminator",()=>{
  const r=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),content);
  assert.equal(r.valid,true,r.errors.join("; "));
 });
+
+test("E13.81 CSV rejects leading C1 control characters in cells",()=>{
+ const p=payload();
+ for(const prefix of ["\u0085","\u0080","\u009f"]){
+  const rows=[csvRow(ref),csvRow(audit)];rows.forEach(r=>r[8]=prefix+"=SUM(1,1)");
+  const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(rows));
+  assert.ok(result.errors.some(e=>e.includes("formula-risk")),JSON.stringify(prefix)+":"+result.errors.join("; "));
+ }
+});
+test("E13.81 CSV formula-risk guard preserves anchored formula detection and safe punctuation",()=>{
+ const p=payload();
+ const safeRows=[csvRow(ref),csvRow(audit)];safeRows.forEach(r=>r[8]="Decision - one + two");
+ const safe=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(safeRows));
+ assert.equal(safe.valid,true,safe.errors.join("; "));
+ for(const label of ["=SUM(1,1)"," +SUM(1,1)","-1","@SUM(1,1)"]){
+  const rows=[csvRow(ref),csvRow(audit)];rows.forEach(r=>r[8]=label);
+  const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(rows));
+  assert.ok(result.errors.some(e=>e.includes("formula-risk")),label+":"+result.errors.join("; "));
+ }
+});
