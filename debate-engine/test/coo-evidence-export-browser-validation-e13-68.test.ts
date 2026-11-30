@@ -68,3 +68,13 @@ test("E13.78 BOM inside a data cell remains rejected instead of being stripped",
  const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(rows));
  assert.ok(result.errors.some(e=>e.includes("formula-risk")),result.errors.join("; "));
 });
+
+test("E13.79 CSV preserves CRLF inside quoted multiline cells while mixed CRLF, LF, and CR delimit records",()=>{
+ const p=payload(),rows=[csvRow(ref),csvRow(audit)];rows[1][8]=rows[0][8];
+ const multiline='Decision, "quoted"\r\ncontinued';
+ rows.forEach(r=>r[8]=multiline);
+ const encode=(v:string)=>/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+ const content=headers.join(",")+"\r\n"+rows[0].map(encode).join(",")+"\n"+rows[1].map(encode).join(",")+"\r";
+ const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),content);
+ assert.equal(result.valid,true,result.errors.join("; "));
+});
