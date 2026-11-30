@@ -27,3 +27,28 @@ test("E13.76 JSON evidence createdAt timestamps are strict UTC",()=>{for(const b
 test("E13.76 JSON decidedAt timestamps are strict UTC",()=>{for(const bad of ["2026-11-29T20:00:00Z","2026-11-29T20:00:00.000+00:00","2026-02-30T20:00:00.000Z"]){const p=payload();p.decisions[0].decidedAt=bad;const r=validateCooEvidenceExportBrowserStructure("report.json",manifest("json",p),JSON.stringify(p));assert.ok(r.errors.some(e=>e.includes("decision[0]:decidedAt")),bad+":"+r.errors.join("; "));}});
 test("E13.76 CSV timestamps require canonical UTC across export, decision, and evidence rows",()=>{const baseRows=[csvRow(ref),csvRow(audit)];baseRows[1][8]=baseRows[0][8];const m=manifest("csv",payload());for(const bad of ["","2026-11-29T20:00:00Z","2026-11-29T20:00:00.000+00:00","2026-02-30T20:00:00.000Z"]){const exportRows=baseRows.map(r=>[...r]);exportRows[0][2]=bad;const exportResult=validateCooEvidenceExportBrowserStructure("report.csv",m,csvText(exportRows));assert.ok(exportResult.errors.some(e=>e.includes("csv:row-2:exportedAt")),bad+":"+exportResult.errors.join("; "));const decisionRows=baseRows.map(r=>[...r]);decisionRows[0][13]=bad;const decisionResult=validateCooEvidenceExportBrowserStructure("report.csv",m,csvText(decisionRows));assert.ok(decisionResult.errors.some(e=>e.includes("csv:row-2:decision-state")),bad+":"+decisionResult.errors.join("; "));const evidenceRows=baseRows.map(r=>[...r]);evidenceRows[0][22]=bad;const evidenceResult=validateCooEvidenceExportBrowserStructure("report.csv",m,csvText(evidenceRows));assert.ok(evidenceResult.errors.some(e=>e.includes("csv:row-2:evidence-createdAt")),bad+":"+evidenceResult.errors.join("; "));}});
 test("E13.76 canonical UTC timestamps still accept valid leap-day values",()=>{const p=payload();const leap="2024-02-29T20:00:00.000Z";p.exportedAt=leap;p.decisions[0].decidedAt=leap;p.decisions[0].evidence[0].createdAt=leap;p.decisions[0].evidence[1].createdAt=leap;const r=validateCooEvidenceExportBrowserStructure("report.json",manifest("json",p),JSON.stringify(p));assert.equal(r.valid,true,r.errors.join("; "));});
+
+
+test("E13.77 CSV parser accepts escaped quotes, commas, and multiline quoted cells",()=>{
+ const p=payload();
+ const rows=[csvRow(ref),csvRow(audit)];
+ const complexLabel='Decision, "quoted"\ncontinued';
+ rows.forEach(row=>row[8]=complexLabel);
+ const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(rows));
+ assert.equal(result.valid,true,result.errors.join("; "));
+});
+
+test("E13.77 CSV parser rejects quotes in unquoted cells, trailing data after quotes, and unterminated fields",()=>{
+ const p=payload();
+ const base=csvText([csvRow(ref),csvRow(audit)]);
+ const malformed=[
+  {input:base.replace("Decision one","Decision \\"one"),error:"csv:quote-position"},
+  {input:base.replace("Decision one",'"Decision one"x'),error:"csv:after-quote"},
+  {input:base.replace("Decision one",'"Decision one'),error:"csv:unterminated-quote"},
+  {input:base.replace("Decision one",'"Decision one" '),error:"csv:after-quote"},
+ ];
+ for(const item of malformed){
+  const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),item.input);
+  assert.ok(result.errors.includes(item.error),`expected ${item.error}; got ${result.errors.join("; ")}`);
+ }
+});
