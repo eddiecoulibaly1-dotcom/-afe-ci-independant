@@ -608,3 +608,31 @@ test("COO stagnation detector is integrated into workspace alerts, dashboard ris
   assert.match(source, /Tâches stagnantes/);
   assert.match(source, /stagnation détectée/);
 });
+
+test("COO mission dossier exposes a separate structured final-report contract with evidence and completeness gates", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+  const reportModule = await readFile(new URL("../src/coo-mission-final-report.ts", import.meta.url), "utf8");
+  for (const contract of [
+    'buildCooMissionFinalReport({ mission, tasks, events, independentReview: latestReview, humanDecision, traceId:',
+    'missionFinalReport, canValidate',
+    'finalReportPanel',
+    'Rapport final de mission',
+    'Contrat de mission distinct du rapport opérationnel du COO'
+  ]) assert.ok(source.includes(contract), "Missing mission final-report UI/API contract: " + contract);
+  for (const contract of [
+    'risks:{type:"array"',
+    'next_steps:{type:"array"',
+    'assumptions:{type:"array"',
+    'result:output',
+    'task_results:output.task_results'
+  ]) assert.ok(worker.includes(contract), "Missing worker result field persistence contract: " + contract);
+  for (const contract of [
+    'reportType: "mission_final_report"',
+    'closureVerified',
+    'missingTaskResultIds',
+    'independentReviewAccepted',
+    'humanDecisionAccepted',
+    'provenance'
+  ]) assert.ok(reportModule.includes(contract), "Missing final-report completeness contract: " + contract);
+});
