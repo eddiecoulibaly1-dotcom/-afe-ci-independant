@@ -73,3 +73,24 @@ test("quality issues are explicit and do not auto-approve mission",()=>{
  assert.equal(q.note.includes("ne remplace pas la revue indépendante"),true);
  assert.equal(q.status,"ready_for_review");
 });
+
+test("placeholder mission deliverables block quality even when padded",()=>{
+ const q=evaluateCooMissionReportQuality({...good,deliverables:["Rapport à compléter — TODO placeholder"]});
+ assert.ok(q.blockingIssues.some(x=>x.code==="deliverable_placeholder"));
+});
+test("done task placeholder deliverable blocks quality",()=>{
+ const q=evaluateCooMissionReportQuality({...good,taskResults:[{...good.taskResults[0],deliverable:"À compléter"}]});
+ assert.ok(q.blockingIssues.some(x=>x.code==="task_done_deliverable_placeholder"));
+});
+test("duplicate completed task deliverables block quality",()=>{
+ const q=evaluateCooMissionReportQuality({...good,expectedTaskIds:["t1","t2"],taskResults:[good.taskResults[0],{taskId:"t2",status:"done",progressPercent:100,deliverable:good.taskResults[0].deliverable}],operationalTasks:[{id:"t1",status:"done"},{id:"t2",status:"done"}]});
+ assert.ok(q.blockingIssues.some(x=>x.code==="duplicate_task_deliverables"));
+});
+test("duplicate non-completed task deliverables warn without blocking",()=>{
+ const q=evaluateCooMissionReportQuality({...good,expectedTaskIds:["t1","t2"],taskResults:[{taskId:"t1",status:"in_progress",progressPercent:50,deliverable:"Livrable commun de travail documenté."},{taskId:"t2",status:"todo",progressPercent:0,deliverable:"Livrable commun de travail documenté."}],operationalTasks:[{id:"t1",status:"in_progress"},{id:"t2",status:"todo"}],complianceComplete:true});
+ assert.ok(q.warnings.some(x=>x.code==="duplicate_task_deliverables"));assert.equal(q.blockingIssues.some(x=>x.code==="duplicate_task_deliverables"),false);
+});
+test("normal substantive test report text is not treated as placeholder",()=>{
+ const q=evaluateCooMissionReportQuality({...good,deliverables:["Rapport détaillé des tests de résistance avec résultats et conclusions."],taskResults:[{...good.taskResults[0],deliverable:"Rapport détaillé des tests de résistance avec résultats et conclusions."}]});
+ assert.equal(q.blockingIssues.some(x=>x.code==="deliverable_placeholder"||x.code==="task_done_deliverable_placeholder"),false);
+});
