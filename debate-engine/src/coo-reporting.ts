@@ -161,7 +161,7 @@ export function buildCooReportIdempotencyKey(reportType: string, periodStart: st
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
     throw new Error("Invalid reporting period");
   }
-  return reportType + ":v2:" + startMs + ":" + endMs;
+  return reportType + ":v3:" + startMs + ":" + endMs;
 }
 export function resolveTaskDepartmentId(
   task: { department_id?: string | null },
