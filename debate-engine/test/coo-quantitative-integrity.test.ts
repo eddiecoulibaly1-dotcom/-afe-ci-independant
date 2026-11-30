@@ -42,7 +42,8 @@ test("multiply and divide validate compound units",()=>{
  assert.equal(quotient.status,"passed");
  assert.equal(invalidQuotient.status,"failed");
 });
-\ntest("percentage of a base is deterministically computed",()=>{
+
+test("percentage of a base is deterministically computed",()=>{
  const audit=mission([check("percentage_of",[input("base",20000,"FCFA","verified","s"),input("rate",15,"%","verified","s")],3000,"FCFA")]);
  assert.equal(audit.status,"passed");assert.equal(audit.checks[0].calculatedResult,3000);
 });
