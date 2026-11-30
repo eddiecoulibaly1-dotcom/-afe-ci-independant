@@ -1,4 +1,4 @@
-import type { LeaseRecoveryEventRow, LeaseRecoveryMissionRow } from "./coo-lease-recovery-reconciliation.js";
+import type { LeaseRecoveryAnomalyCode, LeaseRecoveryEventRow, LeaseRecoveryMissionRow } from "./coo-lease-recovery-reconciliation.js";
 
 export type LeaseRecoveryEvidenceFetcher = (path: string) => Promise<unknown>;
 
@@ -120,6 +120,21 @@ export type LeaseRecoveryScanSummary = {
   durationMs: number;
 };
 
+const KNOWN_RECOVERY_ANOMALY_CODES = new Set<LeaseRecoveryAnomalyCode>([
+  "duplicate_recovery_event",
+  "invalid_recovery_event_payload",
+  "recovery_event_orphaned_mission",
+  "recovery_event_workspace_mismatch",
+  "recovery_event_state_diverged",
+  "missing_recovery_event",
+  "reconciliation_scan_limit_reached",
+]);
+
+function safeMetricInteger(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value)));
+}
+
 export function summarizeLeaseRecoveryScan(input: {
   scannedEvents: number;
   scannedMissions: number;
@@ -129,15 +144,21 @@ export function summarizeLeaseRecoveryScan(input: {
   durationMs: number;
 }): LeaseRecoveryScanSummary {
   const anomalyCounts: Record<string, number> = {};
-  for (const anomaly of input.anomalies) anomalyCounts[anomaly.code] = (anomalyCounts[anomaly.code] ?? 0) + 1;
+  const anomalies = Array.isArray(input.anomalies) ? input.anomalies : [];
+  for (const anomaly of anomalies) {
+    const code = anomaly && typeof anomaly.code === "string" && KNOWN_RECOVERY_ANOMALY_CODES.has(anomaly.code as LeaseRecoveryAnomalyCode)
+      ? anomaly.code
+      : "unknown";
+    anomalyCounts[code] = (anomalyCounts[code] ?? 0) + 1;
+  }
   return {
-    scannedEvents: Math.max(0, Math.floor(input.scannedEvents)),
-    scannedMissions: Math.max(0, Math.floor(input.scannedMissions)),
-    anomalyCount: input.anomalies.length,
+    scannedEvents: safeMetricInteger(input.scannedEvents),
+    scannedMissions: safeMetricInteger(input.scannedMissions),
+    anomalyCount: safeMetricInteger(anomalies.length),
     anomalyCounts,
     eventsLimitReached: input.eventsLimitReached,
     missionsLimitReached: input.missionsLimitReached,
-    durationMs: Math.max(0, Math.floor(input.durationMs)),
+    durationMs: safeMetricInteger(input.durationMs),
   };
 }
 
