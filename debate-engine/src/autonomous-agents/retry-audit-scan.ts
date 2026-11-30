@@ -105,7 +105,7 @@ function validateMissionStateEvidence(rows: any[]): boolean {
     if (row.failure_code !== null && typeof row.failure_code !== "string") return false;
     if (row.run_after !== null && (typeof row.run_after !== "string" || !Number.isFinite(Date.parse(row.run_after)))) return false;
     const signature = JSON.stringify([row.status, row.attempt_count, row.failure_code, row.run_after]);
-    const key = row.workspace_id + "\\u0000" + row.id;
+    const key = JSON.stringify([row.workspace_id, row.id]);
     const previous = signatures.get(key);
     if (previous !== undefined && previous !== signature) return false;
     signatures.set(key, signature);
