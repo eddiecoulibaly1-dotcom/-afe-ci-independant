@@ -106,7 +106,7 @@ BEGIN
   PERFORM pg_temp.assert_true(result->>'committed'='true','retryable failure at ceiling may terminate');
 END $$;
 
-DO $
+DO $$
 DECLARE
   w uuid := '11111111-1111-1111-1111-111111111111';
   agent uuid := 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -133,9 +133,9 @@ BEGIN
   SELECT * INTO row_state FROM public.afe_agent_missions WHERE id=mission;
   PERFORM pg_temp.assert_true(row_state.status='running' AND row_state.lease_token=lease,'queued retry at ceiling leaves mission unchanged');
   PERFORM pg_temp.assert_true(NOT EXISTS(SELECT 1 FROM public.afe_agent_events WHERE mission_id=mission),'queued retry at ceiling writes no final event');
-END $;
+END $$;
 
-DO $
+DO $$
 DECLARE
   w uuid := '11111111-1111-1111-1111-111111111111';
   mission uuid := '22222222-2222-2222-2222-222222222232';
@@ -180,9 +180,9 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM<>'invalid attempt' THEN RAISE; END IF;
   END;
-END $;
+END $$;
 
-DO $
+DO $$
 DECLARE
   w uuid := '11111111-1111-1111-1111-111111111111';
   agent uuid := 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
