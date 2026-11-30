@@ -123,7 +123,8 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   const recommendations = strings(result.next_steps).length ? strings(result.next_steps) : strings(submittedPayload.next_steps);
   const reviewVerdict = text(input.independentReview?.verdict) || "not_available";
   const humanDecisionStatus = text(input.humanDecision?.status) || "pending_or_missing";
-  const allExpectedResultsDone = expectedIds.length > 0 && missingTaskResultIds.length === 0 && expectedIds.every(id => resultById.get(id)?.status === "done" && Number(resultById.get(id)?.progressPercent) === 100 && text(resultById.get(id)?.deliverable).trim().length >= 20);
+  const reportTaskResultById = new Map(taskResults.map(item => [item.taskId,item]));
+  const allExpectedResultsDone = expectedIds.length > 0 && missingTaskResultIds.length === 0 && expectedIds.every(id => reportTaskResultById.get(id)?.status === "done" && Number(reportTaskResultById.get(id)?.progressPercent) === 100 && text(reportTaskResultById.get(id)?.deliverable).trim().length >= 20);
   const allOperationalTasksDone = tasks.length > 0 && tasks.every(task => task.status === "done");
   const missionCompleted = mission.status === "completed";
   const reviewAccepted = reviewVerdict === "accepted";
