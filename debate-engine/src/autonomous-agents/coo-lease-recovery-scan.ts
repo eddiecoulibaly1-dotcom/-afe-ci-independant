@@ -1,6 +1,6 @@
 import type { LeaseRecoveryEventRow, LeaseRecoveryMissionRow } from "./coo-lease-recovery-reconciliation.js";
 
-export type LeaseRecoveryEvidenceFetcher = (path: string) => Promise<Array<Record<string, unknown>>>;
+export type LeaseRecoveryEvidenceFetcher = (path: string) => Promise<unknown[]>;
 
 export type BoundedLeaseRecoveryEvidence = {
   events: LeaseRecoveryEventRow[];
@@ -19,7 +19,7 @@ function clampInteger(value: number | undefined, fallback: number, min: number, 
   return Number.isInteger(value) ? Math.max(min, Math.min(max, value as number)) : fallback;
 }
 
-async function readPages<T extends Record<string, unknown>>(
+async function readPages<T>(
   fetchPage: LeaseRecoveryEvidenceFetcher,
   basePath: string,
   pageSize: number,
