@@ -27,5 +27,6 @@ test.after(() => {
 test("E13.69: COO readiness and health expose worker scheduling mode", () => {
   assert.match(server, /cooRpc:"ready",workerMode:cooWorkerMode\(\)/);
   assert.match(server, /cooRpc:"not_ready",workerMode:cooWorkerMode\(\)/);
-  assert.match(server, /worker:workerConfigured\?"configured":"missing_configuration",workerMode:cooWorkerMode\(\),workerConfigured/);
+  assert.match(server, /workerMode:cooWorkerMode\(\),workerExecutionAllowed:cooWorkerExecutionAllowed\(\),worker:workerConfigured\?/);
+  assert.match(server, /worker:workerConfigured\?"configured":"missing_configuration",workerMode:cooWorkerMode\(\),workerExecutionAllowed:cooWorkerExecutionAllowed\(\),workerConfigured/);
 });
