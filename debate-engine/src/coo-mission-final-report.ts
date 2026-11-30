@@ -49,7 +49,7 @@ function listFrom(value: unknown): Array<Record<string, unknown>> {
   return objectArray(value);
 }
 function normalizeEvidenceText(value: unknown): string {
-  return text(value).toLowerCase().normalize("NFD").replace(/\\p{Diacritic}/gu,"").replace(/[^a-z0-9]+/g," ").trim();
+  return text(value).toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu,"").replace(/[^a-z0-9]+/g," ").trim();
 }
 function compareSubmissionPayload(result: Record<string,unknown>, payload: Record<string,unknown>, rawTaskResults: Record<string,unknown>[], eventTaskDeliverables: Record<string,unknown>[]): string[] {
   const issues:string[]=[];
