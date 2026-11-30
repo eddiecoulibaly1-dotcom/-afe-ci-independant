@@ -107,7 +107,8 @@ test("worker retry paths cannot overwrite a mission paused by dependency control
  const source=await readFile(workerUrl,"utf8");
  assert.ok(source.includes("&status=eq.running&select=attempt_count,max_attempts"));
  assert.ok(source.includes("&status=eq.running&lease_expires_at=gt."));
- assert.match(source,/if\(!saved\.length\)return false/);
+ assert.ok(source.includes("rpc/record_afe_agent_mission_retry_transition_atomic"));
+ assert.match(source,/if\(!transition\?\.committed\)/);
 });
 
 test("COO supervision exposes workspace-scoped worker and dependency health",async()=>{
