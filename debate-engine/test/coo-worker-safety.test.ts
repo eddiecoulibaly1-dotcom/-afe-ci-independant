@@ -36,6 +36,14 @@ test("global and workspace worker entrypoints gate execution before database RPC
   const workspaceGuard = worker.indexOf("isCooWorkerExecutionAllowed", workspaceStart);
   const workspaceReaper = worker.indexOf("reap_expired_afe_agent_mission_leases", workspaceStart);
   assert.ok(workspaceStart >= 0 && workspaceGuard > workspaceStart && workspaceGuard < workspaceReaper);
-  assert.match(platform, /workerExecutionAllowed:\s*cooWorkerExecutionAllowed\(\)/);
+  assert.match(platform, /export function cooWorkerExecutionAllowed\(\)/);
+  const executeStart = platform.indexOf('resource === "execute-next"');
+  const executeGate = platform.indexOf("cooWorkerExecutionAllowed()", executeStart);
+  const executeWorker = platform.indexOf("runAgentWorkerForWorkspace(workspaceId)", executeStart);
+  assert.ok(executeStart >= 0 && executeGate > executeStart && executeGate < executeWorker);
+  const recoverStart = platform.indexOf('p[6] === "recover"');
+  const recoverGate = platform.indexOf("cooWorkerExecutionAllowed()", recoverStart);
+  const recoverRpc = platform.indexOf("reap_expired_afe_agent_mission_leases", recoverStart);
+  assert.ok(recoverStart >= 0 && recoverGate > recoverStart && recoverGate < recoverRpc);
   assert.match(server, /workerExecutionAllowed:\s*cooWorkerExecutionAllowed\(\)/);
 });
