@@ -6,6 +6,7 @@ import { reviewMissionEvidence } from "./review.js";
 import { reviewMissionSemantics } from "./semantic-review.js";
 import { classifyRetryFailure, computeRetryDelaySeconds } from "./retry-policy.js";
 import { detectRetryAuditScanTruncation } from "./retry-audit-scan-completeness.js";
+import { fetchBoundedPages } from "./retry-audit-scan-pagination.js";
 import { createRetryTransitionId, classifyRetryTransitionState } from "./retry-transition-integrity.js";
 import { reconcileLeaseRecoveryEvidence } from "./coo-lease-recovery-reconciliation.js";
 import { fetchBoundedLeaseRecoveryEvidence, summarizeLeaseRecoveryScan } from "./coo-lease-recovery-scan.js";
@@ -207,22 +208,55 @@ async function recordIncompleteDeliberation(claim:Claim,deliberation:any):Promis
  }
  return !terminal;
 }
+const RETRY_AUDIT_SCAN_PAGE_SIZES = { intents: 50, relatedEvents: 100, missions: 100 } as const;
+const RETRY_AUDIT_SCAN_MAX_ROWS = { intents: 250, relatedEvents: 1000, missions: 500 } as const;
+async function fetchRetryAuditPage<T>(path:string,offset:number,limit:number):Promise<T[]>{
+ const end=offset+limit-1;
+ return db<T[]>(path,{headers:{"Range":offset+"-"+end,"Range-Unit":"items"}});
+}
+function chunkRetryAuditValues(values:string[],size:number):string[][]{
+ const chunks:string[][]=[];
+ for(let i=0;i<values.length;i+=size)chunks.push(values.slice(i,i+size));
+ return chunks;
+}
 async function inspectRetryTransitionAuditGaps(){
  const cutoff=new Date(Date.now()-24*60*60*1000).toISOString();
- const intents=await db<any[]>("afe_agent_events?event_type=eq.mission.retry_transition_intent&created_at=gte."+encodeURIComponent(cutoff)+"&order=created_at.desc&limit=50&select=workspace_id,mission_id,payload");
+ const intentPath="afe_agent_events?event_type=eq.mission.retry_transition_intent&created_at=gte."+encodeURIComponent(cutoff)+"&order=created_at.desc,id.desc&select=id,workspace_id,mission_id,payload";
+ const intentScan=await fetchBoundedPages((offset,limit)=>fetchRetryAuditPage<any>(intentPath,offset,limit),{pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES.intents,maxRows:RETRY_AUDIT_SCAN_MAX_ROWS.intents});
+ const intentBound=detectRetryAuditScanTruncation({intents:intentScan.rows.length,relatedEvents:0,missions:0});
+ if(!intentScan.complete||intentBound.incomplete)return {findings:[],incomplete:true,sources:["intents"]};
+ const intents=intentScan.rows;
  if(!intents.length)return {findings:[],incomplete:false,sources:[]};
- const intentBound=detectRetryAuditScanTruncation({intents:intents.length,relatedEvents:0,missions:0});
- if(intentBound.incomplete)return {findings:[],incomplete:true,sources:intentBound.sources};
  const missionIds=Array.from(new Set(intents.map(x=>String(x.mission_id)).filter(Boolean)));
  const workspaceIds=Array.from(new Set(intents.map(x=>String(x.workspace_id)).filter(Boolean)));
  if(!missionIds.length||!workspaceIds.length)return {findings:[],incomplete:true,sources:["intents"]};
  const inList=(values:string[])=>"in.("+values.map(encodeURIComponent).join(",")+")";
- const related=await db<any[]>("afe_agent_events?mission_id="+inList(missionIds)+"&workspace_id="+inList(workspaceIds)+"&event_type=in.(mission.retry_scheduled,mission.failed,mission.deliberation_incomplete,mission.retry_transition_aborted)&limit=250&select=workspace_id,mission_id,event_type,payload");
- const relatedBound=detectRetryAuditScanTruncation({intents:intents.length,relatedEvents:related.length,missions:0});
- if(relatedBound.incomplete)return {findings:[],incomplete:true,sources:relatedBound.sources};
- const missions=await db<any[]>("afe_agent_missions?id="+inList(missionIds)+"&workspace_id="+inList(workspaceIds)+"&limit=100&select=id,workspace_id,status,attempt_count,failure_code,run_after");
- const missionBound=detectRetryAuditScanTruncation({intents:intents.length,relatedEvents:related.length,missions:missions.length});
- if(missionBound.incomplete)return {findings:[],incomplete:true,sources:missionBound.sources};
+ const missionChunks=chunkRetryAuditValues(missionIds,50);
+ const workspaceChunks=chunkRetryAuditValues(workspaceIds,50);
+ const related:any[]=[];
+ for(const workspaceChunk of workspaceChunks){
+  for(const missionChunk of missionChunks){
+   const remaining=RETRY_AUDIT_SCAN_MAX_ROWS.relatedEvents-related.length;
+   if(remaining<=0)return {findings:[],incomplete:true,sources:["related_events"]};
+   const relatedPath="afe_agent_events?mission_id="+inList(missionChunk)+"&workspace_id="+inList(workspaceChunk)+"&event_type=in.(mission.retry_scheduled,mission.failed,mission.deliberation_incomplete,mission.retry_transition_aborted)&order=created_at.asc,id.asc&select=id,workspace_id,mission_id,event_type,payload";
+   const page=await fetchBoundedPages((offset,limit)=>fetchRetryAuditPage<any>(relatedPath,offset,limit),{pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES.relatedEvents,maxRows:remaining});
+   related.push(...page.rows);
+   const relatedBound=detectRetryAuditScanTruncation({intents:intents.length,relatedEvents:related.length,missions:0});
+   if(!page.complete||relatedBound.incomplete)return {findings:[],incomplete:true,sources:["related_events"]};
+  }
+ }
+ const missionRows:any[]=[];
+ for(const workspaceChunk of workspaceChunks){
+  for(const missionChunk of missionChunks){
+   const remaining=RETRY_AUDIT_SCAN_MAX_ROWS.missions-missionRows.length;
+   if(remaining<=0)return {findings:[],incomplete:true,sources:["missions"]};
+   const missionPath="afe_agent_missions?id="+inList(missionChunk)+"&workspace_id="+inList(workspaceChunk)+"&order=id.asc&select=id,workspace_id,status,attempt_count,failure_code,run_after";
+   const page=await fetchBoundedPages((offset,limit)=>fetchRetryAuditPage<any>(missionPath,offset,limit),{pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES.missions,maxRows:remaining});
+   missionRows.push(...page.rows);
+   const missionBound=detectRetryAuditScanTruncation({intents:intents.length,relatedEvents:related.length,missions:missionRows.length});
+   if(!page.complete||missionBound.incomplete)return {findings:[],incomplete:true,sources:["missions"]};
+  }
+ }
  const finalTypes=new Set(["mission.retry_scheduled","mission.failed","mission.deliberation_incomplete"]);
  const findings:any[]=[];
  const seenTransitions=new Set<string>();
@@ -233,7 +267,7 @@ async function inspectRetryTransitionAuditGaps(){
   seenTransitions.add(transitionId);
   const matching=related.filter(e=>e.workspace_id===intentEvent.workspace_id&&e.mission_id===intentEvent.mission_id&&String(e.payload?.transitionId??"")===transitionId);
   if(matching.some(e=>finalTypes.has(e.event_type)||e.event_type==="mission.retry_transition_aborted"))continue;
-  const mission=missions.find(m=>m.workspace_id===intentEvent.workspace_id&&m.id===intentEvent.mission_id);
+  const mission=missionRows.find(m=>m.workspace_id===intentEvent.workspace_id&&m.id===intentEvent.mission_id);
   const state=classifyRetryTransitionState(payload,mission);
   if(state==="not_committed")continue;
   findings.push({transitionId,missionId:intentEvent.mission_id,workspaceId:intentEvent.workspace_id,attempt:payload.attempt,failureCode:payload.failureCode,state,plannedStatus:payload.plannedStatus,observedStatus:mission?.status??"missing"});
