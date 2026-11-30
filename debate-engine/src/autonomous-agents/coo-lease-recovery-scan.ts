@@ -73,7 +73,7 @@ export async function fetchBoundedLeaseRecoveryEvidence(
   options: BoundedLeaseRecoveryEvidenceOptions = {},
 ): Promise<BoundedLeaseRecoveryEvidence> {
   const pageSize = clampInteger(options.pageSize, 100, 1, 100);
-  const maxPages = clampInteger(options.maxPages, 3, 1, 5);
+  const maxPages = clampInteger(options.maxPages, 2, 1, 3);
   const since = new Date((options.now ?? Date.now()) - 24 * 60 * 60 * 1000).toISOString();
   const encodedSince = encodeURIComponent(since);
 
@@ -86,13 +86,12 @@ export async function fetchBoundedLeaseRecoveryEvidence(
   ]);
 
   const missionIds = Array.from(new Set(eventScan.rows.map((event) => String(event.mission_id)).filter(Boolean)));
-  const linkedMissions: LeaseRecoveryMissionRow[] = [];
-  for (let offset = 0; offset < missionIds.length; offset += pageSize) {
-    const chunk = missionIds.slice(offset, offset + pageSize);
+  const linkedChunks: string[][] = [];
+  for (let offset = 0; offset < missionIds.length; offset += pageSize) linkedChunks.push(missionIds.slice(offset, offset + pageSize));
+  const linkedMissions = (await Promise.all(linkedChunks.map(async (chunk) => {
     const path = "afe_agent_missions?id=in.(" + chunk.join(",") + ")&select=id,workspace_id,status,attempt_count,max_attempts,failure_code,run_after,updated_at&limit=" + pageSize;
-    const rows = await fetchPage(path) as LeaseRecoveryMissionRow[];
-    linkedMissions.push(...(rows ?? []));
-  }
+    return await fetchPage(path) as LeaseRecoveryMissionRow[];
+  }))).flat().filter(Boolean);
 
   const missionMap = new Map<string, LeaseRecoveryMissionRow>();
   for (const mission of [...linkedMissions, ...recentMissionScan.rows]) missionMap.set(mission.id, mission);
