@@ -173,3 +173,45 @@ test("E14.20: exact mission row cap suppresses findings after bounded related-ev
   assert.equal(result.queryStats.bySource.missions, 5);
   assert.equal(result.queryStats.total, 7);
 });
+
+
+test("E14.21: duplicate intent evidence with one transition ID produces a single finding", async () => {
+  const intents = [makeIntent("tx-duplicate"), makeIntent("tx-duplicate")];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents, related_events: [], missions: missionState }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].transitionId, "tx-duplicate");
+});
+
+test("E14.21: final audit event from another workspace cannot suppress an in-scope finding", async () => {
+  const intent = makeIntent("tx-cross-workspace-event");
+  const foreignFinalEvent = {
+    id: "foreign-final",
+    workspace_id: "workspace-other",
+    mission_id: missionId,
+    event_type: "mission.retry_scheduled",
+    payload: { transitionId: "tx-cross-workspace-event" },
+  };
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [intent], related_events: [foreignFinalEvent], missions: missionState }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].state, "committed");
+});
+
+test("E14.21: mission state from another workspace cannot confirm a retry transition", async () => {
+  const foreignMission = { ...missionState[0], workspace_id: "workspace-other" };
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("tx-cross-workspace-mission")], related_events: [], missions: [foreignMission] }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].state, "diverged");
+  assert.equal(result.findings[0].observedStatus, "missing");
+});
