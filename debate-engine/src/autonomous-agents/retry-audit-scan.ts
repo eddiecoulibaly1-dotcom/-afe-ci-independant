@@ -193,15 +193,24 @@ export async function scanRetryTransitionAuditGaps(
     signaturesByTransition.set(transitionId, signature);
   }
 
-  const missionIds = Array.from(new Set(intents.map(x => x.mission_id)));
   const workspaceIds = Array.from(new Set(intents.map(x => x.workspace_id)));
   const inList = (values: string[]) => "in.(" + values.map(encodeURIComponent).join(",") + ")";
-  const missionChunks = chunkValues(missionIds, 50);
-  const workspaceChunks = chunkValues(workspaceIds, 50);
+  // Keep mission IDs paired with their owning workspace chunk. A global Cartesian
+  // product of workspace and mission chunks creates empty cross-scope queries.
+  const workspaceMissionGroups = chunkValues(workspaceIds, 50)
+    .map(workspaceChunk => {
+      const workspaceSet = new Set(workspaceChunk);
+      const scopedMissionIds = Array.from(new Set(
+        intents.filter(intent => workspaceSet.has(intent.workspace_id)).map(intent => intent.mission_id),
+      ));
+      return { workspaceChunk, missionChunks: chunkValues(scopedMissionIds, 50) };
+    })
+    .filter(group => group.missionChunks.length > 0);
 
   const relatedEvents: any[] = [];
-  for (const workspaceChunk of workspaceChunks) {
-    for (const missionChunk of missionChunks) {
+  for (const group of workspaceMissionGroups) {
+    for (const missionChunk of group.missionChunks) {
+      const workspaceChunk = group.workspaceChunk;
       const remaining = maxRows.relatedEvents - relatedEvents.length;
       if (remaining <= 0) return incomplete("related_events", "row_limit_reached");
       const relatedPath =
@@ -226,8 +235,9 @@ export async function scanRetryTransitionAuditGaps(
   if (!relatedEvents.every(validateRelatedRetryEventEvidence)) return incomplete("related_events", "invalid_evidence");
 
   const missionRows: any[] = [];
-  for (const workspaceChunk of workspaceChunks) {
-    for (const missionChunk of missionChunks) {
+  for (const group of workspaceMissionGroups) {
+    for (const missionChunk of group.missionChunks) {
+      const workspaceChunk = group.workspaceChunk;
       const remaining = maxRows.missions - missionRows.length;
       if (remaining <= 0) return incomplete("missions", "row_limit_reached");
       const missionPath =
