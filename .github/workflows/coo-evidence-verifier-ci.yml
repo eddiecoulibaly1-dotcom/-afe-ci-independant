@@ -5,8 +5,8 @@ on:
     branches:
       - fix/coo-manifest-verifier-e13-73
       - fix/coo-evidence-uniqueness-e13-74
-      - fix/coo-evidence-uniqueness-e13-74
       - fix/coo-orphan-csv-validation-e13-75
+      - fix/coo-evidence-timestamps-e13-76
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
@@ -22,8 +22,11 @@ on:
       - feature/autonomous-organization-v1
       - fix/coo-local-verifier-utf8-e13-72
       - fix/coo-manifest-verifier-e13-73
+      - fix/coo-orphan-csv-validation-e13-75
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
+      - debate-engine/src/coo-evidence-export-browser-validation.ts
+      - debate-engine/test/coo-evidence-export-browser-validation-*.test.ts
       - debate-engine/src/coo-platform.ts
       - debate-engine/test/coo-local-verifier-*.test.ts
       - debate-engine/package.json
