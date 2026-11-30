@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/coo-retry-atomicity-harness-e14-02
+      - fix/coo-lease-reaper-concurrency-e14-03
   pull_request:
     branches:
       - feature/autonomous-organization-v1
