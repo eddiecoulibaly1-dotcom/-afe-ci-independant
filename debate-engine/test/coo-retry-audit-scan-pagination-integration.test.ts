@@ -24,10 +24,10 @@ test("E14.17: incomplete scans suppress findings and worker remains read-only be
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.ts", import.meta.url), "utf8");
   assert.match(scanner, /incomplete:\\s*true/);
-  assert.match(scanner, /findings:\[\]/);
+  assert.match(scanner, /findings:\\s*\\[\\]/);
   assert.match(scanner, /row_limit_reached/);
   assert.match(scanner, /query_failed/);
-  assert.match(scanner, /workspace_id===intentEvent\.workspace_id&&event\.mission_id===intentEvent\.mission_id/);
+  assert.match(scanner, /workspace_id\\s*===\\s*intentEvent\\.workspace_id\\s*&&\\s*event\\.mission_id\\s*===\\s*intentEvent\\.mission_id/);
   assert.doesNotMatch(scanner, /method:"POST"|method:"PATCH"/);
   const handler = worker.indexOf("export async function handleAgentWorker");
   const gate = worker.indexOf("isCooWorkerExecutionAllowed(process.env.VERCEL_ENV,process.env.COO_PREVIEW_DB_ISOLATED)", handler);
@@ -42,7 +42,7 @@ test("E14.18: scanner query budget and telemetry stay source-only and minimized"
   assert.match(scanner, /budget\.consume\(source\)/);
   assert.match(scanner, /query_budget_exhausted/);
   assert.match(scanner, /query_failed/);
-  assert.match(scanner, /queryStats:budget\.snapshot\(\)/);
+  assert.match(scanner, /queryStats:\\s*budget\\.snapshot\\(\\)/);
   assert.match(budget, /DEFAULT_RETRY_AUDIT_SCAN_QUERY_BUDGET/);
   assert.match(worker, /COO_RETRY_AUDIT_SCAN_SUMMARY/);
   assert.match(worker, /queryCount:auditScan\.queryStats\.total/);
