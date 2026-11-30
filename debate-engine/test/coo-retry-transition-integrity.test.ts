@@ -79,9 +79,10 @@ test("retry audit scanner paginates bounded sources and remains read-only behind
   assert.match(scan, /order=id.asc/);
   assert.match(scan, /missionChunks/);
   assert.match(scan, /workspaceChunks/);
-  assert.match(scan, /if\(!intentScan.complete\|\|intentBound.incomplete\)return \{findings:\[\],incomplete:true/);
-  assert.match(scan, /if\(!page.complete\|\|relatedBound.incomplete\)return \{findings:\[\],incomplete:true/);
-  assert.match(scan, /if\(!page.complete\|\|missionBound.incomplete\)return \{findings:\[\],incomplete:true/);
+  assert.match(scan, /const incomplete=.*findings:\\[\\],incomplete:true,sources:\\[source\\]/);
+  assert.match(scan, /return incomplete\\("intents","row_limit_reached"\\)/);
+  assert.match(scan, /return incomplete\\("related_events","row_limit_reached"\\)/);
+  assert.match(scan, /return incomplete\\("missions","row_limit_reached"\\)/);
   assert.match(scan, /seenTransitions=new Set/);
   assert.match(scan, /mission.retry_transition_aborted/);
   assert.doesNotMatch(scan, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
