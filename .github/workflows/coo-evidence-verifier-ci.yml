@@ -11,6 +11,7 @@ on:
       - fix/coo-csv-canonicalization-e13-78
       - fix/coo-csv-multiline-e13-79
       - fix/coo-csv-empty-records-e13-80
+      - fix/coo-csv-formula-risk-e13-81
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
@@ -33,6 +34,7 @@ on:
       - fix/coo-csv-canonicalization-e13-78
       - fix/coo-csv-multiline-e13-79
       - fix/coo-csv-empty-records-e13-80
+      - fix/coo-csv-formula-risk-e13-81
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
       - debate-engine/src/coo-evidence-export-browser-validation.ts
