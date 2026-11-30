@@ -304,7 +304,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /completedWithIncompleteTasks = completed\.filter/);
   assert.match(reporting, /completedVerified = completed\.filter/);
   assert.match(source, /completedVerifiedMissions: completedVerifiedMissionCount/);
-  assert.match(source, /completedUnverifiedMissions: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length/);
+  assert.match(source, /completedUnverifiedMissions: dataQuality\.unverifiedCompletedMissionCount/);
   assert.match(reporting, /completedWithIncompleteTasks: completedWithIncompleteTasks\.map/);
   assert.match(reporting, /ne correspond pas au nombre de missions affectées/);
 });
@@ -312,7 +312,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
 test("COO report regeneration preserves archived snapshots and uses exact period idempotency", async () => {
   const source = await readFile(platformUrl, "utf8");
   assert.ok(source.includes("buildCooReportIdempotencyKey(reportType, periodStart, periodEnd)"));
-  assert.ok(source.includes("schemaVersion: 3"));
+  assert.ok(source.includes("schemaVersion: 5"));
   assert.equal(source.includes("Rebuild an existing period report with the corrected reconciliation logic"), false);
   assert.equal(source.includes("report_content: reportContent, period_start: periodStart, period_end: periodEnd, generated_by:"), false);
 });
@@ -547,4 +547,121 @@ test("COO alert reopening invalidates stale closure evidence so a fresh proof is
   const source = await readFile(platformUrl, "utf8");
   assert.match(source, /evidence_reference: "", resolution_summary: "", verification_note: ""/);
   assert.match(source, /patch\.evidence_reference = ""; patch\.resolution_summary = ""; patch\.verification_note = ""/);
+});
+
+
+test("completed missions without verified task evidence generate critical closure-integrity alerts", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const reporting = await readFile(reportingUrl, "utf8");
+  assert.match(reporting, /export function getMissionClosureIntegrityIssue/);
+  assert.match(source, /mission-unverified-closure:/);
+  assert.match(source, /mission_unverified_closure/);
+  assert.match(source, /alert\.alert_type === "mission_unverified_closure"/);
+  assert.match(source, /isMissionClosureVerified\(m, tasksByMission\.get\(m\.id\) \?\? \[\]\)/);
+  assert.match(reporting, /missing_review/);
+  assert.match(reporting, /missing_coo_decision/);
+  assert.match(source, /décision de clôture DG\/COO autorisée, datée et attribuée/);
+});
+
+test("COO reports and overview separate administrative closure from verified execution and deliverable review", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const reporting = await readFile(reportingUrl, "utf8");
+  assert.match(reporting, /administrativeMissionClosureRate/);
+  assert.match(reporting, /verifiedOperationalCompletionRate/);
+  assert.match(reporting, /completedMissionVerificationRate/);
+  assert.match(reporting, /taskEvidenceCompletenessRate/);
+  assert.match(reporting, /deliverableVerificationRate/);
+  assert.match(source, /Clôture administrative des missions/);
+  assert.match(source, /Clôture opérationnelle vérifiée/);
+  assert.match(source, /Vérification des livrables/);
+  assert.match(source, /Clôture admin\./);
+  assert.match(source, /Clôture vérifiée/);
+  assert.match(source, /Livrables vérifiés/);
+  assert.match(source, /Terminées non vérifiées/);
+  assert.match(source, /verifiedMissionCompletionRate/);
+});
+
+test("COO stagnation detector is integrated into workspace alerts, dashboard risk metrics and executive reports", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const detector = await readFile(new URL("../src/coo-stagnation.ts", import.meta.url), "utf8");
+  for (const contract of [
+    'detectCooStagnation(missions, tasks, activityEvents, now)',
+    'mission_stagnation_data_quality',
+    'task_stagnation_data_quality',
+    'stagnantMissions: stagnantMissionIds.size',
+    'stagnantTasks: stagnantTaskIds.size',
+    'stagnationDataQualityFindings',
+    'mission_stagnation',
+    'task_stagnation'
+  ]) assert.ok(source.includes(contract), "Missing COO stagnation integration: " + contract);
+  for (const contract of ['mission-stagnation:', 'task-stagnation:']) assert.ok(detector.includes(contract), "Missing stable finding key: " + contract);
+  for (const contract of [
+    'runningMissionMinutes: 60',
+    'queuedMissionMinutes: 120',
+    'inProgressTaskMinutes: 60',
+    'assignedTodoTaskMinutes: 120',
+    'blockedTaskMinutes: 240',
+    'paused/waiting_approval and terminal states are intentionally excluded',
+    'unassigned todo task'
+  ]) assert.ok(detector.includes(contract), "Missing stagnation policy contract: " + contract);
+  assert.match(source, /Missions stagnantes/);
+  assert.match(source, /Tâches stagnantes/);
+  assert.match(source, /stagnation détectée/);
+});
+
+test("COO mission dossier exposes a separate structured final-report contract with evidence and completeness gates", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+  const reportModule = await readFile(new URL("../src/coo-mission-final-report.ts", import.meta.url), "utf8");
+  for (const contract of [
+    'buildCooMissionFinalReport({ mission, tasks, events, independentReview: latestReview, humanDecision, traceId:',
+    'missionFinalReport, canValidate',
+    'finalReportPanel',
+    'Rapport final de mission',
+    'Contrat de mission distinct du rapport opérationnel du COO'
+  ]) assert.ok(source.includes(contract), "Missing mission final-report UI/API contract: " + contract);
+  for (const contract of [
+    'risks:{type:"array"',
+    'next_steps:{type:"array"',
+    'assumptions:{type:"array"',
+    '...output,coo_review',
+    'p_mission_result:output'
+  ]) assert.ok(worker.includes(contract), "Missing worker result field persistence contract: " + contract);
+  for (const contract of [
+    'reportType: "mission_final_report"',
+    'closureVerified',
+    'missingTaskResultIds',
+    'independentReviewAccepted',
+    'humanDecisionAccepted',
+    'provenance'
+  ]) assert.ok(reportModule.includes(contract), "Missing final-report completeness contract: " + contract);
+});
+
+test("COO mission final report integrates mandatory request compliance mapping and UI gate", async () => {
+  const reportModule = await readFile(new URL("../src/coo-mission-final-report.ts", import.meta.url), "utf8");
+  const complianceModule = await readFile(new URL("../src/coo-requirement-compliance.ts", import.meta.url), "utf8");
+  const source = await readFile(platformUrl, "utf8");
+  for (const contract of ["buildCooRequirementCompliance","compliance.complete","mandatoryRequirementsSatisfied","missingMandatoryRequirementIds","partialMandatoryRequirementIds"]) {
+    assert.ok(reportModule.includes(contract), "Missing report compliance gate: "+contract);
+  }
+  for (const contract of ["acceptance_criterion","task_acceptance_criterion","mission_objective","missingMandatoryIds","partialMandatoryIds","mission_deliverable","task_deliverable"]) {
+    assert.ok(complianceModule.includes(contract), "Missing requirement mapping contract: "+contract);
+  }
+  assert.match(source,/Conformité aux exigences obligatoires/);
+  assert.match(source,/Exigences obligatoires/);
+  assert.match(source,/Manquantes/);
+});
+
+test("COO mission final report structural QA gates are integrated with UI and verified-closure predicate", async () => {
+  const reportModule = await readFile(new URL("../src/coo-mission-final-report.ts", import.meta.url), "utf8");
+  const qualityModule = await readFile(new URL("../src/coo-mission-report-quality.ts", import.meta.url), "utf8");
+  const source = await readFile(platformUrl, "utf8");
+  for (const contract of ["evaluateCooMissionReportQuality","quality.blockingCount === 0","qualityReadyForReview","qualityBlockingCount","qualityWarningCount"]) {
+    assert.ok(reportModule.includes(contract), "Missing final-report QA gate: "+contract);
+  }
+  for (const contract of ["summary_insufficient","analysis_insufficient","duplicate_deliverables","task_results_missing","task_result_duplicate","task_done_progress_mismatch","task_done_deliverable_missing","mandatory_requirements_unmet"]) {
+    assert.ok(qualityModule.includes(contract), "Missing structural QA check: "+contract);
+  }
+  assert.match(source,/Contrôle qualité structurel/);
+  assert.match(source,/Anomalies bloquantes/);
 });
