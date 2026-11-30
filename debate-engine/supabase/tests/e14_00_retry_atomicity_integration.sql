@@ -213,8 +213,7 @@ BEGIN
     (retry_mission,w,agent,'running','33333333-3333-3333-3333-333333333340',now()-interval '1 minute',1,3,now()),
     (terminal_mission,w,agent,'running','33333333-3333-3333-3333-333333333341',now()-interval '1 minute',3,3,now());
   SELECT count(*) INTO expired_before FROM public.afe_agent_missions m WHERE m.workspace_id=w AND m.status='running' AND m.lease_expires_at<now();
-  RAISE NOTICE 'E14.00 reaper fixture: rows=%, expired=%, now=%, leases=%', (SELECT count(*) FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)), expired_before, now(), (SELECT string_agg(lease_expires_at::text, ',') FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission));
-  PERFORM pg_temp.assert_true(expired_before=2,format('fixture expired count=%s; rows=%s; statuses=%s; leases=%s; now=%s',expired_before,(SELECT count(*) FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)),(SELECT string_agg(status, ',') FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)),(SELECT string_agg(lease_expires_at::text, ',') FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)),now()));
+  PERFORM pg_temp.assert_true(expired_before=2,'reaper test workspace contains exactly two expired running missions');
   reaped:=public.reap_expired_afe_agent_mission_leases(w,50);
   PERFORM pg_temp.assert_true(reaped=2,'lease reaper processed both expired rows in the isolated workspace');
   SELECT * INTO retry_state FROM public.afe_agent_missions WHERE id=retry_mission;
