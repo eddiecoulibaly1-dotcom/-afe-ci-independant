@@ -88,6 +88,7 @@ function missionEligible(status: string): { threshold: number; state: string } |
   return null;
 }
 function taskEligible(task: CooStagnationTask): { threshold: number; state: string } | null {
+  // Unassigned todo tasks are excluded from pickup-stagnation alerts.
   if (task.status === "in_progress") return { threshold: DEFAULT_COO_STAGNATION_POLICY.inProgressTaskMinutes, state: task.status };
   if (task.status === "todo" && (task.assigned_agent_id || task.assigned_user_id)) return { threshold: DEFAULT_COO_STAGNATION_POLICY.assignedTodoTaskMinutes, state: task.status };
   if (task.status === "blocked") return { threshold: DEFAULT_COO_STAGNATION_POLICY.blockedTaskMinutes, state: task.status };
