@@ -55,6 +55,7 @@ function validateRetryIntentEvidence(
   scanStartedAt: Date,
 ): boolean {
   if (!isRecord(row) || typeof row.id !== "string" || !row.id.trim()) return false;
+  if (typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at))) return false;
   if (typeof row.workspace_id !== "string" || !row.workspace_id.trim()) return false;
   if (typeof row.mission_id !== "string" || !row.mission_id.trim()) return false;
   if (!isRecord(row.payload)) return false;
@@ -71,14 +72,16 @@ function validateRetryIntentEvidence(
   if (typeof payload.retryable !== "boolean") return false;
 
   const runAfter = Date.parse(payload.plannedRunAfter);
+  const intentCreatedAt = Date.parse(row.created_at);
+  if (intentCreatedAt > scanStartedAt.getTime()) return false;
   if (payload.plannedStatus === "queued") {
     return payload.retryable === true &&
       (payload.finalEventType === "mission.retry_scheduled" || payload.finalEventType === "mission.deliberation_incomplete") &&
       (payload.attempt as number) < (payload.maxAttempts as number) &&
-      runAfter > scanStartedAt.getTime();
+      runAfter > intentCreatedAt;
   }
   return payload.finalEventType === "mission.failed" &&
-    runAfter <= scanStartedAt.getTime() &&
+    runAfter <= intentCreatedAt &&
     (payload.retryable === false || (payload.attempt as number) >= (payload.maxAttempts as number));
 }
 
@@ -133,7 +136,7 @@ export async function scanRetryTransitionAuditGaps(
   const intentsPath =
     "afe_agent_events?event_type=eq.mission.retry_transition_intent&created_at=gte." +
     encodeURIComponent(cutoff) + "&created_at=lte." + upperBound +
-    "&order=created_at.desc,id.desc&select=id,workspace_id,mission_id,payload";
+    "&order=created_at.desc,id.desc&select=id,workspace_id,mission_id,created_at,payload";
   let intentScan;
   try {
     intentScan = await fetchSourcePages(intentsPath, "intents", pageSizes.intents, maxRows.intents);
