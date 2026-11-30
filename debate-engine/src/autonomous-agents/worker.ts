@@ -207,10 +207,12 @@ async function inspectRetryTransitionAuditGaps(){
  const missions=await db<any[]>("afe_agent_missions?id="+inList(missionIds)+"&workspace_id="+inList(workspaceIds)+"&limit=100&select=id,workspace_id,status,attempt_count,failure_code,run_after");
  const finalTypes=new Set(["mission.retry_scheduled","mission.failed","mission.deliberation_incomplete"]);
  const findings:any[]=[];
+ const seenTransitions=new Set<string>();
  for(const intentEvent of intents){
   const payload=intentEvent.payload??{};
   const transitionId=String(payload.transitionId??"");
-  if(!transitionId)continue;
+  if(!transitionId||seenTransitions.has(transitionId))continue;
+  seenTransitions.add(transitionId);
   const matching=related.filter(e=>e.workspace_id===intentEvent.workspace_id&&e.mission_id===intentEvent.mission_id&&String(e.payload?.transitionId??"")===transitionId);
   if(matching.some(e=>finalTypes.has(e.event_type)||e.event_type==="mission.retry_transition_aborted"))continue;
   const mission=missions.find(m=>m.workspace_id===intentEvent.workspace_id&&m.id===intentEvent.mission_id);
