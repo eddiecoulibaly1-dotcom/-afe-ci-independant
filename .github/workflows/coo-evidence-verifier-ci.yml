@@ -8,6 +8,7 @@ on:
       - fix/coo-orphan-csv-validation-e13-75
       - fix/coo-evidence-timestamps-e13-76
       - fix/coo-evidence-csv-grammar-e13-77
+      - fix/coo-csv-canonicalization-e13-78
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
