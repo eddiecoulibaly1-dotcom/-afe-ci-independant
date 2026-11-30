@@ -78,7 +78,7 @@ test("E14.13: unknown and prototype-sensitive anomaly codes are grouped without 
   assert.deepEqual(summary.anomalyCounts, { missing_recovery_event: 1, unknown: 4 });
   const serialized = JSON.stringify(summary);
   for (const rawKey of ["__proto__", "constructor", "prototype", "arbitrary-user-key"]) assert.equal(serialized.includes(rawKey), false);
-  assert.equal(Object.prototype.polluted, undefined);
+  assert.equal((Object.prototype as any).polluted, undefined);
 });
 
 test("E14.13: non-finite and negative telemetry numbers normalize to zero and large values clamp", () => {
