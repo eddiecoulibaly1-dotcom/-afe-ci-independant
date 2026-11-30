@@ -161,7 +161,8 @@ async function recordFailure(claim:Claim,error:unknown){
  const maxAttempts=Math.max(1,Number(current[0].max_attempts)||3);
  const terminal=!classification.retryable||attempt>=maxAttempts;
  const delay=computeRetryDelaySeconds(attempt,900,classification.retryAfterSeconds);
- const scheduledDelay=Math.max(delay,5);\n const plannedRunAfter=terminal?new Date(Date.now()-1000).toISOString():new Date(Date.now()+scheduledDelay*1000).toISOString();
+ const scheduledDelay=Math.max(delay,5);
+ const plannedRunAfter=terminal?new Date(Date.now()-1000).toISOString():new Date(Date.now()+scheduledDelay*1000).toISOString();
  const finalEventType=terminal?"mission.failed":"mission.retry_scheduled";
  const transitionId=createRetryTransitionId({workspaceId:claim.workspace_id,missionId:claim.mission_id,attempt,leaseToken:claim.lease_token,kind:"failure"});
  const auditPayload={transitionId,attempt,maxAttempts,error:message,failureCode:classification.code,retryable:classification.retryable,retryReason:classification.reason,next_delay_seconds:terminal?null:scheduledDelay,computed_delay_seconds:delay,retryAfterSeconds:classification.retryAfterSeconds??null,plannedStatus:terminal?"failed":"queued",plannedRunAfter,finalEventType};
@@ -186,7 +187,8 @@ async function recordIncompleteDeliberation(claim:Claim,deliberation:any):Promis
  const maxAttempts=Math.max(1,Number(current[0].max_attempts)||3);
  const terminal=attempt>=maxAttempts;
  const delay=computeRetryDelaySeconds(attempt,900);
- const scheduledDelay=Math.max(delay,5);\n const plannedRunAfter=terminal?new Date(Date.now()-1000).toISOString():new Date(Date.now()+scheduledDelay*1000).toISOString();
+ const scheduledDelay=Math.max(delay,5);
+ const plannedRunAfter=terminal?new Date(Date.now()-1000).toISOString():new Date(Date.now()+scheduledDelay*1000).toISOString();
  const finalEventType=terminal?"mission.failed":"mission.deliberation_incomplete";
  const transitionId=createRetryTransitionId({workspaceId:claim.workspace_id,missionId:claim.mission_id,attempt,leaseToken:claim.lease_token,kind:"deliberation_incomplete"});
  const auditPayload={transitionId,coverage,missing:coverage.missing??[],attempt,maxAttempts,terminal,retryable:!terminal,failureCode:"DELIBERATION_INCOMPLETE",next_delay_seconds:terminal?null:scheduledDelay,computed_delay_seconds:delay,plannedStatus:terminal?"failed":"queued",plannedRunAfter,finalEventType};
