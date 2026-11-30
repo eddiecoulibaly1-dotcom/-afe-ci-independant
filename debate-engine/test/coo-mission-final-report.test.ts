@@ -36,7 +36,7 @@ test("missing expected task result makes completeness incomplete and blocks veri
   const report = buildCooMissionFinalReport({ mission, tasks: taskRows, events: [], independentReview: acceptedReview, humanDecision: acceptedDecision });
   assert.equal(report.completeness.missingTaskResultIds[0], "t1");
   assert.equal(report.completeness.closureVerified, false);
-  assert.equal(report.status, "reviewed");
+  assert.equal(report.status, "incomplete");
 });
 test("review accepted but no human decision is not verified", () => {
   const report = buildCooMissionFinalReport({ mission: baseMission(), tasks: taskRows, events: [], independentReview: acceptedReview, humanDecision: null });
