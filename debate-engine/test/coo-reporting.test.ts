@@ -220,7 +220,7 @@ test("decision report includes mission-level summary, analysis, deliverables and
     }],
     [{ id: "task-1", mission_id: "mission-1", status: "done" }, { id: "task-2", mission_id: "mission-1", status: "done" }]
   );
-  assert.equal(report.analysisPerformed.length, 4);
+  assert.equal(report.analysisPerformed.length, 5);
   assert.ok(report.cashflow.length >= 1);
   assert.ok(report.projections.length >= 1);
   assert.equal(report.cashflowPlan.structuredPlanValidated, false);
@@ -232,7 +232,7 @@ test("decision report includes mission-level summary, analysis, deliverables and
 
 test("decision report clearly identifies missing finance and projections and highlights risk signals", () => {
   const report = buildCooDecisionSections(
-    [{ id: "mission-2", status: "running", title: "Mission opérationnelle", result: { analysis: "Analyse des options sans données financières chiffrées." } }],
+    [{ id: "mission-2", status: "running", title: "Mission opérationnelle", result: { analysis: "Analyse des options opérationnelles sans données chiffrées." } }],
     [
       { id: "blocked-1", mission_id: "mission-2", status: "blocked", title: "Accès aux données", blocked_reason: "Accès fournisseur non reçu", department_name: "Direction opérations" },
       { id: "late-1", mission_id: "mission-2", status: "todo", title: "Échéance dépassée", due_at: "2020-01-01T00:00:00.000Z" }
