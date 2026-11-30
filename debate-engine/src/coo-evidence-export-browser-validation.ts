@@ -5,7 +5,7 @@ export function validateCooEvidenceExportBrowserStructure(filename: string, mani
   const nonEmpty=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0;
   const count=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0;
   const date=(v:unknown):boolean=>typeof v==="string"&&Number.isFinite(Date.parse(v));
-  const strictUtcTimestamp=(v:unknown):boolean=>typeof v==="string"&&/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString()===v;
+  const strictUtcTimestamp=(v:unknown):boolean=>typeof v==="string"&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString()===v;
   const bool=(v:unknown):boolean=>typeof v==="boolean";
   const status=(v:unknown):boolean=>["consistent","inconsistent","unverified"].includes(String(v));
   const match=(v:unknown):boolean=>["matched","mismatch","duplicate","orphan","unverified"].includes(String(v));
