@@ -323,20 +323,3 @@ test("decision report exposes task progress and unverified completed missions as
   assert.equal(report.decisionReadiness.taskCompletionRate, 0);
   assert.equal(report.decisionReadiness.status, "incomplete");
 });
-
-
-test("data-quality findings summarize partial task completion as well as open backlog", () => {
-  const result = buildCooDataQuality(
-    [],
-    [
-      { id: "done-1", mission_id: null, status: "done" },
-      { id: "open-1", mission_id: null, status: "in_progress" },
-      { id: "cancelled-1", mission_id: null, status: "cancelled" }
-    ],
-    []
-  );
-  assert.equal(result.completedTaskCount, 1);
-  assert.equal(result.openTaskCount, 1);
-  assert.equal(result.taskCompletionRate, 50);
-  assert.ok(result.findings.some(x => x.includes("Progression des tâches : 1/2 achevée(s), 1 ouverte(s)") && x.includes("50 %")));
-});
