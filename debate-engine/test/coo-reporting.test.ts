@@ -14,10 +14,10 @@ test("agent department is the fallback when the task and mission have no effecti
   assert.equal(resolveTaskDepartmentId({}, null, { department_id: "dept-agent" }), "dept-agent");
 });
 
-test("completed mission is verified only when it has at least one task and every task is done", () => {
+test("completed mission is verified only with done tasks, evidence, accepted independent review and DG closure decision", () => {
   const result = buildCooDataQuality(
     [
-      { id: "verified", status: "completed", effective_department_id: "d1", result: { task_results: [{ taskId: "t1", status: "done", progressPercent: 100, deliverable: "Livrable concret vérifiable de plus de vingt caractères." }] } },
+      { id: "verified", status: "completed", effective_department_id: "d1", result: { task_results: [{ taskId: "t1", status: "done", progressPercent: 100, deliverable: "Livrable concret vérifiable de plus de vingt caractères." }], coo_review: { status: "accepted", closureEligible: true, reviewerVerdict: "accepted", decidedBy: "dg-user", decidedAt: "2026-11-30T10:00:00.000Z" } } },
       { id: "no-task", status: "completed", effective_department_id: "d1" },
       { id: "incomplete", status: "completed", effective_department_id: "d2" }
     ],
@@ -29,6 +29,7 @@ test("completed mission is verified only when it has at least one task and every
     [{ missionCount: 2 }, { missionCount: 1 }]
   );
   assert.equal(result.completedVerifiedMissionCount, 1);
+  assert.equal(result.unverifiedCompletedMissionCount, 2);
   assert.deepEqual(result.completedWithoutTasks.map(x => x.id), ["no-task"]);
   assert.deepEqual(result.completedWithIncompleteTasks.map(x => x.id), ["incomplete"]);
 });
