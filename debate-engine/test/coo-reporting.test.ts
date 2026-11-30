@@ -226,6 +226,8 @@ test("decision report includes mission-level summary, analysis, deliverables and
   assert.equal(report.cashflowPlan.structuredPlanValidated, false);
   assert.equal(report.projectionPlan.validated, false);
   assert.equal(report.decisionReadiness.status, "incomplete");
+  assert.ok(report.riskZones.reportedRisks.length >= 1);
+  assert.ok(report.riskZones.reportedRisks.every(x => x.requiresValidation));
   assert.ok(report.cashflowPlan.requiredInputs.some(x => x.includes("Solde de trésorerie initial")));
   assert.ok(report.projectionPlan.requiredInputs.some(x => x.includes("Scénarios prudent")));
 });
