@@ -1734,8 +1734,8 @@ function reportHtml(report){
  const c=report.report_content||{},i=c.indicators||{},depts=arr(c.departmentPerformance),text=reportText(report);
  const activity=c.periodActivity||{};
  const metricCards=[["Missions",i.totalMissions],["Terminées",i.completedMissions],["Actives",i.activeMissions],["Tâches",i.totalTasks],["Tâches ouvertes",i.openTasks],["Alertes",i.openAlerts],["Alertes critiques",i.criticalAlerts],["Validations humaines",i.pendingHumanApprovals],["Missions créées sur la période",activity.missionsCreated],["Tâches créées sur la période",activity.tasksCreated]];
- const reportLines=text.split("\\n"),sections:any[]=[];let current:any=null;
- reportLines.forEach(line=>{const heading=line.match(/^\\d+\\.\\s+(.+)$/);if(heading){current={title:heading[1],lines:[]};sections.push(current);}else if(current)current.lines.push(line);});
+ const reportLines=text.split("\n"),sections:any[]=[];let current:any=null;
+ reportLines.forEach(line=>{const heading=line.match(/^\d+\.\s+(.+)$/);if(heading){current={title:heading[1],lines:[]};sections.push(current);}else if(current)current.lines.push(line);});
  const sectionsHtml=sections.map(section=>'<section class="card report-section" style="margin:12px 0"><h3 style="margin:0 0 10px">'+esc(section.title)+'</h3>'+section.lines.filter((line:string)=>line.trim()).map((line:string)=>line.trim().startsWith("- ")?'<div class="row" style="align-items:flex-start"><span aria-hidden="true">•</span><div>'+esc(line.trim().slice(2))+'</div></div>':line.trim().startsWith("POINT DE VIGILANCE")?'<div class="notice error">'+esc(line.trim())+'</div>':'<p style="margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(line.trim())+'</p>').join("")+'</section>').join("");
  const missionCount=Number(i.totalMissions||0),byDept=depts.reduce((n,d)=>n+Number(d.missionCount||0),0),warnings=[];
  const quality=c.dataQuality||{};
