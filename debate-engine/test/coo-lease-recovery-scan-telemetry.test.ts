@@ -58,3 +58,51 @@ test("E14.09: runtime emits a count-only summary after the gated scan and retain
   assert.match(worker, /scannedEvents/);
   assert.match(scanModule, /anomalyCounts/);
 });
+
+
+test("E14.13: unknown and prototype-sensitive anomaly codes are grouped without exposing raw keys", () => {
+  const summary = summarizeLeaseRecoveryScan({
+    scannedEvents: 2,
+    scannedMissions: 1,
+    anomalies: [
+      { code: "missing_recovery_event" },
+      { code: "__proto__" },
+      { code: "constructor" },
+      { code: "prototype" },
+      { code: "arbitrary-user-key" },
+    ],
+    eventsLimitReached: false,
+    missionsLimitReached: false,
+    durationMs: 3,
+  });
+  assert.deepEqual(summary.anomalyCounts, { missing_recovery_event: 1, unknown: 4 });
+  const serialized = JSON.stringify(summary);
+  for (const rawKey of ["__proto__", "constructor", "prototype", "arbitrary-user-key"]) assert.equal(serialized.includes(rawKey), false);
+  assert.equal((Object.prototype as any).polluted, undefined);
+});
+
+test("E14.13: non-finite and negative telemetry numbers normalize to zero and large values clamp", () => {
+  const summary = summarizeLeaseRecoveryScan({
+    scannedEvents: Number.NaN,
+    scannedMissions: Number.POSITIVE_INFINITY,
+    anomalies: [{ code: "duplicate_recovery_event" }],
+    eventsLimitReached: false,
+    missionsLimitReached: false,
+    durationMs: Number.NEGATIVE_INFINITY,
+  });
+  assert.equal(summary.scannedEvents, 0);
+  assert.equal(summary.scannedMissions, 0);
+  assert.equal(summary.durationMs, 0);
+  assert.equal(summary.anomalyCount, 1);
+  const large = summarizeLeaseRecoveryScan({
+    scannedEvents: Number.MAX_VALUE,
+    scannedMissions: 9.9,
+    anomalies: [],
+    eventsLimitReached: false,
+    missionsLimitReached: false,
+    durationMs: 5.9,
+  });
+  assert.equal(large.scannedEvents, Number.MAX_SAFE_INTEGER);
+  assert.equal(large.scannedMissions, 9);
+  assert.equal(large.durationMs, 5);
+});
