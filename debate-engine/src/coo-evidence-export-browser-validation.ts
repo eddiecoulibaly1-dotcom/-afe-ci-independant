@@ -5,6 +5,7 @@ export function validateCooEvidenceExportBrowserStructure(filename: string, mani
   const nonEmpty=(v:unknown):v is string=>typeof v==="string"&&v.trim().length>0;
   const count=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>=0;
   const date=(v:unknown):boolean=>typeof v==="string"&&Number.isFinite(Date.parse(v));
+  const strictUtcTimestamp=(v:unknown):boolean=>typeof v==="string"&&/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(Date.parse(v)).toISOString()===v;
   const bool=(v:unknown):boolean=>typeof v==="boolean";
   const status=(v:unknown):boolean=>["consistent","inconsistent","unverified"].includes(String(v));
   const match=(v:unknown):boolean=>["matched","mismatch","duplicate","orphan","unverified"].includes(String(v));
@@ -112,7 +113,7 @@ export function validateCooEvidenceExportBrowserStructure(filename: string, mani
       if(row.some(c=>/^[\u0000-\u001f\u007f\uFEFF]|^\s*[=+\-@]/.test(c)&&!c.startsWith("'")))errors.push(label+":formula-risk");
       const id=row[7],labelText=row[8],decisionStatus=row[9],decision=row[10],required=row[11],decidedBy=row[12],decidedAt=row[13],source=row[14],evidenceId=row[15],matchStatus=row[23],evidenceTruncated=row[24];
       if((source==="agent_event"||source==="workspace_audit")&&nonEmpty(evidenceId)){const key=source+":"+evidenceId;if(seenEvidenceIds.has(key))errors.push(label+":duplicate-evidence-id");else seenEvidenceIds.add(key);}
-      if(decisionStatus==="orphan"){orphanCount++;if(labelText||decision||required||decidedBy||decidedAt||evidenceTruncated)errors.push(label+":orphan-fields");if(source!=="agent_event"&&source!=="workspace_audit")errors.push(label+":orphan-source");if(!nonEmpty(evidenceId)||matchStatus!=="orphan")errors.push(label+":orphan-evidence");}
+      if(decisionStatus==="orphan"){orphanCount++;if(id||labelText||decision||required||decidedBy||decidedAt||evidenceTruncated)errors.push(label+":orphan-fields");if(source!=="agent_event"&&source!=="workspace_audit")errors.push(label+":orphan-source");if(!nonEmpty(evidenceId)||matchStatus!=="orphan")errors.push(label+":orphan-evidence");if(!strictUtcTimestamp(row[22]))errors.push(label+":orphan-createdAt");if(source==="agent_event"&&(row[19]||row[20]||row[21]))errors.push(label+":orphan-agent-event-fields");if(source==="workspace_audit"&&(row[17]||row[18]))errors.push(label+":orphan-audit-fields");}
       else {if(!nonEmpty(id)||!nonEmpty(labelText))errors.push(label+":decision-identity");if(!["pending","approved","rejected"].includes(decisionStatus))errors.push(label+":decisionStatus");if(required!=="true"&&required!=="false")errors.push(label+":required");if(evidenceTruncated!=="true"&&evidenceTruncated!=="false")errors.push(label+":evidenceTruncated");
         if(decisionStatus==="pending"){if(decision||decidedBy||decidedAt||source||evidenceTruncated==="true")errors.push(label+":pending-contract");}
         else if(decisionStatus==="approved"||decisionStatus==="rejected"){if(decision!==(decisionStatus==="approved"?"approve":"reject")||!nonEmpty(decidedBy)||!date(decidedAt))errors.push(label+":decision-state");decidedIds.add(id);}
