@@ -16,6 +16,24 @@ test("E13.3 rejects permanent 4xx and validation/configuration errors from retry
   assert.equal(classifyRetryFailure(new Error("Invalid mission schema")).retryable, false);
 });
 
+test("Retry-After accepts delta seconds and HTTP-date with deterministic clock", () => {
+  const now = Date.parse("2026-11-30T14:00:00Z");
+  assert.equal(classifyRetryFailure(new Error("provider rate limit retry-after: 45"), now).retryAfterSeconds, 45);
+  assert.equal(classifyRetryFailure(new Error("provider rate limit retry-after: 45.2"), now).retryAfterSeconds, 46);
+  assert.equal(classifyRetryFailure(new Error("provider rate limit retry-after: Mon, 30 Nov 2026 14:00:45 GMT"), now).retryAfterSeconds, 45);
+  assert.equal(classifyRetryFailure(new Error("provider rate limit retry-after: Mon, 30 Nov 2026 13:59:00 GMT"), now).retryAfterSeconds, 0);
+  assert.equal(classifyRetryFailure(new Error("provider rate limit retry-after: Mon, 30 Nov 2026 15:30:00 GMT"), now).retryAfterSeconds, 3600);
+  assert.equal(classifyRetryFailure(new Error("provider rate limit retry-after: invalid-date"), now).retryAfterSeconds, undefined);
+});
+
+test("HTTP status detection ignores unrelated three-digit IDs but accepts labelled and leading codes", () => {
+  assert.equal(classifyRetryFailure(new Error("HTTP 503: upstream unavailable")).code, "REMOTE_SERVER_ERROR");
+  assert.equal(classifyRetryFailure(new Error("503 upstream unavailable")).code, "REMOTE_SERVER_ERROR");
+  assert.equal(classifyRetryFailure(new Error("request id 503: unexpected payload")).code, "UNCLASSIFIED_TRANSIENT");
+  assert.equal(classifyRetryFailure(new Error("request id 401: unexpected payload")).retryable, true);
+  assert.equal(classifyRetryFailure(new Error("HTTP 401: unauthorized")).retryable, false);
+});
+
 test("E13.3 exponential delay increases by attempt and remains capped", () => {
   const d1=computeRetryDelaySeconds(1),d2=computeRetryDelaySeconds(2),d3=computeRetryDelaySeconds(3);
   assert.ok(d1>=15&&d1<=18); assert.ok(d2>=30&&d2<=36); assert.ok(d3>=60&&d3<=72);
