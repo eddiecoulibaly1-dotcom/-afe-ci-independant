@@ -58,6 +58,7 @@ type MissionResult={summary:string;analysis:string;deliverables:string[];risks:s
 const missionResultSchema={type:"object",additionalProperties:false,properties:{
  summary:{type:"string"},analysis:{type:"string"},deliverables:{type:"array",items:{type:"string"}},
  risks:{type:"array",items:{type:"string"}},next_steps:{type:"array",items:{type:"string"}},assumptions:{type:"array",items:{type:"string"}},
+ quantitative_checks:{type:"array",items:{type:"object",additionalProperties:false,properties:{id:{type:"string"},title:{type:"string"},operation:{type:"string",enum:["sum","subtract","multiply","divide","percentage_of","margin_percent","mortality_yield","break_even_price"]},inputs:{type:"array",items:{type:"object",additionalProperties:false,properties:{name:{type:"string"},value:{anyOf:[{type:"number"},{type:"null"}]},unit:{type:"string"},evidenceStatus:{type:"string",enum:["verified","estimate","assumption","missing"]},sourceRef:{type:"string"},evidenceNote:{type:"string"}},required:["name","value","unit","evidenceStatus","sourceRef","evidenceNote"]}},reportedResult:{anyOf:[{type:"number"},{type:"null"}]},resultUnit:{type:"string"},tolerance:{anyOf:[{type:"number"},{type:"null"}]}},required:["id","title","operation","inputs","reportedResult","resultUnit","tolerance"]}},
  task_results:{type:"array",items:{type:"object",additionalProperties:false,properties:{
   taskId:{type:"string"},status:{type:"string",enum:["done","in_progress","blocked"]},
   progressPercent:{type:"integer",minimum:0,maximum:100},blockedReason:{type:"string"},summary:{type:"string"},deliverable:{type:"string"}
@@ -88,7 +89,7 @@ async function recordMissionReview(claim:Claim,mission:any,output:MissionResult,
   expectedTaskIds,
   objective:mission.objective,
   acceptanceCriteria:Array.isArray(mission.input_context?.acceptanceCriteria)?mission.input_context.acceptanceCriteria:[],
-  result:{summary:output.summary,analysis:output.analysis,deliverables:output.deliverables,task_results:output.task_results}
+  result:{summary:output.summary,analysis:output.analysis,deliverables:output.deliverables,task_results:output.task_results,quantitative_checks:output.quantitative_checks}
  });
  const semanticReview = await reviewMissionSemantics({
   workspaceId:claim.workspace_id, missionId:claim.mission_id, submittingAgentId:claim.agent_id,
