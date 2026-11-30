@@ -3,12 +3,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId } from "./coo-reporting.js";
+import { buildCooDataQuality, buildCooMissionIntegrityMetrics, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, getMissionClosureIntegrityIssue, isMissionClosureVerified, resolveTaskDepartmentId } from "./coo-reporting.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
+import { buildCooMissionTimeline } from "./coo-timeline.js";
+import { detectCooStagnation } from "./coo-stagnation.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -252,6 +254,22 @@ async function upsertAlert(workspaceId: string, alert: { key: string; type: stri
 }
 async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[]) {
   const now = Date.now();
+  let activityEvents: any[] = [];
+  try {
+    activityEvents = await db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&order=created_at.desc&select=mission_id,event_type,created_at,payload&limit=1000");
+  } catch { /* Use mission/task timestamps only; never fabricate activity times. */ }
+  const stagnationFindings = detectCooStagnation(missions, tasks, activityEvents, now);
+  const stagnationByKey = new Map(stagnationFindings.map(finding => [finding.key, finding]));
+  for (const finding of stagnationFindings) {
+    await upsertAlert(workspaceId, { key: finding.key, type: finding.type, severity: finding.severity, title: finding.title, description: finding.description, missionId: finding.missionId, taskId: finding.taskId });
+  }
+  const tasksByMission = new Map<string, any[]>();
+  for (const task of tasks) {
+    if (!task.mission_id) continue;
+    const linked = tasksByMission.get(task.mission_id) ?? [];
+    linked.push(task);
+    tasksByMission.set(task.mission_id, linked);
+  }
   for (const m of missions) {
     if (m.due_at && new Date(m.due_at).getTime() < now && !["completed", "failed", "cancelled"].includes(m.status)) {
       await upsertAlert(workspaceId, { key: "mission-overdue:" + m.id, type: "mission_overdue", severity: m.priority <= 2 ? "critical" : "warning", title: "Mission en retard : " + m.title, description: "Échéance dépassée. Statut actuel : " + m.status + ". Le COO doit obtenir un plan de rattrapage.", missionId: m.id });
@@ -264,6 +282,20 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
     }
     if (m.status === "waiting_approval" && Date.now() - new Date(m.updated_at ?? m.created_at).getTime() > 86400000) {
       await upsertAlert(workspaceId, { key: "mission-approval:" + m.id, type: "approval_overdue", severity: "warning", title: "Validation en attente depuis plus de 24 h", description: m.title, missionId: m.id });
+    }
+    const linkedTasks = tasksByMission.get(m.id) ?? [];
+    const closureIssue = getMissionClosureIntegrityIssue(m, linkedTasks);
+    if (closureIssue) {
+      const closureDescription = closureIssue === "no_tasks"
+        ? "La mission est déclarée terminée sans tâche opérationnelle associée; l'exécution n'est pas démontrée."
+        : closureIssue === "incomplete_tasks"
+          ? "La mission est déclarée terminée alors que " + linkedTasks.filter(t => t.status !== "done").length + " tâche(s) ne sont pas terminées."
+          : closureIssue === "missing_evidence"
+            ? "Les tâches sont marquées terminées, mais les livrables de tâches ne satisfont pas les critères de complétude de preuve."
+            : closureIssue === "missing_review"
+              ? "Les tâches et livrables sont présents, mais aucune revue indépendante acceptée et traçable n'est enregistrée."
+              : "La revue indépendante est acceptée, mais la décision de clôture DG/COO autorisée, datée et attribuée n'est pas enregistrée.";
+      await upsertAlert(workspaceId, { key: "mission-unverified-closure:" + m.id, type: "mission_unverified_closure", severity: "critical", title: "Clôture non vérifiée : " + m.title, description: closureDescription, missionId: m.id });
     }
   }
   for (const t of tasks) {
@@ -284,6 +316,7 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       const t = taskById.get(alert.task_id)!;
       if (alert.alert_type === "task_overdue") active = Boolean(t.due_at && new Date(t.due_at).getTime() < now && !["done", "cancelled"].includes(t.status));
       else if (alert.alert_type === "task_blocked") active = t.status === "blocked";
+      else if (alert.alert_type === "task_stagnation" || alert.alert_type === "task_stagnation_data_quality") active = stagnationByKey.has(alert.dedupe_key);
       else known = false;
     } else if (alert.mission_id && missionById.has(alert.mission_id)) {
       known = true;
@@ -292,6 +325,8 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       else if (alert.alert_type === "mission_failed") active = m.status === "failed";
       else if (alert.alert_type === "mission_blocked") active = Boolean(m.blocked_reason) || m.status === "paused";
       else if (alert.alert_type === "approval_overdue") active = m.status === "waiting_approval" && now - new Date(m.updated_at ?? m.created_at).getTime() > 86400000;
+      else if (alert.alert_type === "mission_unverified_closure") active = m.status === "completed" && getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) !== null;
+      else if (alert.alert_type === "mission_stagnation" || alert.alert_type === "mission_stagnation_data_quality") active = stagnationByKey.has(alert.dedupe_key);
       else known = false;
     }
     if (known && !active && alert.workflow_status !== "pending_verification" && alert.status !== "resolved") {
@@ -360,38 +395,70 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
   const openTasks = data.tasks.filter(t => !["done", "cancelled"].includes(t.status));
   const overdueTasks = openTasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now());
   const openAlerts = data.alerts.filter(a => a.status !== "resolved");
+  const stagnationAlerts = openAlerts.filter(a => ["mission_stagnation","task_stagnation","mission_stagnation_data_quality","task_stagnation_data_quality"].includes(a.alert_type));
+  const stagnantMissionIds = new Set(stagnationAlerts.filter(a => a.alert_type.startsWith("mission_") && a.mission_id).map(a => a.mission_id));
+  const stagnantTaskIds = new Set(stagnationAlerts.filter(a => a.alert_type.startsWith("task_") && a.task_id).map(a => a.task_id));
+  const stagnationDataQualityFindings = stagnationAlerts.filter(a => a.alert_type.endsWith("_data_quality")).length;
   const completedMissions = data.missions.filter(m => m.status === "completed").length;
   const failedMissions = data.missions.filter(m => m.status === "failed").length;
+  const integrityMetrics = buildCooMissionIntegrityMetrics(data.missions, data.tasks);
+  const activeTaskRecords = data.tasks.filter(t => t.status !== "cancelled");
+  const completedTasks = integrityMetrics.completedTaskCount;
+  const taskCompletionRate = integrityMetrics.taskCompletionRate;
+  const tasksByMission = new Map<string, any[]>();
+  for (const task of data.tasks) {
+    if (!task.mission_id) continue;
+    const linked = tasksByMission.get(task.mission_id) ?? [];
+    linked.push(task);
+    tasksByMission.set(task.mission_id, linked);
+  }
+  const unverifiedCompletedMissions = data.missions.filter(m => m.status === "completed" && !isMissionClosureVerified(m, tasksByMission.get(m.id) ?? []));
   const deptPerformance = data.departments.map(d => {
     const ms = data.missions.filter(m => m.effective_department_id === d.id);
     const ts = data.tasks.filter(t => t.effective_department_id === d.id);
-    const done = ts.filter(t => t.status === "done").length;
-    const closed = ms.filter(m => ["completed", "failed", "cancelled"].includes(m.status));
+    const departmentMetrics = buildCooMissionIntegrityMetrics(ms, ts);
+    const activeDepartmentTasks = ts.filter(t => t.status !== "cancelled");
+    const done = activeDepartmentTasks.filter(t => t.status === "done").length;
     return {
       id: d.id, slug: d.slug, name: d.name, kind: d.department_kind, independent: d.is_independent,
       active: d.active, missionCount: ms.length, runningMissions: ms.filter(m => ["queued", "planning", "running", "waiting_approval"].includes(m.status)).length,
       completedMissions: ms.filter(m => m.status === "completed").length, failedMissions: ms.filter(m => m.status === "failed").length,
-      taskCount: ts.length, openTasks: ts.filter(t => !["done", "cancelled"].includes(t.status)).length,
+      taskCount: ts.length, openTasks: activeDepartmentTasks.filter(t => t.status !== "done").length,
       blockedTasks: ts.filter(t => t.status === "blocked").length, overdueTasks: ts.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now() && !["done", "cancelled"].includes(t.status)).length,
-      taskCompletionRate: ts.length ? Math.round(done / ts.length * 100) : null,
-      missionClosureRate: ms.length ? Math.round(closed.length / ms.length * 100) : null
+      taskCompletionRate: activeDepartmentTasks.length ? Math.round(done / activeDepartmentTasks.length * 100) : null,
+      missionClosureRate: departmentMetrics.administrativeMissionClosureRate,
+      verifiedMissionCompletionRate: departmentMetrics.verifiedOperationalCompletionRate,
+      completedVerifiedMissions: departmentMetrics.verifiedCompletedMissionCount,
+      completedUnverifiedMissions: departmentMetrics.unverifiedCompletedMissionCount,
+      deliverableVerificationRate: departmentMetrics.deliverableVerificationRate
     };
   });
   return {    generatedAt: nowIso(),
     indicators: {      totalMissions: data.missions.length, activeMissions: activeMissions.length, completedMissions,
       failedMissions, overdueMissions: overdueMissions.length,      unassignedMissions: data.missions.filter(m => !m.effective_department_id).length,
       blockedMissions: data.missions.filter(m => Boolean(m.blocked_reason) || m.status === "paused").length,
-      totalTasks: data.tasks.length, openTasks: openTasks.length,
+      totalTasks: data.tasks.length, openTasks: openTasks.length, completedTasks, cancelledTasks: data.tasks.length - activeTaskRecords.length, taskCompletionRate,
+      administrativeMissionClosureRate: integrityMetrics.administrativeMissionClosureRate,
+      administrativeCompletedMissionCount: integrityMetrics.administrativeCompletedMissionCount,
+      verifiedCompletedMissionCount: integrityMetrics.verifiedCompletedMissionCount,
+      unverifiedCompletedMissionCount: integrityMetrics.unverifiedCompletedMissionCount,
+      verifiedOperationalCompletionRate: integrityMetrics.verifiedOperationalCompletionRate,
+      completedMissionVerificationRate: integrityMetrics.completedMissionVerificationRate,
+      taskEvidenceCompletenessRate: integrityMetrics.taskEvidenceCompletenessRate,
+      deliverableVerificationRate: integrityMetrics.deliverableVerificationRate,
+      verifiedTaskDeliverableCount: integrityMetrics.verifiedTaskDeliverableCount,
       blockedTasks: data.tasks.filter(t => t.status === "blocked").length,
       overdueTasks: overdueTasks.length, activeDepartments: data.departments.filter(d => d.active).length,
       departmentsWithActivity: deptPerformance.filter(d => d.active && (d.missionCount > 0 || d.taskCount > 0)).length,
       openAlerts: openAlerts.filter(a => a.status === "open").length,
       criticalAlerts: openAlerts.filter(a => a.severity === "critical").length,
+      stagnantMissions: stagnantMissionIds.size, stagnantTasks: stagnantTaskIds.size, stagnationDataQualityFindings,
       pendingHumanApprovals: data.approvals.length
     },
     departmentPerformance: deptPerformance,
     priorityAlerts: openAlerts.filter(a => a.status === "open").slice(0, 12),
-    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed")].slice(0, 12),
+    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed"), ...unverifiedCompletedMissions, ...data.missions.filter(m => stagnantMissionIds.has(m.id))].filter((mission, index, all) => all.findIndex(x => x.id === mission.id) === index).slice(0, 12),
+    stagnantTasks: data.tasks.filter(task => stagnantTaskIds.has(task.id)),
     recentTasks: data.tasks.slice(0, 12)
   };
 }
@@ -407,13 +474,16 @@ async function createMission(workspaceId: string, user: AuthUser, input: any) {
   const idempotencyKey = clean(input.idempotencyKey, 160) || randomUUID();
   const prior = await db<any[]>("afe_agent_missions?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(idempotencyKey) + "&limit=1");
   if (prior[0]) return prior[0];
+  const missionContext = input.context && typeof input.context === "object" ? { ...input.context } : {};
+  const traceId = clean(missionContext.traceId, 128) || randomUUID();
+  missionContext.traceId = traceId;
   const rows = await db<any[]>("afe_agent_missions?on_conflict=workspace_id%2Cidempotency_key", {
     method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
     body: JSON.stringify({
       workspace_id: workspaceId, agent_id: agentId, department_id: departmentId,
       operational_owner_user_id: input.operationalOwnerUserId || null,
       created_by: user.id, title, objective,
-      input_context: input.context && typeof input.context === "object" ? input.context : {},
+      input_context: missionContext,
       priority: Math.max(1, Math.min(5, Number(input.priority) || 3)),
       autonomy_level: Math.min(agent.autonomy_level, Math.max(1, Math.min(3, Number(input.autonomyLevel) || 1))),
       due_at: input.dueAt || null, progress_percent: 0, idempotency_key: idempotencyKey
@@ -427,7 +497,7 @@ async function createMission(workspaceId: string, user: AuthUser, input: any) {
   if (!mission) throw new Error("La mission n'a pas été persistée.");
   await db("afe_agent_events", {
     method: "POST", headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ workspace_id: workspaceId, mission_id: mission.id, agent_id: agentId, actor_type: "human", actor_id: user.id, event_type: "coo.mission.created", payload: { title, departmentId, dueAt: input.dueAt ?? null } })
+    body: JSON.stringify({ workspace_id: workspaceId, mission_id: mission.id, agent_id: agentId, actor_type: "human", actor_id: user.id, event_type: "coo.mission.created", payload: { title, departmentId, dueAt: input.dueAt ?? null, traceId } })
   });
   await audit(workspaceId, user.id, "coo.mission.created", "mission", mission.id, { departmentId, agentId });
   return mission;
@@ -438,10 +508,14 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
   if (!departmentId || title.length < 3) throw fail("Direction et titre de tâche obligatoires.");
   await validateDepartment(workspaceId, departmentId);
   const missionId = clean(input.missionId, 64) || null;
+  let missionTraceId = "";
+  let missionAgentId = "";
   if (missionId) {
     const m = await db<any[]>("afe_agent_missions?id=eq." + enc(missionId) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
     if (!m[0]) throw fail("Mission inexistante dans cet espace.", 404);
     if (m[0].department_id && m[0].department_id !== departmentId) throw fail("La tâche doit relever de la même direction que sa mission.", 400);
+    missionTraceId = clean(m[0].input_context?.traceId, 128) || "mission:" + missionId;
+    missionAgentId = clean(m[0].agent_id, 64);
   }
   const assignedAgentId = clean(input.assignedAgentId, 64) || null;
   if (assignedAgentId) await validateAgent(workspaceId, assignedAgentId, departmentId);
@@ -458,7 +532,11 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
     })
   });
   const task = rows[0];
-  await audit(workspaceId, user.id, "coo.task.created", "task", task.id, { departmentId, missionId, assignedAgentId, assignedUserId });
+  if (missionId) await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    workspace_id: workspaceId, mission_id: missionId, agent_id: missionAgentId || assignedAgentId || null, actor_type: "human", actor_id: user.id,
+    event_type: "coo.task.created", payload: { traceId: missionTraceId, taskId: task.id, title, status: task.status, progressPercent: task.progress_percent ?? 0, assignedAgentId, assignedUserId, departmentId }
+  }) });
+  await audit(workspaceId, user.id, "coo.task.created", "task", task.id, { departmentId, missionId, assignedAgentId, assignedUserId, traceId: missionTraceId || undefined });
   if (assignedUserId) await notify(assignedUserId, "coo.task.assigned", "Nouvelle tâche attribuée", title, workspaceId);
   return task;
 }
@@ -513,8 +591,18 @@ async function patchTask(workspaceId: string, user: AuthUser, id: string, input:
   const rows = await db<any[]>("afe_operational_tasks?id=eq." + enc(id) + "&workspace_id=eq." + enc(workspaceId), {
     method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch)
   });
-  await audit(workspaceId, user.id, "coo.task.updated", "task", id, { fields: Object.keys(patch) });
-  return rows[0] ?? { id, ...patch };
+  const updatedTask = rows[0] ?? { ...old, ...patch };
+  let traceId = "";
+  if (old.mission_id) {
+    const missionRows = await db<any[]>("afe_agent_missions?id=eq." + enc(old.mission_id) + "&workspace_id=eq." + enc(workspaceId) + "&select=input_context,agent_id&limit=1");
+    traceId = clean(missionRows[0]?.input_context?.traceId, 128) || "mission:" + old.mission_id;
+    await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+      workspace_id: workspaceId, mission_id: old.mission_id, agent_id: updatedTask.assigned_agent_id ?? old.assigned_agent_id ?? missionRows[0]?.agent_id ?? null, actor_type: "human", actor_id: user.id,
+      event_type: "coo.task.updated", payload: { traceId, taskId: id, status: updatedTask.status, progressPercent: updatedTask.progress_percent ?? 0, blockedReason: updatedTask.blocked_reason ?? null, assignedAgentId: updatedTask.assigned_agent_id ?? null, assignedUserId: updatedTask.assigned_user_id ?? null, reason: clean(input.reason, 2000) || null, changedFields: Object.keys(patch) }
+    }) });
+  }
+  await audit(workspaceId, user.id, "coo.task.updated", "task", id, { fields: Object.keys(patch), traceId: traceId || undefined });
+  return updatedTask;
 }
 async function patchMission(workspaceId: string, user: AuthUser, id: string, input: any) {
   const found = await db<any[]>("afe_agent_missions?id=eq." + enc(id) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
@@ -530,7 +618,12 @@ async function patchMission(workspaceId: string, user: AuthUser, id: string, inp
   const rows = await db<any[]>("afe_agent_missions?id=eq." + enc(id) + "&workspace_id=eq." + enc(workspaceId), {
     method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch)
   });
-  await audit(workspaceId, user.id, "coo.mission.updated", "mission", id, { fields: Object.keys(patch) });
+  const traceId = clean(found[0].input_context?.traceId, 128) || "mission:" + id;
+  await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    workspace_id: workspaceId, mission_id: id, agent_id: found[0].agent_id, actor_type: "human", actor_id: user.id,
+    event_type: "coo.mission.updated", payload: { traceId, progressPercent: patch.progress_percent ?? found[0].progress_percent ?? 0, blockedReason: patch.blocked_reason ?? found[0].blocked_reason ?? null, reason: clean(input.reason, 2000) || null, changedFields: Object.keys(patch) }
+  }) });
+  await audit(workspaceId, user.id, "coo.mission.updated", "mission", id, { fields: Object.keys(patch), traceId });
   return rows[0] ?? { id, ...patch };
 }
 async function handleSupervision(workspaceId: string, user: AuthUser) {
@@ -601,19 +694,19 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
   const dataQuality = buildCooDataQuality(fullData.missions, fullData.tasks, dashboard.departmentPerformance);
   const { completedVerifiedMissionCount, completedWithoutTasks, completedWithIncompleteTasks, completedWithoutEvidence } = dataQuality;
   const reportContent = {
-    schemaVersion: 3,
+    schemaVersion: 5,
     scopeDescription: "Les indicateurs décrivent le portefeuille au moment de la génération. Les volumes de création décrivent l'activité comprise dans la période.",
     title: reportType === "daily" ? "Rapport opérationnel quotidien" : reportType === "weekly" ? "Revue opérationnelle hebdomadaire" : "Rapport opérationnel",
     generatedAt: nowIso(), period: { start: periodStart, end: periodEnd }, periodActivity, indicators: {
       ...dashboard.indicators,
       completedVerifiedMissions: completedVerifiedMissionCount,
-      completedUnverifiedMissions: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length
+      completedUnverifiedMissions: dataQuality.unverifiedCompletedMissionCount
     },
     departmentPerformance: dashboard.departmentPerformance, missionsAtRisk: dashboard.missionsAtRisk, priorityAlerts: dashboard.priorityAlerts,
     dataQuality: { ...dataQuality },
     decisionSections: buildCooDecisionSections(fullData.missions, fullData.tasks, data.approvals, dashboard.priorityAlerts, dashboard.missionsAtRisk),
     decisionsRequired: { humanApprovals: data.approvals, escalations: dashboard.priorityAlerts.filter(x => x.severity === "critical") },
-    governanceNote: "Ce rapport décrit l'exécution opérationnelle. Une mission terminée est considérée vérifiée uniquement si toutes ses tâches sont terminées et si les livrables de chaque tâche sont enregistrés et vérifiables. Les missions sans tâches, avec tâches incomplètes ou sans preuves complètes sont signalées. Il ne modifie aucun constat technique, arbitrage indépendant ou décision soumise à validation humaine."
+    governanceNote: "Ce rapport distingue la clôture administrative, l'achèvement des tâches, la complétude des preuves de livrables et la clôture opérationnelle vérifiée. Une mission terminée n'est vérifiée que si ses tâches et preuves sont complètes, si une revue indépendante acceptée est traçable et si la décision de clôture DG/COO est autorisée, attribuée et datée. Les taux non calculables ne valent pas 0 %. Ce rapport ne remplace aucun arbitrage indépendant ni aucune décision soumise à validation humaine."
   };
   const key = buildCooReportIdempotencyKey(reportType, periodStart, periodEnd);
   const existing = await db<any[]>("afe_coo_reports?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(key) + "&limit=1");
@@ -644,7 +737,7 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
     });
     report = { ...report, status: "sent" };
   }
-  return { report, created, reconciliation: { portfolioMissionCount: dataQuality.missionCount, periodMissionCount: periodActivity.missionsCreated, assignedMissionCount: dataQuality.assignedMissionCount, unassignedMissionCount: dataQuality.unassignedMissionCount, completedVerifiedMissionCount: completedVerifiedMissionCount, taskCount: dataQuality.taskCount, assignedTaskCount: dataQuality.assignedTaskCount, unassignedTaskCount: dataQuality.unassignedTaskCount, completedUnverifiedMissionCount: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length, periodActivity } };
+  return { report, created, reconciliation: { portfolioMissionCount: dataQuality.missionCount, periodMissionCount: periodActivity.missionsCreated, assignedMissionCount: dataQuality.assignedMissionCount, unassignedMissionCount: dataQuality.unassignedMissionCount, completedVerifiedMissionCount: completedVerifiedMissionCount, administrativeMissionClosureRate: dataQuality.administrativeMissionClosureRate, verifiedOperationalCompletionRate: dataQuality.verifiedOperationalCompletionRate, completedMissionVerificationRate: dataQuality.completedMissionVerificationRate, deliverableVerificationRate: dataQuality.deliverableVerificationRate, taskEvidenceCompletenessRate: dataQuality.taskEvidenceCompletenessRate, taskCount: dataQuality.taskCount, assignedTaskCount: dataQuality.assignedTaskCount, unassignedTaskCount: dataQuality.unassignedTaskCount, completedUnverifiedMissionCount: dataQuality.unverifiedCompletedMissionCount, periodActivity } };
 }
 async function listReports(workspaceId: string) {
   return db<any[]>("afe_coo_reports?workspace_id=eq." + enc(workspaceId) + "&order=created_at.desc&limit=100");
@@ -985,7 +1078,7 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
       if (!textOk(stream.missionTitle, 220) || !textOk(stream.objective, 12000) || !Array.isArray(stream.tasks) || stream.tasks.length < 1 || stream.tasks.length > maxTasks) throw new Error("Chantier COO incomplet ou hors limites.");
       for (const task of stream.tasks) if (!textOk(task.title, 220) || !textOk(task.description, 6000)) throw new Error("Tâche COO invalide dans " + department.name);
       const missionKey = run.id + ":" + department.slug;
-      const baseContext = { cooRunId: run.id, cooAgentId: coo.id, instruction, cooSummary: plan.summary, assumptions: plan.assumptions, decisionsRequired: plan.decisionsRequired };
+      const baseContext = { cooRunId: run.id, cooAgentId: coo.id, traceId: missionKey, instruction, cooSummary: plan.summary, assumptions: plan.assumptions, decisionsRequired: plan.decisionsRequired };
       const missionDueAt = new Date(Date.now() + Math.max(1, Math.min(720, Number(stream.dueInHours) || 24)) * 3600000).toISOString();
       const rpcTasks = stream.tasks.map((task:any,index:number)=>({
         task_key: missionKey + ":task:" + index, title: clean(task.title,220), description: clean(task.description,6000),
@@ -1364,7 +1457,9 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           const reviewEvents = events.filter(e => ["mission.evidence.reviewed", "mission.evidence.review.invalidated", "mission.awaiting_coo_validation", "mission.deliverables.submitted", "coo.mission.revision_requested", "coo.mission.human_decision"].includes(e.event_type));
           const latestReviewEvent = [...reviewEvents].reverse().find(e => ["mission.evidence.reviewed", "mission.evidence.review.invalidated"].includes(e.event_type));
           const latestReview = latestReviewEvent?.payload ?? null;
-          send(res, 200, { mission, tasks, events: reviewEvents, approvals, independentReview: latestReview, humanDecision: [...reviewEvents].reverse().find(e => e.event_type === "coo.mission.human_decision")?.payload ?? null, canValidate: access.role === "owner" }); return true;
+          const traceId = clean(mission.input_context?.traceId, 128) || null;
+          const timeline = buildCooMissionTimeline(events, missionId, traceId);
+          send(res, 200, { mission, tasks, events: reviewEvents, timeline, traceId: traceId || "mission:" + missionId, approvals, independentReview: latestReview, humanDecision: [...reviewEvents].reverse().find(e => e.event_type === "coo.mission.human_decision")?.payload ?? null, canValidate: access.role === "owner" }); return true;
         }
         const input = await readBody(req), action = clean(input.action, 40), note = clean(input.note, 3000);
         const events = await db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&event_type=in.(mission.evidence.reviewed,mission.evidence.review.invalidated)&order=created_at.desc&limit=1");
@@ -1582,22 +1677,23 @@ function renderReconciliationPanel(report,error){
 }
 function renderOverview(d,reconciliation,reconciliationError){
  const x=d.dashboard.indicators,alerts=arr(d.dashboard.priorityAlerts),risks=arr(d.dashboard.missionsAtRisk);
- return '<section class="card"><h2>Situation opérationnelle</h2><div class="grid">'+metric("Missions actives",x.activeMissions)+metric("Missions terminées",x.completedMissions)+metric("Missions en retard",x.overdueMissions)+metric("Missions bloquées",x.blockedMissions)+metric("Tâches ouvertes",x.openTasks)+metric("Tâches bloquées",x.blockedTasks)+metric("Tâches en retard",x.overdueTasks)+metric("Alertes ouvertes",x.openAlerts)+metric("Alertes critiques",x.criticalAlerts)+metric("Validations humaines en attente",x.pendingHumanApprovals)+'</div><p class="small">Actualisé : '+date(d.dashboard.generatedAt)+'</p></section><section class="card"><h2>Performance par direction</h2>'+arr(d.dashboard.departmentPerformance).map(q=>'<div class="row"><div><strong>'+esc(q.name)+'</strong><span class="small">'+q.missionCount+' mission(s) · '+q.openTasks+' tâche(s) ouverte(s) · '+q.blockedTasks+' bloquée(s)</span></div><span class="tag">'+(q.taskCompletionRate===null?"Pas encore de données":q.taskCompletionRate+" % tâches terminées")+'</span></div>').join("")+'</section><section class="card"><h2>Alertes prioritaires</h2>'+(alerts.length?alerts.map(a=>'<div class="row"><div><strong>'+esc(a.title)+'</strong><span class="small">'+esc(a.description)+' · '+date(a.created_at)+'</span></div><span class="tag '+esc(a.severity)+'">'+esc(a.severity)+'</span></div>').join(""):'<div class="empty">Aucune alerte prioritaire.</div>')+'</section><section class="card"><h2>Missions à risque</h2>'+(risks.length?risks.map(m=>'<div class="row"><div><strong>'+esc(m.title)+'</strong><span class="small">'+esc(m.department_name)+' · '+esc(statusLabel(m.status))+' · échéance '+date(m.due_at)+'</span></div><span class="tag">'+esc(m.priority)+'</span></div>').join(""):'<div class="empty">Aucune mission à risque.</div>')+'</section>'+renderReconciliationPanel(reconciliation,reconciliationError);
+ return '<section class="card"><h2>Situation opérationnelle</h2><div class="grid">'+metric("Missions actives",x.activeMissions)+metric("Missions terminées",x.completedMissions)+metric("Clôture administrative",x.administrativeMissionClosureRate==null?"N/C":x.administrativeMissionClosureRate+" %")+metric("Clôture vérifiée",x.verifiedOperationalCompletionRate==null?"N/C":x.verifiedOperationalCompletionRate+" %")+metric("Livrables vérifiés",x.deliverableVerificationRate==null?"N/C":x.deliverableVerificationRate+" %")+metric("Terminées non vérifiées",x.unverifiedCompletedMissionCount)+metric("Missions en retard",x.overdueMissions)+metric("Missions bloquées",x.blockedMissions)+metric("Missions stagnantes",x.stagnantMissions)+metric("Tâches ouvertes",x.openTasks)+metric("Tâches bloquées",x.blockedTasks)+metric("Tâches stagnantes",x.stagnantTasks)+metric("Tâches en retard",x.overdueTasks)+metric("Alertes ouvertes",x.openAlerts)+metric("Alertes critiques",x.criticalAlerts)+metric("Validations humaines en attente",x.pendingHumanApprovals)+'</div><p class="small">Actualisé : '+date(d.dashboard.generatedAt)+'</p></section><section class="card"><h2>Performance par direction</h2>'+arr(d.dashboard.departmentPerformance).map(q=>'<div class="row"><div><strong>'+esc(q.name)+'</strong><span class="small">'+q.missionCount+' mission(s) · '+q.completedMissions+' clôturée(s) administrativement · '+q.completedUnverifiedMissions+' non vérifiée(s) · '+q.openTasks+' tâche(s) ouverte(s) · '+q.blockedTasks+' bloquée(s)</span></div><span class="tag">'+(q.verifiedMissionCompletionRate===null?"Clôture vérifiée N/C":q.verifiedMissionCompletionRate+" % clôture vérifiée")+' · '+(q.taskCompletionRate===null?"Tâches N/C":q.taskCompletionRate+" % tâches terminées")+'</span></div>').join("")+'</section><section class="card"><h2>Alertes prioritaires</h2>'+(alerts.length?alerts.map(a=>'<div class="row"><div><strong>'+esc(a.title)+'</strong><span class="small">'+esc(a.description)+' · '+date(a.created_at)+'</span></div><span class="tag '+esc(a.severity)+'">'+esc(a.severity)+'</span></div>').join(""):'<div class="empty">Aucune alerte prioritaire.</div>')+'</section><section class="card"><h2>Missions à risque</h2>'+(risks.length?risks.map(m=>'<div class="row"><div><strong>'+esc(m.title)+'</strong><span class="small">'+esc(m.department_name)+' · '+esc(statusLabel(m.status))+' · échéance '+date(m.due_at)+'</span></div><span class="tag">'+esc(m.priority)+'</span></div>').join(""):'<div class="empty">Aucune mission à risque.</div>')+'</section>'+renderReconciliationPanel(reconciliation,reconciliationError);
 }
 async function renderMissionReview(missionId){
  const d=await api(base()+"missions/"+encodeURIComponent(missionId)+"/review");
  const dependencyData=await api(base()+"missions/"+encodeURIComponent(missionId)+"/dependencies");
  const dependencies=arr(dependencyData.dependencies),dependencyCandidates=arr(dependencyData.candidates),readiness=dependencyData.readiness||{ready:true,pending:[],failed:[],missing:[]};
- const m=d.mission||{},result=m.result||{},review=d.independentReview||{},findings=arr(review.findings),tasks=arr(d.tasks),events=arr(d.events),approvals=arr(d.approvals),canValidate=Boolean(d.canValidate);
+ const m=d.mission||{},result=m.result||{},review=d.independentReview||{},findings=arr(review.findings),tasks=arr(d.tasks),events=arr(d.events),timeline=arr(d.timeline),approvals=arr(d.approvals),canValidate=Boolean(d.canValidate);
  const reviewLabel=review.verdict==="accepted"?"Contrôle indépendant accepté":review.verdict==="revision_required"?"Corrections requises":review.verdict==="rejected"?"Contrôle rejeté":"Aucun rapport de revue";
  const qualityCards=arr(review.qualityChecks).map(q=>'<div class="row"><div><strong>'+esc(q.criterion)+'</strong><span class="small">'+esc(q.detail)+'</span></div><span class="tag '+(q.passed?"":"warning")+'">'+(q.passed?"Conforme":"À corriger")+'</span></div>').join("")||'<div class="empty">Aucune évaluation qualitative archivée.</div>';
  const taskCards=tasks.map(t=>'<div class="row"><div><strong>'+esc(t.title)+'</strong><span class="small">'+esc(statusLabel(t.status))+' · '+esc(t.progress_percent??0)+' %</span>'+(t.blocked_reason?'<p class="small">'+esc(t.blocked_reason)+'</p>':'')+'</div><span class="tag">'+esc(t.priority??"—")+'</span></div>').join("")||'<div class="empty">Aucune tâche opérationnelle liée.</div>';
  const findingCards=findings.map(f=>'<div class="row"><div><strong>'+esc(f.code||"Constat")+'</strong><span class="small">'+esc(f.message||f.description||"Anomalie signalée par le contrôle indépendant.")+'</span>'+arr(f.citations).map(q=>'<blockquote class="small"><strong>'+esc(q.sourceId)+'</strong> — « '+esc(q.quote)+' »</blockquote>').join("")+'</div><span class="tag '+(f.severity==="blocking"?"critical":"warning")+'">'+esc(f.severity||"constat")+'</span></div>').join("")||'<div class="notice">Aucune anomalie structurelle signalée. Cela ne vaut pas validation humaine.</div>';
  const eventCards=events.slice().reverse().map(e=>'<div class="row"><div><strong>'+esc(e.event_type)+'</strong><span class="small">'+date(e.created_at)+' · '+esc(e.actor_type||"système")+'</span><pre>'+esc(JSON.stringify(e.payload||{},null,2))+'</pre></div></div>').join("")||'<div class="empty">Aucun événement de contrôle archivé.</div>';
+ const timelineCards=timeline.map(e=>'<div class="row"><div><strong>'+esc(e.label||e.eventType||"Événement")+'</strong><span class="small">'+date(e.occurredAt)+' · '+esc(e.actor||"Acteur non renseigné")+' · '+esc(e.eventType||"type inconnu")+'</span><p class="small">État : '+esc(e.state||"event")+' · Trace : '+esc(e.traceId||d.traceId||"Non renseignée")+' ('+esc(e.traceIdSource||"legacy")+')'+(e.reason?'<br>Motif : '+esc(e.reason):'')+'</p></div><span class="tag">'+esc(e.state||"event")+'</span></div>').join("")||'<div class="empty">Aucun événement opérationnel associé à cette mission.</div>';
  const deliverables=arr(result.deliverables),taskResults=arr(result.task_results);
  const dependencyLabel=readiness.ready?"Prérequis satisfaits":arr(readiness.failed).length?"Bloquée : prérequis en échec":arr(readiness.pending).length?"En attente de prérequis":"Dépendance à vérifier";
  const dependencyPanel='<section class="card"><h2>Coordination des missions</h2><p class="small">Les prérequis doivent être terminés avec succès avant que cette mission puisse être exécutée.</p><div class="notice '+(readiness.ready?"":"error")+'">'+esc(dependencyLabel)+'</div>'+(dependencies.length?dependencies.map(x=>'<div class="row"><div><strong>'+esc(x.prerequisite?.title||x.depends_on_mission_id)+'</strong><span class="small">'+esc(statusLabel(x.prerequisite?.status||"introuvable"))+'</span></div><button class="btn danger" data-remove-mission-dependency="'+esc(x.id)+'">Retirer</button></div>').join(""):'<div class="empty">Aucun prérequis défini.</div>')+(["queued","paused"].includes(m.status)?'<form id="addMissionDependency" class="actions"><select class="field" name="dependsOnMissionId" required><option value="">Choisir un prérequis…</option>'+dependencyCandidates.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.title)+' · '+esc(statusLabel(x.status))+'</option>').join("")+'</select><button class="btn primary" type="submit">Ajouter le prérequis</button></form>':'<p class="small">Les prérequis sont figés pendant l’exécution d’une mission.</p>')+'</section>';
- $("view").innerHTML=dependencyPanel+'<section class="card"><div class="actions" style="justify-content:space-between"><div><h2>'+esc(m.title||"Dossier de mission")+'</h2><span class="small">'+esc(m.department_name||"Direction non renseignée")+' · '+esc(m.agent_name||"Agent non renseigné")+' · '+esc(statusLabel(m.status))+'</span></div><button class="btn" id="backToMissions">← Retour au portefeuille</button></div><div class="grid" style="margin-top:12px">'+metric("Progression",String(m.progress_percent??0)+" %")+metric("État opérationnel",statusLabel(m.status))+metric("État du contrôle",reviewLabel)+metric("Validations en attente",approvals.filter(a=>a.status==="pending").length)+'</div>'+(m.blocked_reason?'<div class="notice error">'+esc(m.blocked_reason)+'</div>':'')+'</section><section class="card"><h2>1. Soumission de l’agent</h2><h3>Synthèse</h3><p>'+esc(result.summary||"Aucune synthèse enregistrée.")+'</p><h3>Analyse</h3><pre>'+esc(result.analysis||"Aucune analyse enregistrée.")+'</pre><h3>Livrables de mission</h3>'+(deliverables.length?deliverables.map((x,i)=>'<div class="row"><strong>Livrable '+(i+1)+'</strong><pre>'+esc(x)+'</pre></div>').join(""):'<div class="empty">Aucun livrable de mission.</div>')+'<h3>Résultats par tâche</h3>'+taskResults.map(t=>'<div class="row"><div><strong>'+esc(t.taskId||"Tâche")+' · '+esc(statusLabel(t.status))+'</strong><span class="small">'+esc(t.progressPercent??0)+' %</span><pre>'+esc(t.deliverable||t.summary||"Aucun livrable de tâche.")+'</pre></div></div>').join("")+'</section><section class="card"><h2>2. Revue indépendante</h2><div class="notice '+(review.verdict==="rejected"?"error":"")+'"><strong>'+esc(reviewLabel)+'</strong><p class="small">Contrôleur : '+esc(review.semanticReview?.reviewerProvider||review.semanticReviewerType||review.reviewerType||review.reviewerAgentId||"Non renseigné")+' · Modèle : '+esc(review.semanticReview?.reviewerModel||"non renseigné")+' · Le contrôleur ne décide jamais de la clôture.</p></div>'+'<div class="grid">'+metric("Score qualité",review.qualityScore===undefined?"—":review.qualityScore+" / 100")+metric("Contrôles qualité",arr(review.qualityChecks).filter(q=>q.passed).length+" / "+arr(review.qualityChecks).length)+'</div><h3>Grille de qualité</h3>'+qualityCards+'<h3>Anomalies et demandes de correction</h3>'+findingCards+'</section><section class="card"><h2>3. Tâches opérationnelles</h2>'+taskCards+'</section><section class="card"><h2>4. Historique de contrôle et validations</h2>'+eventCards+(approvals.length?approvals.map(a=>'<div class="row"><div><strong>Validation '+esc(a.action_key||a.id)+'</strong><span class="small">'+esc(a.status)+' · '+date(a.created_at)+'</span></div><span class="tag">'+esc(a.risk_level||"—")+'</span></div>').join(""):'')+'</section>'+(canValidate&&m.status!=="completed"?'<section class="card"><h2>5. Décision de la Direction générale</h2><p class="small">La clôture est réservée au propriétaire de l’espace. Elle exige un verdict indépendant accepté et toutes les tâches attendues terminées à 100 % avec leurs livrables.</p><label for="reviewNote">Motif ou instruction de reprise</label><textarea class="field" id="reviewNote" rows="3" placeholder="Décrire précisément les corrections attendues si nécessaire."></textarea><div class="actions"><button class="btn danger" id="requestRevision">Demander une correction et relancer</button><button class="btn primary" id="acceptClosure" '+(review.verdict==="accepted"?"":"disabled")+'>Valider et clôturer la mission</button></div></section>':'');
+ $("view").innerHTML=dependencyPanel+'<section class="card"><div class="actions" style="justify-content:space-between"><div><h2>'+esc(m.title||"Dossier de mission")+'</h2><span class="small">'+esc(m.department_name||"Direction non renseignée")+' · '+esc(m.agent_name||"Agent non renseigné")+' · '+esc(statusLabel(m.status))+'</span></div><button class="btn" id="backToMissions">← Retour au portefeuille</button></div><div class="grid" style="margin-top:12px">'+metric("Progression",String(m.progress_percent??0)+" %")+metric("État opérationnel",statusLabel(m.status))+metric("État du contrôle",reviewLabel)+metric("Validations en attente",approvals.filter(a=>a.status==="pending").length)+'</div>'+(m.blocked_reason?'<div class="notice error">'+esc(m.blocked_reason)+'</div>':'')+'</section><section class="card"><h2>1. Soumission de l’agent</h2><h3>Synthèse</h3><p>'+esc(result.summary||"Aucune synthèse enregistrée.")+'</p><h3>Analyse</h3><pre>'+esc(result.analysis||"Aucune analyse enregistrée.")+'</pre><h3>Livrables de mission</h3>'+(deliverables.length?deliverables.map((x,i)=>'<div class="row"><strong>Livrable '+(i+1)+'</strong><pre>'+esc(x)+'</pre></div>').join(""):'<div class="empty">Aucun livrable de mission.</div>')+'<h3>Résultats par tâche</h3>'+taskResults.map(t=>'<div class="row"><div><strong>'+esc(t.taskId||"Tâche")+' · '+esc(statusLabel(t.status))+'</strong><span class="small">'+esc(t.progressPercent??0)+' %</span><pre>'+esc(t.deliverable||t.summary||"Aucun livrable de tâche.")+'</pre></div></div>').join("")+'</section><section class="card"><h2>2. Revue indépendante</h2><div class="notice '+(review.verdict==="rejected"?"error":"")+'"><strong>'+esc(reviewLabel)+'</strong><p class="small">Contrôleur : '+esc(review.semanticReview?.reviewerProvider||review.semanticReviewerType||review.reviewerType||review.reviewerAgentId||"Non renseigné")+' · Modèle : '+esc(review.semanticReview?.reviewerModel||"non renseigné")+' · Le contrôleur ne décide jamais de la clôture.</p></div>'+'<div class="grid">'+metric("Score qualité",review.qualityScore===undefined?"—":review.qualityScore+" / 100")+metric("Contrôles qualité",arr(review.qualityChecks).filter(q=>q.passed).length+" / "+arr(review.qualityChecks).length)+'</div><h3>Grille de qualité</h3>'+qualityCards+'<h3>Anomalies et demandes de correction</h3>'+findingCards+'</section><section class="card"><h2>3. Tâches opérationnelles</h2>'+taskCards+'</section><section class="card"><h2>4. Timeline d’exécution corrélée</h2><p class="small">Trace de mission : '+esc(d.traceId||"Non renseignée")+' · transitions horodatées avec acteur et motif lorsque disponibles.</p>'+timelineCards+'</section><section class="card"><h2>5. Historique de contrôle et validations</h2>'+eventCards+(approvals.length?approvals.map(a=>'<div class="row"><div><strong>Validation '+esc(a.action_key||a.id)+'</strong><span class="small">'+esc(a.status)+' · '+date(a.created_at)+'</span></div><span class="tag">'+esc(a.risk_level||"—")+'</span></div>').join(""):'')+'</section>'+(canValidate&&m.status!=="completed"?'<section class="card"><h2>6. Décision de la Direction générale</h2><p class="small">La clôture est réservée au propriétaire de l’espace. Elle exige un verdict indépendant accepté et toutes les tâches attendues terminées à 100 % avec leurs livrables.</p><label for="reviewNote">Motif ou instruction de reprise</label><textarea class="field" id="reviewNote" rows="3" placeholder="Décrire précisément les corrections attendues si nécessaire."></textarea><div class="actions"><button class="btn danger" id="requestRevision">Demander une correction et relancer</button><button class="btn primary" id="acceptClosure" '+(review.verdict==="accepted"?"":"disabled")+'>Valider et clôturer la mission</button></div></section>':'');
  $("backToMissions").onclick=()=>renderMissions();
  const dependencyForm=$("addMissionDependency");if(dependencyForm)dependencyForm.onsubmit=async ev=>{ev.preventDefault();const id=dependencyForm.elements.dependsOnMissionId.value;if(!id)return;const button=dependencyForm.querySelector("button");button.disabled=true;try{await api(base()+"missions/"+encodeURIComponent(missionId)+"/dependencies",{method:"POST",body:JSON.stringify({action:"add",dependsOnMissionId:id})});message("Prérequis ajouté. La mission dépendante sera libérée après validation de tous ses prérequis.");await renderMissionReview(missionId)}catch(e){message(e.message,true);button.disabled=false}};
  document.querySelectorAll("[data-remove-mission-dependency]").forEach(button=>button.onclick=async()=>{button.disabled=true;try{await api(base()+"missions/"+encodeURIComponent(missionId)+"/dependencies",{method:"POST",body:JSON.stringify({action:"remove",dependencyId:button.dataset.removeMissionDependency})});message("Prérequis retiré.");await renderMissionReview(missionId)}catch(e){message(e.message,true);button.disabled=false}});
@@ -1680,11 +1776,11 @@ async function renderAlerts(){
 }
 function reportText(report){
  const c=report.report_content||{},i=c.indicators||{},fmt=v=>v==null?"Non renseigné":String(v),pct=v=>v==null?"Non calculable":v+" %";
- const lines=[c.title||report.report_type||"Rapport opérationnel","Période : "+date(c.period?.start||report.period_start)+" → "+date(c.period?.end||report.period_end),"Généré le : "+date(c.generatedAt||report.created_at),"","1. SYNTHÈSE EXÉCUTIVE","Missions : "+fmt(i.totalMissions)+" au total, dont "+fmt(i.activeMissions)+" actives, "+fmt(i.completedMissions)+" terminées, "+fmt(i.failedMissions)+" en échec.","Tâches : "+fmt(i.totalTasks)+" au total, "+fmt(i.openTasks)+" ouvertes, "+fmt(i.blockedTasks)+" bloquées, "+fmt(i.overdueTasks)+" en retard.","Directions configurées actives : "+fmt(i.activeDepartments)+". Directions ayant une activité : "+fmt(i.departmentsWithActivity)+". Alertes ouvertes : "+fmt(i.openAlerts)+", dont "+fmt(i.criticalAlerts)+" critiques.","Validations humaines en attente : "+fmt(i.pendingHumanApprovals),"","2. PERFORMANCE PAR DIRECTION"];
+ const lines=[c.title||report.report_type||"Rapport opérationnel","Période : "+date(c.period?.start||report.period_start)+" → "+date(c.period?.end||report.period_end),"Généré le : "+date(c.generatedAt||report.created_at),"","1. SYNTHÈSE EXÉCUTIVE","Missions : "+fmt(i.totalMissions)+" au total, dont "+fmt(i.activeMissions)+" actives, "+fmt(i.completedMissions)+" terminées, "+fmt(i.failedMissions)+" en échec.","Tâches : "+fmt(i.totalTasks)+" au total, "+fmt(i.openTasks)+" ouvertes, "+fmt(i.blockedTasks)+" bloquées, "+fmt(i.overdueTasks)+" en retard; stagnation détectée : "+fmt(i.stagnantTasks)+" tâche(s) et "+fmt(i.stagnantMissions)+" mission(s), anomalies d’horodatage : "+fmt(i.stagnationDataQualityFindings)+".","Clôture administrative des missions : "+fmt(i.administrativeCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.administrativeMissionClosureRate)+").","Clôture opérationnelle vérifiée : "+fmt(i.verifiedCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.verifiedOperationalCompletionRate)+"). Missions terminées vérifiées : "+fmt(i.completedVerifiedMissions)+" / "+fmt(i.completedMissions)+" ("+pct(i.completedMissionVerificationRate)+"); non vérifiées : "+fmt(i.completedUnverifiedMissions)+".","Vérification des livrables : "+fmt(i.verifiedTaskDeliverableCount)+" / "+fmt(i.completedTasks)+" tâche(s) terminée(s) ("+pct(i.deliverableVerificationRate)+"); complétude des preuves : "+pct(i.taskEvidenceCompletenessRate)+".","Directions configurées actives : "+fmt(i.activeDepartments)+". Directions ayant une activité : "+fmt(i.departmentsWithActivity)+". Alertes ouvertes : "+fmt(i.openAlerts)+", dont "+fmt(i.criticalAlerts)+" critiques.","Validations humaines en attente : "+fmt(i.pendingHumanApprovals),"","2. PERFORMANCE PAR DIRECTION"];
  const activity=c.periodActivity||{};
  const activityAvailable=Number.isFinite(activity.missionsCreated)&&Number.isFinite(activity.tasksCreated);
  lines.splice(9,0,activityAvailable?"Activité sur la période : "+fmt(activity.missionsCreated)+" mission(s) créée(s), "+fmt(activity.tasksCreated)+" tâche(s) créée(s).":"Activité sur la période : non disponible dans cette version du rapport archivé.",c.scopeDescription||"");
- const depts=arr(c.departmentPerformance);if(!depts.length)lines.push("Aucune donnée de performance par direction n'est disponible.");else depts.forEach(d=>lines.push("- "+d.name+": "+fmt(d.missionCount)+" mission(s), "+fmt(d.completedMissions)+" terminée(s), "+fmt(d.runningMissions)+" en cours; "+fmt(d.taskCount)+" tâche(s), "+fmt(d.openTasks)+" ouverte(s), "+fmt(d.blockedTasks)+" bloquée(s); taux de clôture des missions : "+pct(d.missionClosureRate)+", taux d'achèvement des tâches : "+pct(d.taskCompletionRate)+"."));
+ const depts=arr(c.departmentPerformance);if(!depts.length)lines.push("Aucune donnée de performance par direction n'est disponible.");else depts.forEach(d=>lines.push("- "+d.name+": "+fmt(d.missionCount)+" mission(s), "+fmt(d.completedMissions)+" terminée(s), "+fmt(d.runningMissions)+" en cours; "+fmt(d.taskCount)+" tâche(s), "+fmt(d.openTasks)+" ouverte(s), "+fmt(d.blockedTasks)+" bloquée(s); clôture administrative : "+pct(d.missionClosureRate)+", clôture opérationnelle vérifiée : "+pct(d.verifiedMissionCompletionRate)+", achèvement des tâches : "+pct(d.taskCompletionRate)+", vérification des livrables : "+pct(d.deliverableVerificationRate)+"."));
  lines.push("","3. MISSIONS À RISQUE");const risks=arr(c.missionsAtRisk);if(!risks.length)lines.push("Aucune mission à risque recensée dans les données du rapport.");else risks.forEach(m=>lines.push("- "+m.title+" — "+statusLabel(m.status)+"; direction : "+(m.department_name||"non renseignée")+"; échéance : "+date(m.due_at)));
  lines.push("","4. ALERTES PRIORITAIRES");const alerts=arr(c.priorityAlerts);if(!alerts.length)lines.push("Aucune alerte prioritaire recensée.");else alerts.forEach(a=>lines.push("- ["+String(a.severity||"information").toUpperCase()+"] "+a.title+" : "+(a.description||"")));
  const decisions=c.decisionsRequired||{};lines.push("","5. DÉCISIONS ET ESCALADES");const approvals=arr(decisions.humanApprovals),escalations=arr(decisions.escalations);lines.push("Approbations humaines : "+approvals.length,"Escalades : "+escalations.length);approvals.forEach(a=>lines.push("- Approbation requise : "+(a.action_key||a.mission_id||a.id)));escalations.forEach(a=>lines.push("- Escalade : "+(a.title||a.description||a.id)));
@@ -1735,7 +1831,7 @@ function reportText(report){
 function reportHtml(report){
  const c=report.report_content||{},i=c.indicators||{},depts=arr(c.departmentPerformance),text=reportText(report);
  const activity=c.periodActivity||{};
- const metricCards=[["Missions",i.totalMissions],["Terminées",i.completedMissions],["Actives",i.activeMissions],["Tâches",i.totalTasks],["Tâches ouvertes",i.openTasks],["Alertes",i.openAlerts],["Alertes critiques",i.criticalAlerts],["Validations humaines",i.pendingHumanApprovals],["Missions créées sur la période",activity.missionsCreated],["Tâches créées sur la période",activity.tasksCreated]];
+ const metricCards=[["Missions",i.totalMissions],["Clôture administrative",i.administrativeMissionClosureRate==null?"N/C":i.administrativeMissionClosureRate+" %"],["Clôture vérifiée",i.verifiedOperationalCompletionRate==null?"N/C":i.verifiedOperationalCompletionRate+" %"],["Livrables vérifiés",i.deliverableVerificationRate==null?"N/C":i.deliverableVerificationRate+" %"],["Terminées non vérifiées",i.completedUnverifiedMissions??"—"],["Tâches",i.totalTasks],["Tâches ouvertes",i.openTasks],["Alertes",i.openAlerts],["Alertes critiques",i.criticalAlerts],["Validations humaines",i.pendingHumanApprovals],["Missions créées sur la période",activity.missionsCreated],["Tâches créées sur la période",activity.tasksCreated],["Missions stagnantes",i.stagnantMissions??0],["Tâches stagnantes",i.stagnantTasks??0],["Anomalies d’horodatage",i.stagnationDataQualityFindings??0]];
  const reportLines=text.split("\n"),sections=[];let current=null;
  reportLines.forEach(line=>{const heading=line.match(/^\d+\.\s+(.+)$/);if(heading){current={title:heading[1],lines:[]};sections.push(current);}else if(current)current.lines.push(line);});
  const sectionsHtml=sections.map(section=>'<section class="card report-section" style="margin:12px 0"><h3 style="margin:0 0 10px">'+esc(section.title)+'</h3>'+section.lines.filter((line)=>line.trim()).map((line)=>line.trim().startsWith("- ")?'<div class="row" style="align-items:flex-start"><span aria-hidden="true">•</span><div>'+esc(line.trim().slice(2))+'</div></div>':line.trim().startsWith("POINT DE VIGILANCE")?'<div class="notice error">'+esc(line.trim())+'</div>':'<p style="margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(line.trim())+'</p>').join("")+'</section>').join("");
@@ -1746,8 +1842,8 @@ function reportHtml(report){
  arr(quality.findings).filter((x)=>!warnings.includes(x)).forEach((x)=>warnings.push(x));
  if(Number(i.completedMissions||0)>0&&Number(i.totalTasks||0)===0)warnings.push("Des missions sont déclarées terminées alors qu'aucune tâche n'est recensée : leur exécution n'est pas démontrée par le suivi des tâches.");
  if(missionCount!==byDept+Number(quality.unassignedMissionCount||0))warnings.push("Ventilation incomplète : "+missionCount+" mission(s) au total contre "+byDept+" affectée(s) et "+Number(quality.unassignedMissionCount||0)+" non affectée(s).");
- if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null))warnings.push("Certaines directions ne disposent pas d'un volume suffisant pour calculer leurs taux. « Non calculable » ne signifie pas 0 %.");
- return '<section class="card" id="reportDetail"><div class="actions" style="justify-content:space-between"><div><h2 style="margin:0">'+esc(c.title||"Rapport opérationnel")+'</h2><span class="small">Période : '+date(c.period?.start||report.period_start)+' → '+date(c.period?.end||report.period_end)+' · Généré le '+date(c.generatedAt||report.created_at)+'</span></div><div class="actions"><button class="btn" id="copyReport" title="Copier le rapport intégral" aria-label="Copier le rapport intégral">▢ Copier</button><button class="btn" id="downloadPdf" title="Télécharger en PDF" aria-label="Télécharger en PDF">↓ PDF</button><button class="btn" id="downloadWord" title="Télécharger en Word" aria-label="Télécharger en Word">↓ Word</button></div></div><h3 style="margin-top:18px">Synthèse exécutive</h3><div class="grid">'+metricCards.map(x=>metric(x[0],x[1]??"—")).join("")+'</div>'+(warnings.length?'<div class="notice error" style="margin-top:14px"><strong>Points de vigilance sur la qualité des données</strong><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></div>':'<div class="notice" style="margin-top:14px">Aucune incohérence évidente détectée par les contrôles automatiques.</div>')+'<h3>Performance par direction</h3><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:8px">Direction</th><th>Missions</th><th>Terminées</th><th>Tâches</th><th>Ouvertes</th><th>Clôture</th><th>Achèvement tâches</th></tr></thead><tbody>'+depts.map(d=>'<tr><td style="padding:8px;border-top:1px solid #e5eaf0">'+esc(d.name)+'</td><td>'+esc(d.missionCount)+'</td><td>'+esc(d.completedMissions)+'</td><td>'+esc(d.taskCount)+'</td><td>'+esc(d.openTasks)+'</td><td>'+esc(d.missionClosureRate==null?"N/C":d.missionClosureRate+" %")+'</td><td>'+esc(d.taskCompletionRate==null?"N/C":d.taskCompletionRate+" %")+'</td></tr>').join("")+'</tbody></table></div><h3>Rapport détaillé — sections de décision</h3><div id="reportReadable">'+sectionsHtml+'</div></section>';
+ if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null||d.verifiedMissionCompletionRate==null||d.deliverableVerificationRate==null))warnings.push("Certaines directions ne disposent pas d'un volume suffisant pour calculer tous leurs taux (clôture administrative, clôture vérifiée, tâches et livrables). « Non calculable » ne signifie pas 0 %.");
+ return '<section class="card" id="reportDetail"><div class="actions" style="justify-content:space-between"><div><h2 style="margin:0">'+esc(c.title||"Rapport opérationnel")+'</h2><span class="small">Période : '+date(c.period?.start||report.period_start)+' → '+date(c.period?.end||report.period_end)+' · Généré le '+date(c.generatedAt||report.created_at)+'</span></div><div class="actions"><button class="btn" id="copyReport" title="Copier le rapport intégral" aria-label="Copier le rapport intégral">▢ Copier</button><button class="btn" id="downloadPdf" title="Télécharger en PDF" aria-label="Télécharger en PDF">↓ PDF</button><button class="btn" id="downloadWord" title="Télécharger en Word" aria-label="Télécharger en Word">↓ Word</button></div></div><h3 style="margin-top:18px">Synthèse exécutive</h3><div class="grid">'+metricCards.map(x=>metric(x[0],x[1]??"—")).join("")+'</div>'+(warnings.length?'<div class="notice error" style="margin-top:14px"><strong>Points de vigilance sur la qualité des données</strong><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></div>':'<div class="notice" style="margin-top:14px">Aucune incohérence évidente détectée par les contrôles automatiques.</div>')+'<h3>Performance par direction</h3><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:8px">Direction</th><th>Missions</th><th>Terminées</th><th>Tâches</th><th>Ouvertes</th><th>Clôture admin.</th><th>Clôture vérifiée</th><th>Achèvement tâches</th><th>Livrables vérifiés</th></tr></thead><tbody>'+depts.map(d=>'<tr><td style="padding:8px;border-top:1px solid #e5eaf0">'+esc(d.name)+'</td><td>'+esc(d.missionCount)+'</td><td>'+esc(d.completedMissions)+'</td><td>'+esc(d.taskCount)+'</td><td>'+esc(d.openTasks)+'</td><td>'+esc(d.missionClosureRate==null?"N/C":d.missionClosureRate+" %")+'</td><td>'+esc(d.verifiedMissionCompletionRate==null?"N/C":d.verifiedMissionCompletionRate+" %")+'</td><td>'+esc(d.taskCompletionRate==null?"N/C":d.taskCompletionRate+" %")+'</td><td>'+esc(d.deliverableVerificationRate==null?"N/C":d.deliverableVerificationRate+" %")+'</td></tr>').join("")+'</tbody></table></div><h3>Rapport détaillé — sections de décision</h3><div id="reportReadable">'+sectionsHtml+'</div></section>';
 }
 async function renderReports(){
  const d=await api(base()+"reports");
