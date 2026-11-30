@@ -70,9 +70,10 @@ test("retry audit scanner is read-only, bounded and runs only after the worker i
   assert.match(scan, /limit=50/);
   assert.match(scan, /mission\.retry_transition_aborted/);
   assert.doesNotMatch(scan, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
-  const gate = worker.indexOf("isCooWorkerExecutionAllowed(process.env.VERCEL_ENV,process.env.COO_PREVIEW_DB_ISOLATED)");
-  const scanCall = worker.indexOf("inspectRetryTransitionAuditGaps()");
-  assert.ok(gate >= 0 && scanCall > gate);
+  const handlerStart = worker.indexOf("export async function handleAgentWorker");
+  const gate = worker.indexOf("isCooWorkerExecutionAllowed(process.env.VERCEL_ENV,process.env.COO_PREVIEW_DB_ISOLATED)", handlerStart);
+  const scanCall = worker.indexOf("const auditGaps=await inspectRetryTransitionAuditGaps()", handlerStart);
+  assert.ok(handlerStart >= 0 && gate > handlerStart && scanCall > gate);
   assert.match(worker, /COO_RETRY_AUDIT_GAP/);
 });
 
