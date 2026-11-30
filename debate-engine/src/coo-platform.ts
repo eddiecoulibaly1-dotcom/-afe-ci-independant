@@ -611,6 +611,31 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
     },
     departmentPerformance: dashboard.departmentPerformance, missionsAtRisk: dashboard.missionsAtRisk, priorityAlerts: dashboard.priorityAlerts,
     dataQuality: { ...dataQuality },
+    decisionSections: (() => {
+      const evidence = fullData.missions.flatMap(m => {
+        const taskResults = Array.isArray(m.result?.task_results) ? m.result.task_results : [];
+        return taskResults.map((r: any) => ({ missionTitle: m.title, department: m.department_name, taskId: r.taskId ?? null, status: r.status ?? null, deliverable: typeof r.deliverable === "string" ? r.deliverable : "", progressPercent: r.progressPercent ?? null }));
+      }).filter((x: any) => x.deliverable.trim().length > 0);
+      const financialEvidence = evidence.filter((x: any) => /tr[eé]sorerie|cash.?flow|budget|flux de caisse|fonds|liquidit|chiffre d'affaires|marge|rentabil|investissement|co[uû]t|prix|revenu/i.test(x.deliverable));
+      const projectionEvidence = evidence.filter((x: any) => /projection|projet|pr[eé]vision|sc[eé]nario|simulation|hypoth[eè]se|forecast/i.test(x.deliverable));
+      const blockedTasks = fullData.tasks.filter(t => t.status === "blocked");
+      const overdueTasks = fullData.tasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now() && !["done", "cancelled"].includes(t.status));
+      const activeRiskMissions = dashboard.missionsAtRisk;
+      return {
+        analysisPerformed: evidence,
+        projections: projectionEvidence,
+        cashflow: financialEvidence,
+        riskZones: { blockedTasks: blockedTasks.map(t => ({ title: t.title, department: t.department_name, blockedReason: t.blocked_reason ?? null })), overdueTasks: overdueTasks.map(t => ({ title: t.title, department: t.department_name, dueAt: t.due_at, status: t.status })), missionsAtRisk: activeRiskMissions, alerts: dashboard.priorityAlerts },
+        recommendations: [
+          ...(blockedTasks.length ? ["Lever les blocages des tâches identifiées avant de valider les conclusions dépendantes."] : []),
+          ...(overdueTasks.length ? ["Replanifier ou arbitrer les tâches en retard et confirmer les échéances réalistes."] : []),
+          ...(data.approvals.length ? ["Traiter les validations humaines en attente avant tout engagement sensible."] : []),
+          ...(financialEvidence.length ? ["Examiner les éléments financiers documentés ci-dessous et vérifier leurs hypothèses, sources et dates."] : ["Aucune preuve financière structurée n'est disponible dans les livrables enregistrés : demander une analyse chiffrée avant décision financière."]),
+          ...(projectionEvidence.length ? ["Comparer les projections documentées, leurs scénarios et leurs hypothèses avant arbitrage."] : ["Aucune projection documentée et vérifiable n'a été retrouvée dans les livrables : ne pas extrapoler."])
+        ],
+        decisionReadiness: { financialEvidenceCount: financialEvidence.length, projectionEvidenceCount: projectionEvidence.length, blockedTaskCount: blockedTasks.length, overdueTaskCount: overdueTasks.length, pendingHumanApprovalCount: data.approvals.length, status: financialEvidence.length && projectionEvidence.length && !blockedTasks.length && !overdueTasks.length && !data.approvals.length ? "review-ready" : "incomplete", limitations: ["Les projections et le plan de trésorerie ne sont présentés que s'ils figurent dans les livrables documentés; aucune valeur financière n'est inventée."] }
+      };
+    })(),
     decisionsRequired: { humanApprovals: data.approvals, escalations: dashboard.priorityAlerts.filter(x => x.severity === "critical") },
     governanceNote: "Ce rapport décrit l'exécution opérationnelle. Une mission terminée est considérée vérifiée uniquement si toutes ses tâches sont terminées et si les livrables de chaque tâche sont enregistrés et vérifiables. Les missions sans tâches, avec tâches incomplètes ou sans preuves complètes sont signalées. Il ne modifie aucun constat technique, arbitrage indépendant ou décision soumise à validation humaine."
   };
