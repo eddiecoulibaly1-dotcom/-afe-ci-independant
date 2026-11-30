@@ -105,10 +105,12 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   };
   const reportContentPresent = text(result.summary).trim().length >= 20 && text(result.analysis).trim().length >= 40 && deliverables.length > 0;
   const reportCoverageIncomplete = (expectedIds.length > 0 && !allExpectedResultsDone) || (tasks.length > 0 && !allOperationalTasksDone);
+  const noReportContent = !text(result.summary).trim() && !text(result.analysis).trim() && deliverables.length === 0;
   const status = closureVerified ? "verified" :
-    missionCompleted || !reportContentPresent || reportCoverageIncomplete ? "incomplete" :
-    reviewAccepted ? "reviewed" :
-    reportContentPresent ? "submitted" : "not_started";
+    missionCompleted ? "incomplete" :
+    noReportContent ? "not_started" :
+    !reportContentPresent || reportCoverageIncomplete ? "incomplete" :
+    reviewAccepted ? "reviewed" : "submitted";
   return {
     contract: "afe-coo-mission-final-report-v1",
     reportType: "mission_final_report",
