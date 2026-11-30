@@ -4,7 +4,7 @@ import { scanRetryTransitionAuditGaps, type RetryAuditPageFetcher } from "../src
 
 const workspaceId = "workspace-test";
 const missionId = "mission-test";
-const plannedRunAfter = "2026-11-30T14:01:00.000Z";
+const plannedRunAfter = "2026-11-30T15:01:00.000Z";
 
 function makeIntent(transitionId: string) {
   return {
@@ -45,7 +45,7 @@ function fakeFetcher(rows: {
 }
 
 test("E14.19: scanner is directly testable and paginates injected page sources", async () => {
-  const intents = [makeIntent("tx-1"), makeIntent("tx-2"), makeIntent("tx-3")];
+  const intents = [makeIntent("transition-1"), makeIntent("transition-2"), makeIntent("transition-3")];
   const calls: Array<{ source: string; offset: number; limit: number }> = [];
   const result = await scanRetryTransitionAuditGaps(
     fakeFetcher({ intents, related_events: [], missions: missionState }, (source, offset, limit) => calls.push({ source, offset, limit })),
@@ -65,13 +65,13 @@ test("E14.19: scanner is directly testable and paginates injected page sources",
 });
 
 test("E14.19: matching final retry audit event suppresses an audit-gap finding", async () => {
-  const intent = makeIntent("tx-final");
+  const intent = makeIntent("transition-final");
   const finalEvent = {
     id: "final-1",
     workspace_id: workspaceId,
     mission_id: missionId,
     event_type: "mission.retry_scheduled",
-    payload: { transitionId: "tx-final" },
+    payload: { transitionId: "transition-final" },
   };
   const result = await scanRetryTransitionAuditGaps(
     fakeFetcher({ intents: [intent], related_events: [finalEvent], missions: missionState }),
@@ -83,19 +83,19 @@ test("E14.19: matching final retry audit event suppresses an audit-gap finding",
 
 test("E14.19: missing final audit event remains a finding when mission state confirms commit", async () => {
   const result = await scanRetryTransitionAuditGaps(
-    fakeFetcher({ intents: [makeIntent("tx-gap")], related_events: [], missions: missionState }),
+    fakeFetcher({ intents: [makeIntent("transition-gap")], related_events: [], missions: missionState }),
     { now: new Date("2026-11-30T15:00:00.000Z") },
   );
   assert.equal(result.incomplete, false);
   assert.equal(result.findings.length, 1);
-  assert.equal(result.findings[0].transitionId, "tx-gap");
+  assert.equal(result.findings[0].transitionId, "transition-gap");
   assert.equal(result.findings[0].state, "committed");
 });
 
 test("E14.19: upstream page failure suppresses all findings and exposes only a fixed code", async () => {
   const fetcher: RetryAuditPageFetcher = async (_path, _offset, _limit, source) => {
     if (source === "related_events") throw new Error("sensitive upstream detail");
-    if (source === "intents") return [makeIntent("tx-error")];
+    if (source === "intents") return [makeIntent("transition-error")];
     return missionState;
   };
   const result = await scanRetryTransitionAuditGaps(fetcher, { now: new Date("2026-11-30T15:00:00.000Z") });
@@ -109,7 +109,7 @@ test("E14.19: upstream page failure suppresses all findings and exposes only a f
 test("E14.19: query-budget exhaustion across sources fails closed and stops the fetcher", async () => {
   const calls: string[] = [];
   const result = await scanRetryTransitionAuditGaps(
-    fakeFetcher({ intents: [makeIntent("tx-budget")], related_events: [], missions: missionState }, source => calls.push(source)),
+    fakeFetcher({ intents: [makeIntent("transition-budget")], related_events: [], missions: missionState }, source => calls.push(source)),
     { now: new Date("2026-11-30T15:00:00.000Z"), queryBudgetLimit: 2 },
   );
   assert.equal(result.incomplete, true);
@@ -176,14 +176,14 @@ test("E14.20: exact mission row cap suppresses findings after bounded related-ev
 
 
 test("E14.21: duplicate intent evidence with one transition ID produces a single finding", async () => {
-  const intents = [makeIntent("tx-duplicate"), makeIntent("tx-duplicate")];
+  const intents = [makeIntent("transition-duplicate"), makeIntent("transition-duplicate")];
   const result = await scanRetryTransitionAuditGaps(
     fakeFetcher({ intents, related_events: [], missions: missionState }),
     { now: new Date("2026-11-30T15:00:00.000Z") },
   );
   assert.equal(result.incomplete, false);
   assert.equal(result.findings.length, 1);
-  assert.equal(result.findings[0].transitionId, "tx-duplicate");
+  assert.equal(result.findings[0].transitionId, "transition-duplicate");
 });
 
 test("E14.21: final audit event from another workspace cannot suppress an in-scope finding", async () => {
@@ -214,4 +214,43 @@ test("E14.21: mission state from another workspace cannot confirm a retry transi
   assert.equal(result.findings.length, 1);
   assert.equal(result.findings[0].state, "diverged");
   assert.equal(result.findings[0].observedStatus, "missing");
+});
+
+
+test("E14.22: malformed retry intent evidence fails closed before related-source reads", async () => {
+  const valid = makeIntent("transition-malformed");
+  const malformedCases: Array<{ name: string; rows: any[] }> = [
+    { name: "missing workspace scope", rows: [{ ...valid, workspace_id: "" }] },
+    { name: "payload is not an object", rows: [{ ...valid, payload: null }] },
+    { name: "transition ID is absent", rows: [{ ...valid, payload: { ...valid.payload, transitionId: "" } }] },
+    { name: "timestamp is invalid", rows: [{ ...valid, payload: { ...valid.payload, plannedRunAfter: "not-a-date" } }] },
+    { name: "queued transition has retryable false", rows: [{ ...valid, payload: { ...valid.payload, retryable: false } }] },
+  ];
+  for (const scenario of malformedCases) {
+    const calls: string[] = [];
+    const result = await scanRetryTransitionAuditGaps(
+      fakeFetcher({ intents: scenario.rows, related_events: [], missions: missionState }, source => calls.push(source)),
+      { now: new Date("2026-11-30T15:00:00.000Z") },
+    );
+    assert.equal(result.incomplete, true, scenario.name);
+    assert.deepEqual(result.sources, ["intents"], scenario.name);
+    assert.equal(result.failureCode, "invalid_evidence", scenario.name);
+    assert.equal(result.findings.length, 0, scenario.name);
+    assert.deepEqual(calls, ["intents"], scenario.name);
+  }
+});
+
+test("E14.22: conflicting duplicate transition IDs fail closed instead of deduplicating", async () => {
+  const first = makeIntent("transition-conflict");
+  const second = { ...makeIntent("transition-conflict"), workspace_id: "workspace-other" };
+  const calls: string[] = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [first, second], related_events: [], missions: missionState }, source => calls.push(source)),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["intents"]);
+  assert.equal(result.failureCode, "invalid_evidence");
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(calls, ["intents"]);
 });
