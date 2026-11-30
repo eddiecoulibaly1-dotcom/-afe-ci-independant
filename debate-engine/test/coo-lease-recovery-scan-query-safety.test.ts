@@ -83,7 +83,7 @@ test("E14.12: safe identifiers produce only bounded linked-mission filters", asy
   const evidence = await fetchBoundedLeaseRecoveryEvidence(fetcher, { pageSize: 10, maxPages: 2 });
   assert.equal(linkedPaths.length, 1);
   assert.ok(linkedPaths[0].includes("id=in.(m1,m2)"));
-  assert.ok(!/[?&](select|status|workspace_id)=/.test(linkedPaths[0]));
+  assert.equal(linkedPaths[0], "afe_agent_missions?id=in.(m1,m2)&select=id,workspace_id,status,attempt_count,max_attempts,failure_code,run_after,updated_at&limit=10");
   assert.equal(evidence.missions.length, 2);
 });
 
