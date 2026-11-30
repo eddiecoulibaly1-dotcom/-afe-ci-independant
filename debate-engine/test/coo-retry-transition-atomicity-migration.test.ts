@@ -14,6 +14,7 @@ test("E14.00 atomic retry transition RPC is fenced, atomic and service-role-only
   assert.match(migration, /INSERT INTO public\.afe_agent_events/);
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.record_afe_agent_mission_retry_transition_atomic/);
   assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.record_afe_agent_mission_retry_transition_atomic.*TO service_role/);
+  assert.match(migration, /finalEventType.*p_event_type/);
 });
 
 test("E14.00 terminal lease reaper stores no future retry schedule and preserves atomic audit", async () => {
