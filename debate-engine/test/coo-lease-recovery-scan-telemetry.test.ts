@@ -41,7 +41,7 @@ test("E14.09: telemetry summary omits tenant, mission, event and secret identifi
   assert.equal(summary.anomalyCount, 1);
 });
 
-test("E14.09: runtime emits a count-only summary after the gated scan and retains detailed warnings", async () => {
+test("E14.09: runtime emits count-only summary after gate and redacts anomaly detail logs", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   const scanModule = await readFile(new URL("../src/autonomous-agents/coo-lease-recovery-scan.ts", import.meta.url), "utf8");
   const scannerStart = worker.indexOf("async function inspectLeaseRecoveryState");
@@ -54,6 +54,14 @@ test("E14.09: runtime emits a count-only summary after the gated scan and retain
   const failureLog = worker.indexOf('console.warn("COO_LEASE_RECOVERY_SCAN_FAILED"', handlerStart);
   assert.ok(scannerStart >= 0 && scannerEnd > scannerStart);
   assert.ok(handlerStart >= 0 && gate > handlerStart && summaryLog > gate && detailLog > summaryLog && failureLog > detailLog);
+  const detailLogEnd = worker.indexOf("catch(recoveryScanError", detailLog);
+  const detailLogStatement = worker.slice(detailLog, detailLogEnd);
+  assert.match(detailLogStatement, /anomalyCount/);
+  assert.match(detailLogStatement, /anomalyCounts/);
+  assert.match(detailLogStatement, /criticalCount/);
+  assert.match(detailLogStatement, /warningCount/);
+  assert.doesNotMatch(detailLogStatement, /JSON\\.stringify\\(recoveryScan\\.anomalies\\)/);
+  assert.doesNotMatch(detailLogStatement, /workspaceId|missionId|eventId|details/);
   assert.match(scanner, /summarizeLeaseRecoveryScan/);
   assert.match(worker, /scannedEvents/);
   assert.match(scanModule, /anomalyCounts/);
@@ -105,4 +113,18 @@ test("E14.13: non-finite and negative telemetry numbers normalize to zero and la
   assert.equal(large.scannedEvents, Number.MAX_SAFE_INTEGER);
   assert.equal(large.scannedMissions, 9);
   assert.equal(large.durationMs, 5);
+});
+
+
+test("E14.14: runtime reconciliation warnings contain only aggregate metrics and code counts", async () => {
+  const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+  const warningStart = worker.indexOf('console.warn("COO_LEASE_RECOVERY_RECONCILIATION"');
+  const warningEnd = worker.indexOf("catch(recoveryScanError", warningStart);
+  const warning = worker.slice(warningStart, warningEnd);
+  assert.ok(warningStart >= 0 && warningEnd > warningStart);
+  assert.match(warning, /anomalyCount/);
+  assert.match(warning, /anomalyCounts/);
+  assert.match(warning, /criticalCount/);
+  assert.match(warning, /warningCount/);
+  for (const field of ["workspaceId", "missionId", "eventId", "details", "payload"]) assert.equal(warning.includes(field), false);
 });
