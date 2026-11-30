@@ -49,12 +49,12 @@ const VALID_OPERATIONS = new Set<QuantitativeOperation>(["sum","subtract","multi
 function canonicalUnit(unit: string): string {
   const value=unit.trim().toLocaleLowerCase().replace(/\s+/g," ");
   if (/^(fcfa|franc(?:s)? cfa|xof)$/u.test(value)) return "xof";
-  if /^(%|pour cent|pourcentage)$/u.test(value)) return "%";
+  if (/^(%|pour cent|pourcentage)$/u.test(value))) return "%";
   if (/^(ratio|fraction)$/u.test(value)) return "ratio";
-  if /^(pintade|pintades|poulet|poulets|sujet|sujets|t[eê]te|t[eê]tes|unit[eé]|unit[eé]s|bird|birds|head|heads)$/u.test(value)) return "unit";
-  if /^(kg|kilogram(?:me)?s?)$/u.test(value)) return "kg";
-  if /^(g|gram(?:me)?s?)$/u.test(value)) return "g";
-  if /^(m2|m²|metres? carr[eé]s?)$/u.test(value)) return "m2";
+  if (/^(pintade|pintades|poulet|poulets|sujet|sujets|t[eê]te|t[eê]tes|unit[eé]|unit[eé]s|bird|birds|head|heads)$/u.test(value))) return "unit";
+  if (/^(kg|kilogram(?:me)?s?)$/u.test(value))) return "kg";
+  if (/^(g|gram(?:me)?s?)$/u.test(value))) return "g";
+  if (/^(m2|m²|metres? carr[eé]s?)$/u.test(value))) return "m2";
   return value;
 }
 function safeReference(value: unknown): string | undefined {
