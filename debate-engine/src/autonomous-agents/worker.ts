@@ -220,8 +220,10 @@ function chunkRetryAuditValues(values:string[],size:number):string[][]{
  return chunks;
 }
 async function inspectRetryTransitionAuditGaps(){
- const cutoff=new Date(Date.now()-24*60*60*1000).toISOString();
- const intentPath="afe_agent_events?event_type=eq.mission.retry_transition_intent&created_at=gte."+encodeURIComponent(cutoff)+"&order=created_at.desc,id.desc&select=id,workspace_id,mission_id,payload";
+ const scanStartedAt=new Date().toISOString();
+ const cutoff=new Date(Date.parse(scanStartedAt)-24*60*60*1000).toISOString();
+ const scanUpperBound=encodeURIComponent(scanStartedAt);
+ const intentPath="afe_agent_events?event_type=eq.mission.retry_transition_intent&created_at=gte."+encodeURIComponent(cutoff)+"&created_at=lte."+scanUpperBound+"&order=created_at.desc,id.desc&select=id,workspace_id,mission_id,payload";
  const intentScan=await fetchBoundedPages((offset,limit)=>fetchRetryAuditPage<any>(intentPath,offset,limit),{pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES.intents,maxRows:RETRY_AUDIT_SCAN_MAX_ROWS.intents});
  const intentBound=detectRetryAuditScanTruncation({intents:intentScan.rows.length,relatedEvents:0,missions:0});
  if(!intentScan.complete||intentBound.incomplete)return {findings:[],incomplete:true,sources:["intents"]};
@@ -238,7 +240,7 @@ async function inspectRetryTransitionAuditGaps(){
   for(const missionChunk of missionChunks){
    const remaining=RETRY_AUDIT_SCAN_MAX_ROWS.relatedEvents-related.length;
    if(remaining<=0)return {findings:[],incomplete:true,sources:["related_events"]};
-   const relatedPath="afe_agent_events?mission_id="+inList(missionChunk)+"&workspace_id="+inList(workspaceChunk)+"&event_type=in.(mission.retry_scheduled,mission.failed,mission.deliberation_incomplete,mission.retry_transition_aborted)&order=created_at.asc,id.asc&select=id,workspace_id,mission_id,event_type,payload";
+   const relatedPath="afe_agent_events?mission_id="+inList(missionChunk)+"&workspace_id="+inList(workspaceChunk)+"&event_type=in.(mission.retry_scheduled,mission.failed,mission.deliberation_incomplete,mission.retry_transition_aborted)&created_at=lte."+scanUpperBound+"&order=created_at.asc,id.asc&select=id,workspace_id,mission_id,event_type,payload";
    const page=await fetchBoundedPages((offset,limit)=>fetchRetryAuditPage<any>(relatedPath,offset,limit),{pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES.relatedEvents,maxRows:remaining});
    related.push(...page.rows);
    const relatedBound=detectRetryAuditScanTruncation({intents:intents.length,relatedEvents:related.length,missions:0});
