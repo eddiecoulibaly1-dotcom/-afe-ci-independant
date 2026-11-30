@@ -9,6 +9,7 @@ import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
+import { buildCooMissionTimeline } from "./coo-timeline.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -455,13 +456,16 @@ async function createMission(workspaceId: string, user: AuthUser, input: any) {
   const idempotencyKey = clean(input.idempotencyKey, 160) || randomUUID();
   const prior = await db<any[]>("afe_agent_missions?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(idempotencyKey) + "&limit=1");
   if (prior[0]) return prior[0];
+  const missionContext = input.context && typeof input.context === "object" ? { ...input.context } : {};
+  const traceId = clean(missionContext.traceId, 128) || randomUUID();
+  missionContext.traceId = traceId;
   const rows = await db<any[]>("afe_agent_missions?on_conflict=workspace_id%2Cidempotency_key", {
     method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
     body: JSON.stringify({
       workspace_id: workspaceId, agent_id: agentId, department_id: departmentId,
       operational_owner_user_id: input.operationalOwnerUserId || null,
       created_by: user.id, title, objective,
-      input_context: input.context && typeof input.context === "object" ? input.context : {},
+      input_context: missionContext,
       priority: Math.max(1, Math.min(5, Number(input.priority) || 3)),
       autonomy_level: Math.min(agent.autonomy_level, Math.max(1, Math.min(3, Number(input.autonomyLevel) || 1))),
       due_at: input.dueAt || null, progress_percent: 0, idempotency_key: idempotencyKey
@@ -475,7 +479,7 @@ async function createMission(workspaceId: string, user: AuthUser, input: any) {
   if (!mission) throw new Error("La mission n'a pas été persistée.");
   await db("afe_agent_events", {
     method: "POST", headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({ workspace_id: workspaceId, mission_id: mission.id, agent_id: agentId, actor_type: "human", actor_id: user.id, event_type: "coo.mission.created", payload: { title, departmentId, dueAt: input.dueAt ?? null } })
+    body: JSON.stringify({ workspace_id: workspaceId, mission_id: mission.id, agent_id: agentId, actor_type: "human", actor_id: user.id, event_type: "coo.mission.created", payload: { title, departmentId, dueAt: input.dueAt ?? null, traceId } })
   });
   await audit(workspaceId, user.id, "coo.mission.created", "mission", mission.id, { departmentId, agentId });
   return mission;
@@ -486,10 +490,12 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
   if (!departmentId || title.length < 3) throw fail("Direction et titre de tâche obligatoires.");
   await validateDepartment(workspaceId, departmentId);
   const missionId = clean(input.missionId, 64) || null;
+  let missionTraceId = "";
   if (missionId) {
     const m = await db<any[]>("afe_agent_missions?id=eq." + enc(missionId) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
     if (!m[0]) throw fail("Mission inexistante dans cet espace.", 404);
     if (m[0].department_id && m[0].department_id !== departmentId) throw fail("La tâche doit relever de la même direction que sa mission.", 400);
+    missionTraceId = clean(m[0].input_context?.traceId, 128) || "mission:" + missionId;
   }
   const assignedAgentId = clean(input.assignedAgentId, 64) || null;
   if (assignedAgentId) await validateAgent(workspaceId, assignedAgentId, departmentId);
@@ -506,7 +512,11 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
     })
   });
   const task = rows[0];
-  await audit(workspaceId, user.id, "coo.task.created", "task", task.id, { departmentId, missionId, assignedAgentId, assignedUserId });
+  if (missionId) await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    workspace_id: workspaceId, mission_id: missionId, agent_id: assignedAgentId, actor_type: "human", actor_id: user.id,
+    event_type: "coo.task.created", payload: { traceId: missionTraceId, taskId: task.id, title, status: task.status, progressPercent: task.progress_percent ?? 0, assignedAgentId, assignedUserId, departmentId }
+  }) });
+  await audit(workspaceId, user.id, "coo.task.created", "task", task.id, { departmentId, missionId, assignedAgentId, assignedUserId, traceId: missionTraceId || undefined });
   if (assignedUserId) await notify(assignedUserId, "coo.task.assigned", "Nouvelle tâche attribuée", title, workspaceId);
   return task;
 }
@@ -561,8 +571,18 @@ async function patchTask(workspaceId: string, user: AuthUser, id: string, input:
   const rows = await db<any[]>("afe_operational_tasks?id=eq." + enc(id) + "&workspace_id=eq." + enc(workspaceId), {
     method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch)
   });
-  await audit(workspaceId, user.id, "coo.task.updated", "task", id, { fields: Object.keys(patch) });
-  return rows[0] ?? { id, ...patch };
+  const updatedTask = rows[0] ?? { ...old, ...patch };
+  let traceId = "";
+  if (old.mission_id) {
+    const missionRows = await db<any[]>("afe_agent_missions?id=eq." + enc(old.mission_id) + "&workspace_id=eq." + enc(workspaceId) + "&select=input_context&limit=1");
+    traceId = clean(missionRows[0]?.input_context?.traceId, 128) || "mission:" + old.mission_id;
+    await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+      workspace_id: workspaceId, mission_id: old.mission_id, agent_id: updatedTask.assigned_agent_id ?? old.assigned_agent_id, actor_type: "human", actor_id: user.id,
+      event_type: "coo.task.updated", payload: { traceId, taskId: id, status: updatedTask.status, progressPercent: updatedTask.progress_percent ?? 0, blockedReason: updatedTask.blocked_reason ?? null, assignedAgentId: updatedTask.assigned_agent_id ?? null, assignedUserId: updatedTask.assigned_user_id ?? null, reason: clean(input.reason, 2000) || null, changedFields: Object.keys(patch) }
+    }) });
+  }
+  await audit(workspaceId, user.id, "coo.task.updated", "task", id, { fields: Object.keys(patch), traceId: traceId || undefined });
+  return updatedTask;
 }
 async function patchMission(workspaceId: string, user: AuthUser, id: string, input: any) {
   const found = await db<any[]>("afe_agent_missions?id=eq." + enc(id) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
@@ -578,7 +598,12 @@ async function patchMission(workspaceId: string, user: AuthUser, id: string, inp
   const rows = await db<any[]>("afe_agent_missions?id=eq." + enc(id) + "&workspace_id=eq." + enc(workspaceId), {
     method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch)
   });
-  await audit(workspaceId, user.id, "coo.mission.updated", "mission", id, { fields: Object.keys(patch) });
+  const traceId = clean(found[0].input_context?.traceId, 128) || "mission:" + id;
+  await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
+    workspace_id: workspaceId, mission_id: id, agent_id: found[0].agent_id, actor_type: "human", actor_id: user.id,
+    event_type: "coo.mission.updated", payload: { traceId, progressPercent: patch.progress_percent ?? found[0].progress_percent ?? 0, blockedReason: patch.blocked_reason ?? found[0].blocked_reason ?? null, reason: clean(input.reason, 2000) || null, changedFields: Object.keys(patch) }
+  }) });
+  await audit(workspaceId, user.id, "coo.mission.updated", "mission", id, { fields: Object.keys(patch), traceId });
   return rows[0] ?? { id, ...patch };
 }
 async function handleSupervision(workspaceId: string, user: AuthUser) {
@@ -1033,7 +1058,7 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
       if (!textOk(stream.missionTitle, 220) || !textOk(stream.objective, 12000) || !Array.isArray(stream.tasks) || stream.tasks.length < 1 || stream.tasks.length > maxTasks) throw new Error("Chantier COO incomplet ou hors limites.");
       for (const task of stream.tasks) if (!textOk(task.title, 220) || !textOk(task.description, 6000)) throw new Error("Tâche COO invalide dans " + department.name);
       const missionKey = run.id + ":" + department.slug;
-      const baseContext = { cooRunId: run.id, cooAgentId: coo.id, instruction, cooSummary: plan.summary, assumptions: plan.assumptions, decisionsRequired: plan.decisionsRequired };
+      const baseContext = { cooRunId: run.id, cooAgentId: coo.id, traceId: missionKey, instruction, cooSummary: plan.summary, assumptions: plan.assumptions, decisionsRequired: plan.decisionsRequired };
       const missionDueAt = new Date(Date.now() + Math.max(1, Math.min(720, Number(stream.dueInHours) || 24)) * 3600000).toISOString();
       const rpcTasks = stream.tasks.map((task:any,index:number)=>({
         task_key: missionKey + ":task:" + index, title: clean(task.title,220), description: clean(task.description,6000),
@@ -1412,7 +1437,9 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           const reviewEvents = events.filter(e => ["mission.evidence.reviewed", "mission.evidence.review.invalidated", "mission.awaiting_coo_validation", "mission.deliverables.submitted", "coo.mission.revision_requested", "coo.mission.human_decision"].includes(e.event_type));
           const latestReviewEvent = [...reviewEvents].reverse().find(e => ["mission.evidence.reviewed", "mission.evidence.review.invalidated"].includes(e.event_type));
           const latestReview = latestReviewEvent?.payload ?? null;
-          send(res, 200, { mission, tasks, events: reviewEvents, approvals, independentReview: latestReview, humanDecision: [...reviewEvents].reverse().find(e => e.event_type === "coo.mission.human_decision")?.payload ?? null, canValidate: access.role === "owner" }); return true;
+          const traceId = clean(mission.input_context?.traceId, 128) || null;
+          const timeline = buildCooMissionTimeline(events, missionId, traceId);
+          send(res, 200, { mission, tasks, events: reviewEvents, timeline, traceId: traceId || "mission:" + missionId, approvals, independentReview: latestReview, humanDecision: [...reviewEvents].reverse().find(e => e.event_type === "coo.mission.human_decision")?.payload ?? null, canValidate: access.role === "owner" }); return true;
         }
         const input = await readBody(req), action = clean(input.action, 40), note = clean(input.note, 3000);
         const events = await db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&event_type=in.(mission.evidence.reviewed,mission.evidence.review.invalidated)&order=created_at.desc&limit=1");
