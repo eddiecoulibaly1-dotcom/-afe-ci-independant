@@ -146,13 +146,13 @@ export function auditQuantitativeIntegrity(input:{
   taskResults?: readonly {summary?:string;deliverable?:string}[];
   calculations?: readonly QuantitativeCheck[];
 }): QuantitativeIntegrityAudit {
-  const calculations=Array.isArray(input.calculations)?input.calculations:[];
+  const calculations: readonly QuantitativeCheck[] = Array.isArray(input.calculations) ? input.calculations as readonly QuantitativeCheck[] : [];
   const evidenceText=[input.objective??"",...(input.acceptanceCriteria??[]),input.summary??"",input.analysis??"",...(input.deliverables??[]),...(input.taskResults??[]).flatMap(x=>[x.summary??"",x.deliverable??""])].join(" ");
   const required=QUANTITATIVE_INTENT.test(evidenceText)||NUMERIC_OUTPUT.test(evidenceText)||calculations.length>0;
   if(!required&&!calculations.length)return {required:false,status:"not_applicable",calculationCount:0,passedCount:0,incompleteCount:0,failedCount:0,checks:[],issues:[]};
   const issues:QuantitativeIssue[]=[];
   const seen=new Set<string>();
-  const checks=calculations.map((check,index)=>{
+  const checks: QuantitativeCheckAudit[] = calculations.map((check: QuantitativeCheck,index: number)=>{
     const id=typeof check?.id==="string"&&check.id.trim()?check.id.trim():"calc-"+(index+1);
     const title=typeof check?.title==="string"&&check.title.trim()?check.title.trim():id;
     const calcIssues:QuantitativeIssue[]=[];
@@ -161,7 +161,7 @@ export function auditQuantitativeIntegrity(input:{
     seen.add(id);
     if(!VALID_OPERATIONS.has(check?.operation))add("OPERATION_UNSUPPORTED","Opération inconnue ou non supportée.");
     if(!Array.isArray(check?.inputs)||check.inputs.length===0)add("INPUTS_MISSING","Le calcul doit fournir ses inputs.");
-    const normalizedInputs=(Array.isArray(check?.inputs)?check.inputs:[]).map(raw=>{
+    const normalizedInputs: QuantitativeInput[]=(Array.isArray(check?.inputs)?check.inputs:[]).map((raw: QuantitativeInput)=>{
       const name=typeof raw?.name==="string"?raw.name.trim():"";
       const unit=typeof raw?.unit==="string"?raw.unit.trim():"";
       const status=raw?.evidenceStatus;
@@ -198,11 +198,11 @@ export function auditQuantitativeIntegrity(input:{
       }
     }
     const failedCodes=new Set(["CALCULATION_ID_DUPLICATE","OPERATION_UNSUPPORTED","OPERATION_ARITY","UNIT_MISMATCH","RESULT_UNIT_MISMATCH","DIVISION_BY_ZERO","RATE_UNIT_INVALID","RATE_RANGE_INVALID","CALCULATED_RESULT_INVALID","RESULT_MISMATCH","VERIFIED_SOURCE_MISSING","EVIDENCE_STATUS_INVALID","TOLERANCE_INVALID"]);
-    const status=calcIssues.some(x=>failedCodes.has(x.code))?"failed":calcIssues.length?"incomplete":"passed";
+    const status: QuantitativeCheckAudit["status"]=calcIssues.some(x=>failedCodes.has(x.code))?"failed":calcIssues.length?"incomplete":"passed";
     return {id,title,operation:check?.operation,status,calculatedResult,reportedResult:typeof reported==="number"&&Number.isFinite(reported)?reported:null,resultUnit:typeof check?.resultUnit==="string"?check.resultUnit:"",delta,tolerance:actualTolerance,inputs:normalizedInputs,issues:calcIssues};
   });
   if(required&&!checks.length)issues.push({code:"QUANTITATIVE_CHECKS_MISSING",message:"Mission quantitative : aucun registre de calcul déterministe n’a été fourni."});
-  for(const check of checks)issues.push(...check.issues.map(x=>({code:check.id+"."+x.code,message:check.title+": "+x.message})));
+  for(const check of checks)issues.push(...check.issues.map((x:QuantitativeIssue)=>({code:check.id+"."+x.code,message:check.title+": "+x.message})));
   const passedCount=checks.filter(x=>x.status==="passed").length;
   const incompleteCount=checks.filter(x=>x.status==="incomplete").length;
   const failedCount=checks.filter(x=>x.status==="failed").length;
