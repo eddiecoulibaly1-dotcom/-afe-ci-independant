@@ -63,3 +63,5 @@ jobs:
         run: bash debate-engine/supabase/tests/e14_03_lease_reaper_concurrency.sh
       - name: Run workspace-scope and batch-boundary regression (E14.04)
         run: bash debate-engine/supabase/tests/e14_04_lease_reaper_scope_and_batch_limits.sh
+      - name: Run reaper audit payload integrity regression (E14.05)
+        run: bash debate-engine/supabase/tests/e14_05_lease_reaper_audit_payload_integrity.sh
