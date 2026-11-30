@@ -1,0 +1,60 @@
+name: COO E14.02 PostgreSQL retry atomicity
+
+on:
+  push:
+    branches:
+      - fix/coo-retry-atomicity-harness-e14-02
+  pull_request:
+    branches:
+      - feature/autonomous-organization-v1
+      - fix/coo-retry-terminal-validation-e14-00
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coo-e14-02-postgres-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  retry-atomicity-postgres:
+    name: E14.00 RPC and lease-reaper integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: coo_retry_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d coo_retry_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: coo_retry_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Ensure PostgreSQL client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Create isolated fixture schema and roles
+        run: psql -v ON_ERROR_STOP=1 -f debate-engine/supabase/tests/e14_00_retry_atomicity_fixture.sql
+      - name: Apply E14.00 migration to disposable PostgreSQL only
+        run: psql -v ON_ERROR_STOP=1 -f debate-engine/supabase/migrations/20261130164000_coo_retry_transition_atomicity.sql
+      - name: Run transaction, fencing, audit and lease-reaper assertions
+        run: psql -v ON_ERROR_STOP=1 -f debate-engine/supabase/tests/e14_00_retry_atomicity_integration.sql
+      - name: Run concurrent duplicate-transition test
+        run: bash debate-engine/supabase/tests/e14_00_retry_atomicity_concurrency.sh
