@@ -57,7 +57,9 @@ test("E13.3 worker applies classified failures, max-attempt ceilings, and bounde
   assert.match(worker,/computeRetryDelaySeconds\(attempt,900,classification\.retryAfterSeconds\)/);
   assert.match(worker,/DELIBERATION_INCOMPLETE/);
   assert.match(worker,/terminal=attempt>=maxAttempts/);
-  assert.match(worker,/finalEventType=terminal\?"mission\.failed":"mission\.retry_scheduled"/);\n  assert.match(worker,/finalEventType=terminal\?"mission\.failed":"mission\.deliberation_incomplete"/);\n  assert.match(worker,/ensureRetryTransitionEvent\(claim,finalEventType/);
+  assert.match(worker,/finalEventType=terminal\?"mission\.failed":"mission\.retry_scheduled"/);
+  assert.match(worker,/finalEventType=terminal\?"mission\.failed":"mission\.deliberation_incomplete"/);
+  assert.match(worker,/ensureRetryTransitionEvent\(claim,finalEventType/);
 });
 
 
