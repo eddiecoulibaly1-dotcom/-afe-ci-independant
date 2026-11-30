@@ -10,8 +10,7 @@ on:
       - fix/coo-evidence-csv-grammar-e13-77
       - fix/coo-csv-canonicalization-e13-78
       - fix/coo-csv-multiline-e13-79
-      - fix/coo-csv-canonicalization-e13-78
-      - fix/coo-csv-multiline-e13-79
+      - fix/coo-csv-empty-records-e13-80
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
@@ -27,9 +26,13 @@ on:
       - feature/autonomous-organization-v1
       - fix/coo-local-verifier-utf8-e13-72
       - fix/coo-manifest-verifier-e13-73
+      - fix/coo-evidence-uniqueness-e13-74
       - fix/coo-orphan-csv-validation-e13-75
       - fix/coo-evidence-timestamps-e13-76
       - fix/coo-evidence-csv-grammar-e13-77
+      - fix/coo-csv-canonicalization-e13-78
+      - fix/coo-csv-multiline-e13-79
+      - fix/coo-csv-empty-records-e13-80
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
       - debate-engine/src/coo-evidence-export-browser-validation.ts
