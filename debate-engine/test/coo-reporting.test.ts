@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId } from "../src/coo-reporting.js";
+import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, getMissionClosureIntegrityIssue, isMissionClosureVerified, resolveTaskDepartmentId } from "../src/coo-reporting.js";
 
 test("a task inherits the effective department resolved for its mission", () => {
   assert.equal(resolveTaskDepartmentId({}, { effective_department_id: "dept-inferred" }), "dept-inferred");
@@ -177,7 +177,7 @@ test("report idempotency distinguishes different windows on the same calendar da
     "2026-11-07T12:00:00.000Z"
   );
   assert.notEqual(first, second);
-  assert.match(first, /^ad_hoc:v3:/);
+  assert.match(first, /^ad_hoc:v4:/);
   assert.equal(first, buildCooReportIdempotencyKey(
     "ad_hoc",
     "2026-11-06T08:00:00.000Z",
@@ -275,4 +275,51 @@ test("decision report evidence de-duplicates identical source text within the sa
     []
   );
   assert.equal(report.analysisPerformed.length, 1);
+});
+
+
+test("task progress reports zero completion explicitly and counts cancelled tasks outside the active denominator", () => {
+  const result = buildCooDataQuality(
+    [{ id: "completed-without-task", status: "completed" }],
+    [
+      { id: "open-1", mission_id: null, status: "todo" },
+      { id: "open-2", mission_id: null, status: "in_progress" },
+      { id: "cancelled-1", mission_id: null, status: "cancelled" }
+    ],
+    []
+  );
+  assert.equal(result.taskCount, 3);
+  assert.equal(result.completedTaskCount, 0);
+  assert.equal(result.openTaskCount, 2);
+  assert.equal(result.cancelledTaskCount, 1);
+  assert.equal(result.taskCompletionRate, 0);
+  assert.ok(result.findings.some(x => x.includes("Aucune tâche opérationnelle achevée") && x.includes("2 tâche(s) active(s) restent ouvertes") && x.includes("0 %")));
+});
+
+test("mission closure integrity distinguishes missing tasks, unfinished tasks and missing deliverable evidence", () => {
+  const noTasks = { id: "m-no-tasks", status: "completed" };
+  const unfinished = { id: "m-open", status: "completed", result: { task_results: [] } };
+  const evidenceMissing = { id: "m-no-evidence", status: "completed", result: { task_results: [] } };
+  assert.equal(getMissionClosureIntegrityIssue(noTasks, []), "no_tasks");
+  assert.equal(getMissionClosureIntegrityIssue(unfinished, [{ id: "t-open", mission_id: "m-open", status: "todo" }]), "incomplete_tasks");
+  assert.equal(getMissionClosureIntegrityIssue(evidenceMissing, [{ id: "t-done", mission_id: "m-no-evidence", status: "done" }]), "missing_evidence");
+  assert.equal(isMissionClosureVerified({ id: "m-verified", status: "completed", result: { task_results: [{ taskId: "t1", status: "done", progressPercent: 100, deliverable: "Livrable opérationnel vérifiable avec preuve complète." }] } }, [{ id: "t1", mission_id: "m-verified", status: "done" }]), true);
+});
+
+test("decision report exposes task progress and unverified completed missions as risk signals", () => {
+  const report = buildCooDecisionSections(
+    [
+      { id: "m-no-tasks", status: "completed", title: "Clôture sans tâches" },
+      { id: "m-open-tasks", status: "completed", title: "Clôture avec tâches ouvertes", result: { task_results: [] } }
+    ],
+    [
+      { id: "t-open-1", mission_id: "m-open-tasks", status: "todo" },
+      { id: "t-open-2", mission_id: "m-open-tasks", status: "in_progress" }
+    ]
+  );
+  assert.deepEqual(report.riskZones.taskProgress, { totalTaskCount: 2, activeTaskCount: 2, completedTaskCount: 0, openTaskCount: 2, cancelledTaskCount: 0, completionRate: 0 });
+  assert.equal(report.riskZones.unverifiedCompletedMissions.length, 2);
+  assert.equal(report.decisionReadiness.unverifiedCompletedMissionCount, 2);
+  assert.equal(report.decisionReadiness.taskCompletionRate, 0);
+  assert.equal(report.decisionReadiness.status, "incomplete");
 });
