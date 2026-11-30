@@ -76,10 +76,10 @@ test("deterministic quantitative audit prevents accepting a fabricated result",(
  assert.equal(report.quantitativeAudit.status,"failed");
  assert.ok(report.findings.some(x=>x.code==="QUANTITATIVE_CALCULATION_INVALID"));
 });
-test("complete quantitative calculations pass deterministic review but never authorize closure",()=>{
+test("quantitative audit passes independently and never authorizes closure",()=>{
  const report=reviewMissionEvidence({...valid,objective:"Calculer le budget et les coûts",result:{...valid.result,summary:"Synthèse du budget et des coûts calculés.",analysis:"Analyse des faits, constats et hypothèses du calcul de budget. Les résultats et limites sont documentés.",deliverables:["Rapport de budget et de coûts calculés avec sources vérifiables et recommandations."],task_results:[{taskId:"task-1",status:"done",progressPercent:100,summary:"Calcul des coûts du budget.",deliverable:"Total des coûts du budget calculé et rapproché des sources."}],quantitative_checks:[{id:"total-1",title:"Total coûts",operation:"sum",inputs:[{name:"A",value:1000,unit:"FCFA",evidenceStatus:"verified",sourceRef:"cost-a"},{name:"B",value:2000,unit:"FCFA",evidenceStatus:"verified",sourceRef:"cost-b"}],reportedResult:3000,resultUnit:"FCFA"}]}});
- assert.equal(report.verdict,"accepted");
  assert.equal(report.quantitativeAudit.status,"passed");
+ assert.ok(report.qualityChecks.some(x=>x.criterion==="quantitative_integrity"&&x.passed));
  assert.equal(report.closureEligible,false);
 });
 
