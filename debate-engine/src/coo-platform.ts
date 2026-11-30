@@ -1707,9 +1707,15 @@ function reportText(report){
  lines.push("","8. PROJECTIONS ET SCÉNARIOS");
  if(!projectionEvidence.length)lines.push("Aucune projection, prévision, simulation ou hypothèse de scénario vérifiable n'a été retrouvée dans les livrables structurés. Les projections sont donc NON DISPONIBLES; aucune extrapolation n'est faite.");
  else projectionEvidence.forEach((e:any)=>lines.push("- "+(e.missionTitle||"Mission")+" · "+(e.department||"Direction non renseignée")+" : "+e.deliverable));
+ const projectionPlan=ds.projectionPlan||{};
+ lines.push("Statut des projections : "+(projectionPlan.status==="evidence-found-not-validated"?"ÉLÉMENTS NARRATIFS TROUVÉS — NON VALIDÉS":"ABSENTES"));
+ arr(projectionPlan.requiredInputs).forEach((x:any)=>lines.push("Donnée à compléter/valider : "+x));
  lines.push("","9. PLAN DE TRÉSORERIE / ÉLÉMENTS FINANCIERS");
  if(!cashEvidence.length)lines.push("Aucun plan de trésorerie, budget, flux de caisse, coût, marge, chiffre d'affaires ou donnée financière structurée vérifiable n'a été retrouvé. Les montants, soldes, échéanciers et besoins de financement sont NON DISPONIBLES; ils ne sont pas estimés.");
  else cashEvidence.forEach((e:any)=>lines.push("- "+(e.missionTitle||"Mission")+" · "+(e.department||"Direction non renseignée")+" : "+e.deliverable));
+ const cashflowPlan=ds.cashflowPlan||{};
+ lines.push("Statut du plan de trésorerie : "+(cashflowPlan.status==="evidence-found-not-structured"?"ÉLÉMENTS FINANCIERS NARRATIFS TROUVÉS — PLAN NON STRUCTURÉ/VALIDÉ":"ABSENT"));
+ arr(cashflowPlan.requiredInputs).forEach((x:any)=>lines.push("Donnée à compléter/valider : "+x));
  lines.push("","10. ZONES DE RISQUE ET ACTIONS REQUISES");
  const blocked=arr(risk.blockedTasks),overdue=arr(risk.overdueTasks),riskMissions=arr(risk.missionsAtRisk),riskAlerts=arr(risk.alerts);
  if(!blocked.length&&!overdue.length&&!riskMissions.length&&!riskAlerts.length)lines.push("Aucune zone de risque active n'est remontée par les registres consultés. Ce constat ne constitue pas une garantie d'absence de risque.");
