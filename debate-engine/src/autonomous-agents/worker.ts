@@ -6,7 +6,7 @@ import { reviewMissionEvidence } from "./review.js";
 import { reviewMissionSemantics } from "./semantic-review.js";
 import { classifyRetryFailure, computeRetryDelaySeconds } from "./retry-policy.js";
 import { createRetryTransitionId, classifyRetryTransitionState } from "./retry-transition-integrity.js";
-import { reconcileLeaseRecoveryEvidence, type LeaseRecoveryEventRow, type LeaseRecoveryMissionRow } from "./coo-lease-recovery-reconciliation.js";
+import { reconcileLeaseRecoveryEvidence } from "./coo-lease-recovery-reconciliation.js";
 import { fetchBoundedLeaseRecoveryEvidence } from "./coo-lease-recovery-scan.js";
 import { isCooWorkerExecutionAllowed } from "../coo-worker-safety.js";
 import { validateUniqueCooTaskResults, assertCooPublicationFence } from "../coo-idempotency.js";
