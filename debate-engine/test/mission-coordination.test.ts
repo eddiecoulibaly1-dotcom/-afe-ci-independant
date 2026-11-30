@@ -143,7 +143,7 @@ test("worker heartbeat history is durable, server-only and records idle cron tic
 
 test("worker task and final mission writes are fenced by an unexpired running lease",async()=>{
  const worker=await readFile(workerUrl,"utf8");
- assert.ok((worker.match(/&status=eq\.running&lease_expires_at=gt\./g)||[]).length>=5);
+ assert.ok((worker.match(/&status=eq\.running&lease_expires_at=gt\./g)||[]).length>=3);\n assert.equal((worker.match(/rpc\/record_afe_agent_mission_retry_transition_atomic/g)||[]).length,2);
  assert.match(worker,/validateMissionDeliverables\(output\);await heartbeat\.assertOwned\(\);assertCooPublicationFence\(claim,/);
 });
 
