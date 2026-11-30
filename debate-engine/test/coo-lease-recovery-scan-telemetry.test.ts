@@ -43,6 +43,7 @@ test("E14.09: telemetry summary omits tenant, mission, event and secret identifi
 
 test("E14.09: runtime emits a count-only summary after the gated scan and retains detailed warnings", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+  const scanModule = await readFile(new URL("../src/autonomous-agents/coo-lease-recovery-scan.ts", import.meta.url), "utf8");
   const scannerStart = worker.indexOf("async function inspectLeaseRecoveryState");
   const scannerEnd = worker.indexOf("export async function handleAgentWorker", scannerStart);
   const scanner = worker.slice(scannerStart, scannerEnd);
@@ -55,5 +56,5 @@ test("E14.09: runtime emits a count-only summary after the gated scan and retain
   assert.ok(handlerStart >= 0 && gate > handlerStart && summaryLog > gate && detailLog > summaryLog && failureLog > detailLog);
   assert.match(scanner, /summarizeLeaseRecoveryScan/);
   assert.match(worker, /scannedEvents/);
-  assert.match(worker, /anomalyCounts/);
+  assert.match(scanModule, /anomalyCounts/);
 });
