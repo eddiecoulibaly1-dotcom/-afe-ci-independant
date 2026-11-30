@@ -420,7 +420,7 @@ test("E14.25: multi-workspace matrix stays paired and bounded across workspace c
     payload: { transitionId: "transition-matrix-17" },
   }];
   const paths: Record<string, string[]> = { intents: [], related_events: [], missions: [] };
-  const rows = { intents, related_events: relatedEvents, missions };
+  const rows: Record<string, any[]> = { intents, related_events: relatedEvents, missions };
   const fetcher: RetryAuditPageFetcher = async (path, offset, limit, source) => {
     paths[source].push(path);
     let scoped = rows[source];
@@ -469,7 +469,7 @@ test("E14.25: mission fan-out is chunked within one workspace without cross-scop
   }));
   const missions = missionIds.map(id => ({ ...missionState[0], id }));
   const paths: Record<string, string[]> = { intents: [], related_events: [], missions: [] };
-  const rows = { intents, related_events: [] as any[], missions };
+  const rows: Record<string, any[]> = { intents, related_events: [] as any[], missions };
   const fetcher: RetryAuditPageFetcher = async (path, offset, limit, source) => {
     paths[source].push(path);
     let scoped = rows[source];
