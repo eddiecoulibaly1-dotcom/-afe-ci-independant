@@ -47,3 +47,16 @@ test("COO closure requires an accepted independent review and complete operation
   assert.match(coo, /expectedIds\.size !== completed\.length/);
   assert.match(coo, /closureEligible: true/);
 });
+
+test("mission execution timeline is correlated, chronological, and includes human task/mission updates", () => {
+  assert.match(coo, /const traceId = clean\(missionContext\.traceId, 128\) \|\| randomUUID\(\)/);
+  assert.match(coo, /event_type: "coo\.task\.created"/);
+  assert.match(coo, /event_type: "coo\.task\.updated"/);
+  assert.match(coo, /event_type: "coo\.mission\.updated"/);
+  assert.match(coo, /traceId: missionKey/);
+  assert.match(coo, /const timeline = buildCooMissionTimeline\(events, missionId, traceId\)/);
+  assert.match(coo, /timeline, traceId:/);
+  assert.match(coo, /4\. Timeline d’exécution corrélée/);
+  assert.match(coo, /traceIdSource/);
+  assert.match(coo, /traceId:/);
+});

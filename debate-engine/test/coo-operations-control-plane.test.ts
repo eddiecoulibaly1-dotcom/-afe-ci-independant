@@ -304,7 +304,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /completedWithIncompleteTasks = completed\.filter/);
   assert.match(reporting, /completedVerified = completed\.filter/);
   assert.match(source, /completedVerifiedMissions: completedVerifiedMissionCount/);
-  assert.match(source, /completedUnverifiedMissions: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length/);
+  assert.match(source, /completedUnverifiedMissions: dataQuality\.unverifiedCompletedMissionCount/);
   assert.match(reporting, /completedWithIncompleteTasks: completedWithIncompleteTasks\.map/);
   assert.match(reporting, /ne correspond pas au nombre de missions affectées/);
 });
@@ -312,7 +312,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
 test("COO report regeneration preserves archived snapshots and uses exact period idempotency", async () => {
   const source = await readFile(platformUrl, "utf8");
   assert.ok(source.includes("buildCooReportIdempotencyKey(reportType, periodStart, periodEnd)"));
-  assert.ok(source.includes("schemaVersion: 4"));
+  assert.ok(source.includes("schemaVersion: 5"));
   assert.equal(source.includes("Rebuild an existing period report with the corrected reconciliation logic"), false);
   assert.equal(source.includes("report_content: reportContent, period_start: periodStart, period_end: periodEnd, generated_by:"), false);
 });
@@ -558,4 +558,25 @@ test("completed missions without verified task evidence generate critical closur
   assert.match(source, /mission_unverified_closure/);
   assert.match(source, /alert\.alert_type === "mission_unverified_closure"/);
   assert.match(source, /isMissionClosureVerified\(m, tasksByMission\.get\(m\.id\) \?\? \[\]\)/);
+  assert.match(reporting, /missing_review/);
+  assert.match(reporting, /missing_coo_decision/);
+  assert.match(source, /décision de clôture DG\/COO autorisée, datée et attribuée/);
+});
+
+test("COO reports and overview separate administrative closure from verified execution and deliverable review", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const reporting = await readFile(reportingUrl, "utf8");
+  assert.match(reporting, /administrativeMissionClosureRate/);
+  assert.match(reporting, /verifiedOperationalCompletionRate/);
+  assert.match(reporting, /completedMissionVerificationRate/);
+  assert.match(reporting, /taskEvidenceCompletenessRate/);
+  assert.match(reporting, /deliverableVerificationRate/);
+  assert.match(source, /Clôture administrative des missions/);
+  assert.match(source, /Clôture opérationnelle vérifiée/);
+  assert.match(source, /Vérification des livrables/);
+  assert.match(source, /Clôture admin\./);
+  assert.match(source, /Clôture vérifiée/);
+  assert.match(source, /Livrables vérifiés/);
+  assert.match(source, /Terminées non vérifiées/);
+  assert.match(source, /verifiedMissionCompletionRate/);
 });

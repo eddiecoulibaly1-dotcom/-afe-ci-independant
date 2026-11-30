@@ -3,6 +3,7 @@ export type ReportingMission = {
   status: string;
   created_at?: string | null;
   effective_department_id?: string | null;
+  agent_id?: string | null;
   title?: string;
   department_name?: string;
   result?: {
@@ -10,6 +11,20 @@ export type ReportingMission = {
     analysis?: string;
     deliverables?: unknown[];
     task_results?: Array<{ taskId?: string; status?: string; progressPercent?: number; deliverable?: string; summary?: string }>;
+    coo_review?: {
+      status?: string;
+      closureEligible?: boolean;
+      reviewerVerdict?: string;
+      decidedBy?: string;
+      decidedAt?: string;
+      independentReview?: {
+        verdict?: string;
+        reviewerAgentId?: string;
+        submittingAgentId?: string;
+        reviewedAt?: string;
+        closureEligible?: boolean;
+      };
+    } | null;
   } | null;
 };
 export type ReportingTask = {
@@ -36,6 +51,84 @@ export type CooDecisionEvidence = {
   progressPercent: number | null;
   deliverable: string;
 };
+function hasAcceptedIndependentReview(mission: ReportingMission): boolean {
+  const review = mission.result?.coo_review;
+  const independent = review?.independentReview;
+  if (independent?.verdict === "accepted" &&
+      typeof independent.reviewerAgentId === "string" && independent.reviewerAgentId.trim() &&
+      typeof independent.submittingAgentId === "string" && independent.submittingAgentId.trim() &&
+      independent.reviewerAgentId !== independent.submittingAgentId &&
+      typeof independent.reviewedAt === "string" && Number.isFinite(Date.parse(independent.reviewedAt))) return true;
+  return review?.status === "accepted" && review.reviewerVerdict === "accepted" &&
+    review.closureEligible === true && typeof review.decidedBy === "string" && review.decidedBy.trim().length > 0 &&
+    typeof review.decidedAt === "string" && Number.isFinite(Date.parse(review.decidedAt));
+}
+
+function hasHumanClosureDecision(mission: ReportingMission): boolean {
+  const decision = mission.result?.coo_review;
+  return decision?.status === "accepted" && decision.closureEligible === true &&
+    decision.reviewerVerdict === "accepted" && typeof decision.decidedBy === "string" && decision.decidedBy.trim().length > 0 &&
+    typeof decision.decidedAt === "string" && Number.isFinite(Date.parse(decision.decidedAt));
+}
+
+export function buildCooMissionIntegrityMetrics(missions: ReportingMission[], tasks: ReportingTask[]) {
+  const completedMissions = missions.filter(mission => mission.status === "completed");
+  const verifiedCompletedMissions = completedMissions.filter(mission => isMissionClosureVerified(mission, tasks.filter(task => task.mission_id === mission.id)));
+  const activeTasks = tasks.filter(task => task.status !== "cancelled");
+  const completedTasks = activeTasks.filter(task => task.status === "done");
+  const tasksByMission = new Map<string, ReportingTask[]>();
+  for (const task of tasks) {
+    if (!task.mission_id) continue;
+    const linked = tasksByMission.get(task.mission_id) ?? [];
+    linked.push(task);
+    tasksByMission.set(task.mission_id, linked);
+  }
+  const evidenceCompleteTaskIds = new Set<string>();
+  const independentlyReviewedTaskIds = new Set<string>();
+  for (const mission of missions) {
+    const results = Array.isArray(mission.result?.task_results) ? mission.result.task_results : [];
+    const resultById = new Map<string, typeof results[number]>();
+    const duplicateResultIds = new Set<string>();
+    for (const result of results) {
+      if (typeof result.taskId !== "string") continue;
+      if (resultById.has(result.taskId)) duplicateResultIds.add(result.taskId);
+      else resultById.set(result.taskId, result);
+    }
+    const reviewAccepted = hasAcceptedIndependentReview(mission);
+    for (const task of tasksByMission.get(mission.id) ?? []) {
+      if (task.status !== "done") continue;
+      const evidence = resultById.get(task.id);
+      if (!duplicateResultIds.has(task.id) && evidence?.status === "done" && Number(evidence.progressPercent) === 100 &&
+          typeof evidence.deliverable === "string" && evidence.deliverable.trim().length >= 20) {
+        evidenceCompleteTaskIds.add(task.id);
+        if (reviewAccepted) independentlyReviewedTaskIds.add(task.id);
+      }
+    }
+  }
+  const completedTaskCount = completedTasks.length;
+  const verifiedTaskDeliverableCount = completedTasks.filter(task => independentlyReviewedTaskIds.has(task.id)).length;
+  const taskEvidenceCompleteCount = completedTasks.filter(task => evidenceCompleteTaskIds.has(task.id)).length;
+  return {
+    totalMissionCount: missions.length,
+    administrativeCompletedMissionCount: completedMissions.length,
+    administrativeMissionClosureRate: missions.length ? Math.round(completedMissions.length / missions.length * 100) : null,
+    verifiedCompletedMissionCount: verifiedCompletedMissions.length,
+    unverifiedCompletedMissionCount: completedMissions.length - verifiedCompletedMissions.length,
+    verifiedOperationalCompletionRate: missions.length ? Math.round(verifiedCompletedMissions.length / missions.length * 100) : null,
+    completedMissionVerificationRate: completedMissions.length ? Math.round(verifiedCompletedMissions.length / completedMissions.length * 100) : null,
+    totalTaskCount: tasks.length,
+    activeTaskCount: activeTasks.length,
+    completedTaskCount,
+    openTaskCount: activeTasks.length - completedTaskCount,
+    cancelledTaskCount: tasks.length - activeTasks.length,
+    taskCompletionRate: activeTasks.length ? Math.round(completedTaskCount / activeTasks.length * 100) : null,
+    taskEvidenceCompleteCount,
+    taskEvidenceCompletenessRate: completedTaskCount ? Math.round(taskEvidenceCompleteCount / completedTaskCount * 100) : null,
+    verifiedTaskDeliverableCount,
+    deliverableVerificationRate: completedTaskCount ? Math.round(verifiedTaskDeliverableCount / completedTaskCount * 100) : null
+  };
+}
+
 export function buildCooDecisionSections(
   missions: ReportingMission[],
   tasks: ReportingTask[],
@@ -65,11 +158,12 @@ export function buildCooDecisionSections(
   const blockedTasks = tasks.filter(t => t.status === "blocked");
   const overdueTasks = tasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now() && !["done", "cancelled"].includes(t.status));
   const criticalAlerts = priorityAlerts.filter(a => a.severity === "critical");
+  const integrityMetrics = buildCooMissionIntegrityMetrics(missions, tasks);
   const activeTasks = tasks.filter(t => t.status !== "cancelled");
-  const completedTaskCount = activeTasks.filter(t => t.status === "done").length;
-  const openTaskCount = activeTasks.filter(t => t.status !== "done").length;
-  const cancelledTaskCount = tasks.length - activeTasks.length;
-  const taskCompletionRate = activeTasks.length ? Math.round(completedTaskCount / activeTasks.length * 100) : null;
+  const completedTaskCount = integrityMetrics.completedTaskCount;
+  const openTaskCount = integrityMetrics.openTaskCount;
+  const cancelledTaskCount = integrityMetrics.cancelledTaskCount;
+  const taskCompletionRate = integrityMetrics.taskCompletionRate;
   const unverifiedCompletedMissions = missions.filter(m => m.status === "completed").map(m => {
     const linkedTasks = tasks.filter(t => t.mission_id === m.id);
     const issue = getMissionClosureIntegrityIssue(m, linkedTasks);
@@ -101,7 +195,8 @@ export function buildCooDecisionSections(
     requiredInputs: ["Horizon de projection", "Hypothèses et sources", "Scénarios prudent, central et optimiste", "Sensibilités et principaux écarts", "Risques de réalisation"]
   };
   // Narrative evidence is not enough to certify a decision-ready financial dossier.
-  const readinessStatus = cashflowPlan.structuredPlanValidated && projectionPlan.validated && blockedTasks.length === 0 && overdueTasks.length === 0 && pendingApprovals.length === 0 && criticalAlerts.length === 0 && openTaskCount === 0 && unverifiedCompletedMissions.length === 0 ? "review-ready" : "incomplete";
+  const allMissionsTerminalAndVerified = missions.length > 0 && missions.every(m => m.status === "cancelled" || isMissionClosureVerified(m, tasks.filter(t => t.mission_id === m.id)));
+  const readinessStatus = cashflowPlan.structuredPlanValidated && projectionPlan.validated && blockedTasks.length === 0 && overdueTasks.length === 0 && pendingApprovals.length === 0 && criticalAlerts.length === 0 && activeTasks.length > 0 && openTaskCount === 0 && unverifiedCompletedMissions.length === 0 && allMissionsTerminalAndVerified && integrityMetrics.deliverableVerificationRate === 100 ? "review-ready" : "incomplete";
   return {
     analysisPerformed: uniqueEvidence,
     projections: projectionEvidence,
@@ -109,7 +204,7 @@ export function buildCooDecisionSections(
     cashflowPlan,
     projectionPlan,
     riskZones: {
-      taskProgress: { totalTaskCount: tasks.length, activeTaskCount: activeTasks.length, completedTaskCount, openTaskCount, cancelledTaskCount, completionRate: taskCompletionRate },
+      taskProgress: { totalTaskCount: tasks.length, activeTaskCount: activeTasks.length, completedTaskCount, openTaskCount, cancelledTaskCount, completionRate: taskCompletionRate, taskEvidenceCompletenessRate: integrityMetrics.taskEvidenceCompletenessRate, deliverableVerificationRate: integrityMetrics.deliverableVerificationRate, verifiedTaskDeliverableCount: integrityMetrics.verifiedTaskDeliverableCount },
       unverifiedCompletedMissions,
       blockedTasks: blockedTasks.map(t => ({ title: t.title, department: t.department_name, blockedReason: t.blocked_reason ?? null })),
       overdueTasks: overdueTasks.map(t => ({ title: t.title, department: t.department_name, dueAt: t.due_at, status: t.status })),
@@ -128,7 +223,12 @@ export function buildCooDecisionSections(
       completedTaskCount,
       openTaskCount,
       taskCompletionRate,
+      taskEvidenceCompletenessRate: integrityMetrics.taskEvidenceCompletenessRate,
+      deliverableVerificationRate: integrityMetrics.deliverableVerificationRate,
+      verifiedTaskDeliverableCount: integrityMetrics.verifiedTaskDeliverableCount,
       unverifiedCompletedMissionCount: unverifiedCompletedMissions.length,
+      administrativeMissionClosureRate: integrityMetrics.administrativeMissionClosureRate,
+      verifiedOperationalCompletionRate: integrityMetrics.verifiedOperationalCompletionRate,
       status: readinessStatus,
       limitations: ["Les éléments financiers et projections retrouvés sont des preuves narratives; aucun plan de trésorerie structuré ou scénario chiffré n'est réputé validé.", "Les chiffres doivent être rapprochés des sources et hypothèses avant engagement."]
     }
@@ -151,13 +251,15 @@ function hasCompleteTaskEvidence(mission: ReportingMission, tasks: ReportingTask
   });
 }
 
-export type MissionClosureIntegrityIssue = "no_tasks" | "incomplete_tasks" | "missing_evidence";
+export type MissionClosureIntegrityIssue = "no_tasks" | "incomplete_tasks" | "missing_evidence" | "missing_review" | "missing_coo_decision";
 
 export function getMissionClosureIntegrityIssue(mission: ReportingMission, tasks: ReportingTask[]): MissionClosureIntegrityIssue | null {
   if (mission.status !== "completed") return null;
   if (tasks.length === 0) return "no_tasks";
   if (tasks.some(task => task.status !== "done")) return "incomplete_tasks";
   if (!hasCompleteTaskEvidence(mission, tasks)) return "missing_evidence";
+  if (!hasAcceptedIndependentReview(mission)) return "missing_review";
+  if (!hasHumanClosureDecision(mission)) return "missing_coo_decision";
   return null;
 }
 
@@ -193,7 +295,7 @@ export function buildCooReportIdempotencyKey(reportType: string, periodStart: st
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
     throw new Error("Invalid reporting period");
   }
-  return reportType + ":v4:" + startMs + ":" + endMs;
+  return reportType + ":v5:" + startMs + ":" + endMs;
 }
 export function resolveTaskDepartmentId(
   task: { department_id?: string | null },
@@ -222,6 +324,8 @@ export function buildCooDataQuality(
   });
   const completedVerified = completed.filter(m => isMissionClosureVerified(m, tasksByMission.get(m.id) ?? []));
   const completedWithoutEvidence = completed.filter(m => getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) === "missing_evidence");
+  const completedWithoutReview = completed.filter(m => getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) === "missing_review");
+  const completedWithoutCooDecision = completed.filter(m => getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) === "missing_coo_decision");
   const missionIds = new Set(missions.map(m => m.id));
   const orphanMissionTasks = tasks.filter(t => Boolean(t.mission_id) && !missionIds.has(t.mission_id as string));
   const assignedMissionCount = missions.filter(m => Boolean(m.effective_department_id)).length;
@@ -241,11 +345,12 @@ export function buildCooDataQuality(
     return Boolean(mission?.effective_department_id && t.effective_department_id && mission.effective_department_id !== t.effective_department_id);
   });
   const findings: string[] = [];
+  const integrityMetrics = buildCooMissionIntegrityMetrics(missions, tasks);
   const activeTasks = tasks.filter(t => t.status !== "cancelled");
-  const completedTaskCount = activeTasks.filter(t => t.status === "done").length;
-  const openTaskCount = activeTasks.filter(t => t.status !== "done").length;
-  const cancelledTaskCount = tasks.length - activeTasks.length;
-  const taskCompletionRate = activeTasks.length ? Math.round(completedTaskCount / activeTasks.length * 100) : null;
+  const completedTaskCount = integrityMetrics.completedTaskCount;
+  const openTaskCount = integrityMetrics.openTaskCount;
+  const cancelledTaskCount = integrityMetrics.cancelledTaskCount;
+  const taskCompletionRate = integrityMetrics.taskCompletionRate;
   const unverifiedCompletedMissions = completed.filter(m => {
     const linked = tasksByMission.get(m.id) ?? [];
     return getMissionClosureIntegrityIssue(m, linked) !== null;
@@ -257,6 +362,8 @@ export function buildCooDataQuality(
   if (completedWithoutTasks.length) findings.push(completedWithoutTasks.length + " mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée par le registre des tâches.");
   if (completedWithIncompleteTasks.length) findings.push(completedWithIncompleteTasks.length + " mission(s) terminée(s) possèdent des tâches non terminées : clôture incohérente.");
   if (completedWithoutEvidence.length) findings.push(completedWithoutEvidence.length + " mission(s) terminée(s) ont toutes leurs tâches marquées terminées, mais les livrables de tâches ne sont pas entièrement enregistrés ou vérifiables.");
+  if (completedWithoutReview.length) findings.push(completedWithoutReview.length + " mission(s) terminée(s) ne disposent pas d'une revue indépendante acceptée et traçable.");
+  if (completedWithoutCooDecision.length) findings.push(completedWithoutCooDecision.length + " mission(s) terminée(s) ne disposent pas d'une décision de clôture DG/COO acceptée, datée et attribuée.");
   if (orphanMissionTasks.length) findings.push(orphanMissionTasks.length + " tâche(s) référencent une mission absente du portefeuille.");
   if (unassignedMissions.length) findings.push(unassignedMissions.length + " mission(s) sans direction identifiable après rapprochement avec le responsable IA.");
   if (missionsWithUnknownDepartment.length) findings.push(missionsWithUnknownDepartment.length + " mission(s) référencent une direction absente du référentiel du workspace.");
@@ -277,6 +384,16 @@ export function buildCooDataQuality(
     openTaskCount,
     cancelledTaskCount,
     taskCompletionRate,
+    administrativeCompletedMissionCount: integrityMetrics.administrativeCompletedMissionCount,
+    administrativeMissionClosureRate: integrityMetrics.administrativeMissionClosureRate,
+    verifiedCompletedMissionCount: integrityMetrics.verifiedCompletedMissionCount,
+    unverifiedCompletedMissionCount: integrityMetrics.unverifiedCompletedMissionCount,
+    verifiedOperationalCompletionRate: integrityMetrics.verifiedOperationalCompletionRate,
+    completedMissionVerificationRate: integrityMetrics.completedMissionVerificationRate,
+    taskEvidenceCompleteCount: integrityMetrics.taskEvidenceCompleteCount,
+    taskEvidenceCompletenessRate: integrityMetrics.taskEvidenceCompletenessRate,
+    verifiedTaskDeliverableCount: integrityMetrics.verifiedTaskDeliverableCount,
+    deliverableVerificationRate: integrityMetrics.deliverableVerificationRate,
     unverifiedCompletedMissions,
     assignedTaskCount,
     unassignedTaskCount,
@@ -288,6 +405,8 @@ export function buildCooDataQuality(
     completedWithoutTasks: completedWithoutTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithIncompleteTasks: completedWithIncompleteTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithoutEvidence: completedWithoutEvidence.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedWithoutReview: completedWithoutReview.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedWithoutCooDecision: completedWithoutCooDecision.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     findings
   };
 }
