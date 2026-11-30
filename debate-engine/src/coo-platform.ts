@@ -7,6 +7,7 @@ import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyK
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
+import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
@@ -1344,6 +1345,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
         if (action === "accept_closure") {          if (independentReview?.verdict !== "accepted") throw fail("Clôture refusée : le contrôle indépendant n'a pas rendu un verdict accepted.", 409);
           const result = mission.result ?? {};
           const taskResults = Array.isArray(result.task_results) ? result.task_results : [];
+          try { validateUniqueCooTaskResults(taskResults); }
+          catch { throw fail("Clôture refusée : résultats de tâches dupliqués ou identifiants vides.", 409); }
           const operationalTasks = await db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&select=id,status");
           if (operationalTasks.some((task: any) => task.status !== "done")) throw fail("Clôture refusée : une ou plusieurs tâches opérationnelles ne sont pas au statut terminé.", 409);
           const expected = Array.isArray(mission.input_context?.cooTasks) ? mission.input_context.cooTasks : [];
