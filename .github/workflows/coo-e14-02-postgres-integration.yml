@@ -27,6 +27,7 @@ on:
       - fix/coo-recovery-scan-contract-e14-11
       - fix/coo-recovery-scan-query-safety-e14-12
       - fix/coo-recovery-scan-telemetry-safety-e14-13
+      - fix/coo-recovery-log-redaction-e14-14
   workflow_dispatch:
 
 permissions:
