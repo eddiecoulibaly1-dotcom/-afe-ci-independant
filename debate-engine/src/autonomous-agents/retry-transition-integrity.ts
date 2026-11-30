@@ -7,7 +7,7 @@ export type RetryTransitionIntent = {
   attempt: number;
   maxAttempts: number;
   plannedStatus: "queued" | "failed";
-  plannedRunAfter: string | null;
+  plannedRunAfter: string;
   failureCode: string;
   finalEventType: "mission.retry_scheduled" | "mission.failed" | "mission.deliberation_incomplete";
   retryable: boolean;
