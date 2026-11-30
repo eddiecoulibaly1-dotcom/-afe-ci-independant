@@ -88,7 +88,7 @@ test("E14.12: safe identifiers produce only bounded linked-mission filters", asy
 });
 
 test("E14.12: CI concurrency group uses the GitHub ref expression without a literal escape", async () => {
-  const workflow = await readFile(new URL("../../../.github/workflows/coo-e14-02-postgres-integration.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../.github/workflows/coo-e14-02-postgres-integration.yml", import.meta.url), "utf8");
   assert.match(workflow, /group:\s*coo-e14-02-postgres-\$\{\{\s*github\.ref\s*\}\}/);
   assert.doesNotMatch(workflow, /group:\s*coo-e14-02-postgres-\\\$\{\{/);
 });
