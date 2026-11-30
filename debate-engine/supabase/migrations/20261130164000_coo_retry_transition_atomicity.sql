@@ -18,8 +18,8 @@ DECLARE
   v_transition_id text;
   v_existing_event_type text;
 BEGIN
-  IF p_next_status NOT IN ('queued','failed') THEN RAISE EXCEPTION 'invalid retry transition status'; END IF;
-  IF p_event_type NOT IN ('mission.retry_scheduled','mission.failed','mission.deliberation_incomplete') THEN RAISE EXCEPTION 'invalid retry transition event type'; END IF;
+  IF p_next_status IS NULL OR p_next_status NOT IN ('queued','failed') THEN RAISE EXCEPTION 'invalid retry transition status'; END IF;
+  IF p_event_type IS NULL OR p_event_type NOT IN ('mission.retry_scheduled','mission.failed','mission.deliberation_incomplete') THEN RAISE EXCEPTION 'invalid retry transition event type'; END IF;
   IF p_failure_code IS NULL OR length(p_failure_code)<1 THEN RAISE EXCEPTION 'failure code required'; END IF;
   IF p_run_after IS NULL THEN RAISE EXCEPTION 'run_after is required'; END IF;
   IF p_event_payload IS NULL OR jsonb_typeof(p_event_payload)<>'object' THEN RAISE EXCEPTION 'retry transition payload must be an object'; END IF;
@@ -36,7 +36,7 @@ BEGIN
     END IF;
   ELSE
     IF p_event_type<>'mission.failed' OR p_run_after>now() OR NOT (
-      p_event_payload->>'retryable'='false' OR p_attempt>=COALESCE((p_event_payload->>'maxAttempts')::integer,1)
+      p_event_payload->>'retryable' IS DISTINCT FROM 'false' AND p_attempt<COALESCE((p_event_payload->>'maxAttempts')::integer,1)
     ) THEN RAISE EXCEPTION 'invalid terminal failure transition'; END IF;
   END IF;
 
