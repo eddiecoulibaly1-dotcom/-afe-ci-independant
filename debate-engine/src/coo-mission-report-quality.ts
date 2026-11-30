@@ -23,6 +23,10 @@ function normalize(value:string):string {
 function add(issues:CooMissionReportQualityIssue[],code:string,severity:"blocking"|"warning",message:string,taskId?:string) {
   issues.push({code,severity,message,taskId});
 }
+function isPlaceholder(value:string):boolean {
+  const key=normalize(value);
+  return new Set(["todo","tbd","placeholder","a completer","a remplir","non fourni","non disponible","aucun livrable","pas de livrable","brouillon","draft","sample","lorem ipsum","en cours","livrable en cours","a produire"]).has(key);
+}
 export function evaluateCooMissionReportQuality(input:CooMissionReportQualityInput) {
   const issues:CooMissionReportQualityIssue[]=[];
   const summary=input.summary??"",analysis=input.analysis??"",deliverables=input.deliverables??[],risks=input.risks??[],assumptions=input.assumptions??[],recommendations=input.recommendations??[];
@@ -30,6 +34,7 @@ export function evaluateCooMissionReportQuality(input:CooMissionReportQualityInp
   if(analysis.trim().length<40)add(issues,"analysis_insufficient","blocking","L’analyse doit comporter au moins 40 caractères argumentés.");
   if(!deliverables.length)add(issues,"deliverables_missing","blocking","Aucun livrable concret de mission n’est enregistré.");
   deliverables.forEach((item,index)=>{if(item.trim().length<20)add(issues,"deliverable_too_short","blocking","Le livrable "+(index+1)+" est trop court pour être vérifiable.");});
+  deliverables.forEach((item,index)=>{if(isPlaceholder(item))add(issues,"deliverable_placeholder","blocking","Le livrable "+(index+1)+" contient un texte provisoire ou un placeholder.");});
   const duplicateDeliverables=new Set<string>();
   const seenDeliverables=new Set<string>();
   deliverables.forEach((item,index)=>{const key=normalize(item);if(key&&seenDeliverables.has(key))duplicateDeliverables.add(String(index+1));else if(key)seenDeliverables.add(key);});
@@ -46,6 +51,24 @@ export function evaluateCooMissionReportQuality(input:CooMissionReportQualityInp
   const unexpected=resultIds.filter(id=>id&&!expected.includes(id));
   if(unexpected.length)add(issues,"task_results_unexpected","blocking","Résultats associés à des tâches non attendues : "+[...new Set(unexpected)].join(", ")+".");
   const opById=new Map(ops.map(task=>[task.id,task]));
+  const taskDeliverableOwners=new Map<string,string[]>();
+  for(const result of results){
+    const id=String(result.taskId??"");
+    const deliverable=String(result.deliverable??"").trim();
+    const key=normalize(deliverable);
+    if(key){
+      const owners=taskDeliverableOwners.get(key)??[];
+      owners.push(id||"sans ID");
+      taskDeliverableOwners.set(key,owners);
+    }
+    if(result.status==="done"&&isPlaceholder(deliverable))add(issues,"task_done_deliverable_placeholder","blocking","Une tâche terminée ne peut pas utiliser un texte provisoire ou un placeholder comme livrable.",id);
+  }
+  for(const [key,owners] of taskDeliverableOwners){
+    if(owners.length>1){
+      const allDone=results.filter(result=>normalize(String(result.deliverable??""))===key).every(result=>result.status==="done");
+      add(issues,"duplicate_task_deliverables",allDone?"blocking":"warning","Le même livrable est réutilisé par plusieurs tâches : "+[...new Set(owners)].join(", ")+".",owners[0]||undefined);
+    }
+  }
   for(const result of results){
     const id=String(result.taskId??"");
     if(result.status==="done"){
