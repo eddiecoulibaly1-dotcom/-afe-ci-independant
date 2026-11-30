@@ -580,3 +580,31 @@ test("COO reports and overview separate administrative closure from verified exe
   assert.match(source, /Terminées non vérifiées/);
   assert.match(source, /verifiedMissionCompletionRate/);
 });
+
+test("COO stagnation detector is integrated into workspace alerts, dashboard risk metrics and executive reports", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const detector = await readFile(new URL("../src/coo-stagnation.ts", import.meta.url), "utf8");
+  for (const contract of [
+    'detectCooStagnation(missions, tasks, activityEvents, now)',
+    'mission_stagnation_data_quality',
+    'task_stagnation_data_quality',
+    'stagnantMissions: stagnantMissionIds.size',
+    'stagnantTasks: stagnantTaskIds.size',
+    'stagnationDataQualityFindings',
+    'mission_stagnation',
+    'task_stagnation'
+  ]) assert.ok(source.includes(contract), "Missing COO stagnation integration: " + contract);
+  for (const contract of ['mission-stagnation:', 'task-stagnation:']) assert.ok(detector.includes(contract), "Missing stable finding key: " + contract);
+  for (const contract of [
+    'runningMissionMinutes: 60',
+    'queuedMissionMinutes: 120',
+    'inProgressTaskMinutes: 60',
+    'assignedTodoTaskMinutes: 120',
+    'blockedTaskMinutes: 240',
+    'paused/waiting_approval and terminal states are intentionally excluded',
+    'unassigned todo task'
+  ]) assert.ok(detector.includes(contract), "Missing stagnation policy contract: " + contract);
+  assert.match(source, /Missions stagnantes/);
+  assert.match(source, /Tâches stagnantes/);
+  assert.match(source, /stagnation détectée/);
+});

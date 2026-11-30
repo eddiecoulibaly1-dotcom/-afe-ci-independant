@@ -10,6 +10,7 @@ import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js
 import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { buildCooMissionTimeline } from "./coo-timeline.js";
+import { detectCooStagnation } from "./coo-stagnation.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -253,6 +254,15 @@ async function upsertAlert(workspaceId: string, alert: { key: string; type: stri
 }
 async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[]) {
   const now = Date.now();
+  let activityEvents: any[] = [];
+  try {
+    activityEvents = await db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&order=created_at.desc&select=mission_id,event_type,created_at,payload&limit=1000");
+  } catch { /* Use mission/task timestamps only; never fabricate activity times. */ }
+  const stagnationFindings = detectCooStagnation(missions, tasks, activityEvents, now);
+  const stagnationByKey = new Map(stagnationFindings.map(finding => [finding.key, finding]));
+  for (const finding of stagnationFindings) {
+    await upsertAlert(workspaceId, { key: finding.key, type: finding.type, severity: finding.severity, title: finding.title, description: finding.description, missionId: finding.missionId, taskId: finding.taskId });
+  }
   const tasksByMission = new Map<string, any[]>();
   for (const task of tasks) {
     if (!task.mission_id) continue;
@@ -306,6 +316,7 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       const t = taskById.get(alert.task_id)!;
       if (alert.alert_type === "task_overdue") active = Boolean(t.due_at && new Date(t.due_at).getTime() < now && !["done", "cancelled"].includes(t.status));
       else if (alert.alert_type === "task_blocked") active = t.status === "blocked";
+      else if (alert.alert_type === "task_stagnation" || alert.alert_type === "task_stagnation_data_quality") active = stagnationByKey.has(alert.dedupe_key);
       else known = false;
     } else if (alert.mission_id && missionById.has(alert.mission_id)) {
       known = true;
@@ -315,6 +326,7 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       else if (alert.alert_type === "mission_blocked") active = Boolean(m.blocked_reason) || m.status === "paused";
       else if (alert.alert_type === "approval_overdue") active = m.status === "waiting_approval" && now - new Date(m.updated_at ?? m.created_at).getTime() > 86400000;
       else if (alert.alert_type === "mission_unverified_closure") active = m.status === "completed" && getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) !== null;
+      else if (alert.alert_type === "mission_stagnation" || alert.alert_type === "mission_stagnation_data_quality") active = stagnationByKey.has(alert.dedupe_key);
       else known = false;
     }
     if (known && !active && alert.workflow_status !== "pending_verification" && alert.status !== "resolved") {
@@ -383,6 +395,10 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
   const openTasks = data.tasks.filter(t => !["done", "cancelled"].includes(t.status));
   const overdueTasks = openTasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now());
   const openAlerts = data.alerts.filter(a => a.status !== "resolved");
+  const stagnationAlerts = openAlerts.filter(a => ["mission_stagnation","task_stagnation","mission_stagnation_data_quality","task_stagnation_data_quality"].includes(a.alert_type));
+  const stagnantMissionIds = new Set(stagnationAlerts.filter(a => a.alert_type.startsWith("mission_") && a.mission_id).map(a => a.mission_id));
+  const stagnantTaskIds = new Set(stagnationAlerts.filter(a => a.alert_type.startsWith("task_") && a.task_id).map(a => a.task_id));
+  const stagnationDataQualityFindings = stagnationAlerts.filter(a => a.alert_type.endsWith("_data_quality")).length;
   const completedMissions = data.missions.filter(m => m.status === "completed").length;
   const failedMissions = data.missions.filter(m => m.status === "failed").length;
   const integrityMetrics = buildCooMissionIntegrityMetrics(data.missions, data.tasks);
@@ -436,11 +452,13 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
       departmentsWithActivity: deptPerformance.filter(d => d.active && (d.missionCount > 0 || d.taskCount > 0)).length,
       openAlerts: openAlerts.filter(a => a.status === "open").length,
       criticalAlerts: openAlerts.filter(a => a.severity === "critical").length,
+      stagnantMissions: stagnantMissionIds.size, stagnantTasks: stagnantTaskIds.size, stagnationDataQualityFindings,
       pendingHumanApprovals: data.approvals.length
     },
     departmentPerformance: deptPerformance,
     priorityAlerts: openAlerts.filter(a => a.status === "open").slice(0, 12),
-    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed"), ...unverifiedCompletedMissions].slice(0, 12),
+    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed"), ...unverifiedCompletedMissions, ...data.missions.filter(m => stagnantMissionIds.has(m.id))].filter((mission, index, all) => all.findIndex(x => x.id === mission.id) === index).slice(0, 12),
+    stagnantTasks: data.tasks.filter(task => stagnantTaskIds.has(task.id)),
     recentTasks: data.tasks.slice(0, 12)
   };
 }
@@ -1659,7 +1677,7 @@ function renderReconciliationPanel(report,error){
 }
 function renderOverview(d,reconciliation,reconciliationError){
  const x=d.dashboard.indicators,alerts=arr(d.dashboard.priorityAlerts),risks=arr(d.dashboard.missionsAtRisk);
- return '<section class="card"><h2>Situation opérationnelle</h2><div class="grid">'+metric("Missions actives",x.activeMissions)+metric("Missions terminées",x.completedMissions)+metric("Clôture administrative",x.administrativeMissionClosureRate==null?"N/C":x.administrativeMissionClosureRate+" %")+metric("Clôture vérifiée",x.verifiedOperationalCompletionRate==null?"N/C":x.verifiedOperationalCompletionRate+" %")+metric("Livrables vérifiés",x.deliverableVerificationRate==null?"N/C":x.deliverableVerificationRate+" %")+metric("Terminées non vérifiées",x.unverifiedCompletedMissionCount)+metric("Missions en retard",x.overdueMissions)+metric("Missions bloquées",x.blockedMissions)+metric("Tâches ouvertes",x.openTasks)+metric("Tâches bloquées",x.blockedTasks)+metric("Tâches en retard",x.overdueTasks)+metric("Alertes ouvertes",x.openAlerts)+metric("Alertes critiques",x.criticalAlerts)+metric("Validations humaines en attente",x.pendingHumanApprovals)+'</div><p class="small">Actualisé : '+date(d.dashboard.generatedAt)+'</p></section><section class="card"><h2>Performance par direction</h2>'+arr(d.dashboard.departmentPerformance).map(q=>'<div class="row"><div><strong>'+esc(q.name)+'</strong><span class="small">'+q.missionCount+' mission(s) · '+q.completedMissions+' clôturée(s) administrativement · '+q.completedUnverifiedMissions+' non vérifiée(s) · '+q.openTasks+' tâche(s) ouverte(s) · '+q.blockedTasks+' bloquée(s)</span></div><span class="tag">'+(q.verifiedMissionCompletionRate===null?"Clôture vérifiée N/C":q.verifiedMissionCompletionRate+" % clôture vérifiée")+' · '+(q.taskCompletionRate===null?"Tâches N/C":q.taskCompletionRate+" % tâches terminées")+'</span></div>').join("")+'</section><section class="card"><h2>Alertes prioritaires</h2>'+(alerts.length?alerts.map(a=>'<div class="row"><div><strong>'+esc(a.title)+'</strong><span class="small">'+esc(a.description)+' · '+date(a.created_at)+'</span></div><span class="tag '+esc(a.severity)+'">'+esc(a.severity)+'</span></div>').join(""):'<div class="empty">Aucune alerte prioritaire.</div>')+'</section><section class="card"><h2>Missions à risque</h2>'+(risks.length?risks.map(m=>'<div class="row"><div><strong>'+esc(m.title)+'</strong><span class="small">'+esc(m.department_name)+' · '+esc(statusLabel(m.status))+' · échéance '+date(m.due_at)+'</span></div><span class="tag">'+esc(m.priority)+'</span></div>').join(""):'<div class="empty">Aucune mission à risque.</div>')+'</section>'+renderReconciliationPanel(reconciliation,reconciliationError);
+ return '<section class="card"><h2>Situation opérationnelle</h2><div class="grid">'+metric("Missions actives",x.activeMissions)+metric("Missions terminées",x.completedMissions)+metric("Clôture administrative",x.administrativeMissionClosureRate==null?"N/C":x.administrativeMissionClosureRate+" %")+metric("Clôture vérifiée",x.verifiedOperationalCompletionRate==null?"N/C":x.verifiedOperationalCompletionRate+" %")+metric("Livrables vérifiés",x.deliverableVerificationRate==null?"N/C":x.deliverableVerificationRate+" %")+metric("Terminées non vérifiées",x.unverifiedCompletedMissionCount)+metric("Missions en retard",x.overdueMissions)+metric("Missions bloquées",x.blockedMissions)+metric("Missions stagnantes",x.stagnantMissions)+metric("Tâches ouvertes",x.openTasks)+metric("Tâches bloquées",x.blockedTasks)+metric("Tâches stagnantes",x.stagnantTasks)+metric("Tâches en retard",x.overdueTasks)+metric("Alertes ouvertes",x.openAlerts)+metric("Alertes critiques",x.criticalAlerts)+metric("Validations humaines en attente",x.pendingHumanApprovals)+'</div><p class="small">Actualisé : '+date(d.dashboard.generatedAt)+'</p></section><section class="card"><h2>Performance par direction</h2>'+arr(d.dashboard.departmentPerformance).map(q=>'<div class="row"><div><strong>'+esc(q.name)+'</strong><span class="small">'+q.missionCount+' mission(s) · '+q.completedMissions+' clôturée(s) administrativement · '+q.completedUnverifiedMissions+' non vérifiée(s) · '+q.openTasks+' tâche(s) ouverte(s) · '+q.blockedTasks+' bloquée(s)</span></div><span class="tag">'+(q.verifiedMissionCompletionRate===null?"Clôture vérifiée N/C":q.verifiedMissionCompletionRate+" % clôture vérifiée")+' · '+(q.taskCompletionRate===null?"Tâches N/C":q.taskCompletionRate+" % tâches terminées")+'</span></div>').join("")+'</section><section class="card"><h2>Alertes prioritaires</h2>'+(alerts.length?alerts.map(a=>'<div class="row"><div><strong>'+esc(a.title)+'</strong><span class="small">'+esc(a.description)+' · '+date(a.created_at)+'</span></div><span class="tag '+esc(a.severity)+'">'+esc(a.severity)+'</span></div>').join(""):'<div class="empty">Aucune alerte prioritaire.</div>')+'</section><section class="card"><h2>Missions à risque</h2>'+(risks.length?risks.map(m=>'<div class="row"><div><strong>'+esc(m.title)+'</strong><span class="small">'+esc(m.department_name)+' · '+esc(statusLabel(m.status))+' · échéance '+date(m.due_at)+'</span></div><span class="tag">'+esc(m.priority)+'</span></div>').join(""):'<div class="empty">Aucune mission à risque.</div>')+'</section>'+renderReconciliationPanel(reconciliation,reconciliationError);
 }
 async function renderMissionReview(missionId){
  const d=await api(base()+"missions/"+encodeURIComponent(missionId)+"/review");
@@ -1758,7 +1776,7 @@ async function renderAlerts(){
 }
 function reportText(report){
  const c=report.report_content||{},i=c.indicators||{},fmt=v=>v==null?"Non renseigné":String(v),pct=v=>v==null?"Non calculable":v+" %";
- const lines=[c.title||report.report_type||"Rapport opérationnel","Période : "+date(c.period?.start||report.period_start)+" → "+date(c.period?.end||report.period_end),"Généré le : "+date(c.generatedAt||report.created_at),"","1. SYNTHÈSE EXÉCUTIVE","Missions : "+fmt(i.totalMissions)+" au total, dont "+fmt(i.activeMissions)+" actives, "+fmt(i.completedMissions)+" terminées, "+fmt(i.failedMissions)+" en échec.","Tâches : "+fmt(i.totalTasks)+" au total, "+fmt(i.openTasks)+" ouvertes, "+fmt(i.blockedTasks)+" bloquées, "+fmt(i.overdueTasks)+" en retard.","Clôture administrative des missions : "+fmt(i.administrativeCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.administrativeMissionClosureRate)+").","Clôture opérationnelle vérifiée : "+fmt(i.verifiedCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.verifiedOperationalCompletionRate)+"). Missions terminées vérifiées : "+fmt(i.completedVerifiedMissions)+" / "+fmt(i.completedMissions)+" ("+pct(i.completedMissionVerificationRate)+"); non vérifiées : "+fmt(i.completedUnverifiedMissions)+".","Vérification des livrables : "+fmt(i.verifiedTaskDeliverableCount)+" / "+fmt(i.completedTasks)+" tâche(s) terminée(s) ("+pct(i.deliverableVerificationRate)+"); complétude des preuves : "+pct(i.taskEvidenceCompletenessRate)+".","Directions configurées actives : "+fmt(i.activeDepartments)+". Directions ayant une activité : "+fmt(i.departmentsWithActivity)+". Alertes ouvertes : "+fmt(i.openAlerts)+", dont "+fmt(i.criticalAlerts)+" critiques.","Validations humaines en attente : "+fmt(i.pendingHumanApprovals),"","2. PERFORMANCE PAR DIRECTION"];
+ const lines=[c.title||report.report_type||"Rapport opérationnel","Période : "+date(c.period?.start||report.period_start)+" → "+date(c.period?.end||report.period_end),"Généré le : "+date(c.generatedAt||report.created_at),"","1. SYNTHÈSE EXÉCUTIVE","Missions : "+fmt(i.totalMissions)+" au total, dont "+fmt(i.activeMissions)+" actives, "+fmt(i.completedMissions)+" terminées, "+fmt(i.failedMissions)+" en échec.","Tâches : "+fmt(i.totalTasks)+" au total, "+fmt(i.openTasks)+" ouvertes, "+fmt(i.blockedTasks)+" bloquées, "+fmt(i.overdueTasks)+" en retard; stagnation détectée : "+fmt(i.stagnantTasks)+" tâche(s) et "+fmt(i.stagnantMissions)+" mission(s), anomalies d’horodatage : "+fmt(i.stagnationDataQualityFindings)+".","Clôture administrative des missions : "+fmt(i.administrativeCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.administrativeMissionClosureRate)+").","Clôture opérationnelle vérifiée : "+fmt(i.verifiedCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.verifiedOperationalCompletionRate)+"). Missions terminées vérifiées : "+fmt(i.completedVerifiedMissions)+" / "+fmt(i.completedMissions)+" ("+pct(i.completedMissionVerificationRate)+"); non vérifiées : "+fmt(i.completedUnverifiedMissions)+".","Vérification des livrables : "+fmt(i.verifiedTaskDeliverableCount)+" / "+fmt(i.completedTasks)+" tâche(s) terminée(s) ("+pct(i.deliverableVerificationRate)+"); complétude des preuves : "+pct(i.taskEvidenceCompletenessRate)+".","Directions configurées actives : "+fmt(i.activeDepartments)+". Directions ayant une activité : "+fmt(i.departmentsWithActivity)+". Alertes ouvertes : "+fmt(i.openAlerts)+", dont "+fmt(i.criticalAlerts)+" critiques.","Validations humaines en attente : "+fmt(i.pendingHumanApprovals),"","2. PERFORMANCE PAR DIRECTION"];
  const activity=c.periodActivity||{};
  const activityAvailable=Number.isFinite(activity.missionsCreated)&&Number.isFinite(activity.tasksCreated);
  lines.splice(9,0,activityAvailable?"Activité sur la période : "+fmt(activity.missionsCreated)+" mission(s) créée(s), "+fmt(activity.tasksCreated)+" tâche(s) créée(s).":"Activité sur la période : non disponible dans cette version du rapport archivé.",c.scopeDescription||"");
@@ -1813,7 +1831,7 @@ function reportText(report){
 function reportHtml(report){
  const c=report.report_content||{},i=c.indicators||{},depts=arr(c.departmentPerformance),text=reportText(report);
  const activity=c.periodActivity||{};
- const metricCards=[["Missions",i.totalMissions],["Clôture administrative",i.administrativeMissionClosureRate==null?"N/C":i.administrativeMissionClosureRate+" %"],["Clôture vérifiée",i.verifiedOperationalCompletionRate==null?"N/C":i.verifiedOperationalCompletionRate+" %"],["Livrables vérifiés",i.deliverableVerificationRate==null?"N/C":i.deliverableVerificationRate+" %"],["Terminées non vérifiées",i.completedUnverifiedMissions??"—"],["Tâches",i.totalTasks],["Tâches ouvertes",i.openTasks],["Alertes",i.openAlerts],["Alertes critiques",i.criticalAlerts],["Validations humaines",i.pendingHumanApprovals],["Missions créées sur la période",activity.missionsCreated],["Tâches créées sur la période",activity.tasksCreated]];
+ const metricCards=[["Missions",i.totalMissions],["Clôture administrative",i.administrativeMissionClosureRate==null?"N/C":i.administrativeMissionClosureRate+" %"],["Clôture vérifiée",i.verifiedOperationalCompletionRate==null?"N/C":i.verifiedOperationalCompletionRate+" %"],["Livrables vérifiés",i.deliverableVerificationRate==null?"N/C":i.deliverableVerificationRate+" %"],["Terminées non vérifiées",i.completedUnverifiedMissions??"—"],["Tâches",i.totalTasks],["Tâches ouvertes",i.openTasks],["Alertes",i.openAlerts],["Alertes critiques",i.criticalAlerts],["Validations humaines",i.pendingHumanApprovals],["Missions créées sur la période",activity.missionsCreated],["Tâches créées sur la période",activity.tasksCreated],["Missions stagnantes",i.stagnantMissions??0],["Tâches stagnantes",i.stagnantTasks??0],["Anomalies d’horodatage",i.stagnationDataQualityFindings??0]];
  const reportLines=text.split("\n"),sections=[];let current=null;
  reportLines.forEach(line=>{const heading=line.match(/^\d+\.\s+(.+)$/);if(heading){current={title:heading[1],lines:[]};sections.push(current);}else if(current)current.lines.push(line);});
  const sectionsHtml=sections.map(section=>'<section class="card report-section" style="margin:12px 0"><h3 style="margin:0 0 10px">'+esc(section.title)+'</h3>'+section.lines.filter((line)=>line.trim()).map((line)=>line.trim().startsWith("- ")?'<div class="row" style="align-items:flex-start"><span aria-hidden="true">•</span><div>'+esc(line.trim().slice(2))+'</div></div>':line.trim().startsWith("POINT DE VIGILANCE")?'<div class="notice error">'+esc(line.trim())+'</div>':'<p style="margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(line.trim())+'</p>').join("")+'</section>').join("");
