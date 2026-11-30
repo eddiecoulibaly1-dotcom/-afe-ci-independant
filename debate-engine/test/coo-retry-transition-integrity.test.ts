@@ -76,9 +76,9 @@ test("retry audit scanner paginates bounded sources, fails closed, and remains r
   assert.match(scanner, /order=id.asc/);
   assert.match(scanner, /missionChunks/);
   assert.match(scanner, /workspaceChunks/);
-  assert.match(scanner, /incomplete:\\s*true/);
-  assert.match(scanner, /findings:\\s*\\[\\]/);
-  assert.match(scanner, /seenTransitions\\s*=\\s*new Set/);
+  assert.match(scanner, /incomplete:\s*true/);
+  assert.match(scanner, /findings:\s*\[\]/);
+  assert.match(scanner, /seenTransitions\s*=\s*new Set/);
   assert.match(scanner, /mission.retry_transition_aborted/);
   assert.doesNotMatch(scanner, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
   assert.match(worker, /Range-Unit/);
@@ -124,8 +124,8 @@ test("E14.16: retry audit gap findings are suppressed whenever a bounded scan is
   const callStart = worker.indexOf("const auditScan=await inspectRetryTransitionAuditGaps()");
   const callEnd = worker.indexOf("const recoveryScan=await inspectLeaseRecoveryState()", callStart);
   const call = worker.slice(callStart, callEnd);
-  assert.match(scanner, /incomplete:\\s*true/);
-  assert.match(scanner, /findings:\\s*\\[\\]/);
+  assert.match(scanner, /incomplete:\s*true/);
+  assert.match(scanner, /findings:\s*\[\]/);
   assert.match(call, /COO_RETRY_AUDIT_SCAN_INCOMPLETE/);
   assert.match(call, /auditScan\.findings/);
   assert.doesNotMatch(call, /COO_RETRY_AUDIT_GAP.*auditScan\.sources/);
