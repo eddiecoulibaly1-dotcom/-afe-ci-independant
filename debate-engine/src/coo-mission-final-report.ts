@@ -10,7 +10,7 @@ export type CooFinalReportMission = {
   created_at?: string | null;
   updated_at?: string | null;
   due_at?: string | null;
-  input_context?: { cooTasks?: Array<{ id?: string; title?: string; objective?: string; acceptanceCriteria?: string[] }> } | null;
+  input_context?: { acceptanceCriteria?: unknown; cooTasks?: Array<{ id?: string; title?: string; objective?: string; acceptanceCriteria?: unknown }> } | null;
   result?: Record<string, unknown> | null;
 };
 export type CooFinalReportTask = {
