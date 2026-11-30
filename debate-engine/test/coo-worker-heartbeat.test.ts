@@ -36,8 +36,22 @@ test("only preview and development worker keys are considered", () => {
   assert.equal(detectStaleCooWorkerHeartbeat([tick(20)], NOW, { workerKey: "different-worker" }), null);
 });
 
-test("latest heartbeat is selected deterministically when multiple ticks are supplied", () => {
-  assert.equal(detectStaleCooWorkerHeartbeat([tick(15), tick(1)], NOW), null);
+test("fresh concurrent running tick does not mask an older stale tick", () => {
+  const r = detectStaleCooWorkerHeartbeat([tick(15), tick(1)], NOW);
+  assert.equal(r?.severity, "critical");
+  assert.equal(r?.staleMinutes, 15);
+});
+
+test("malformed heartbeat is ignored without masking a valid stale running tick", () => {
+  const r = detectStaleCooWorkerHeartbeat([{ ...tick(20), heartbeat_at: "bad" }, tick(11)], NOW);
+  assert.equal(r?.severity, "critical");
+  assert.equal(r?.staleMinutes, 11);
+});
+
+test("stale tick selection is deterministic and chooses the oldest valid running heartbeat", () => {
+  const r = detectStaleCooWorkerHeartbeat([tick(5), tick(15), tick(10)], NOW);
+  assert.equal(r?.severity, "critical");
+  assert.equal(r?.staleMinutes, 15);
 });
 
 test("worker heartbeat alert is wired into COO alert lifecycle", async () => {
