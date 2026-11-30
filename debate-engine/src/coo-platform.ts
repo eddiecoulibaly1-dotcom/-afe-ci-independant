@@ -33,6 +33,36 @@ async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!r.ok) throw Object.assign(new Error("Supabase " + r.status + ": " + raw.slice(0, 350)), { status: r.status });
   return raw ? JSON.parse(raw) as T : undefined as T;
 }
+/** Fail readiness when the COO atomic RPCs are absent from the PostgREST schema cache.
+ * Probes intentionally trigger validation errors before any write: empty tasks for dispatch,
+ * and an impossible lease for result publication.
+ */
+async function assertCooRpcProbe(path: string, payload: Record<string, unknown>, expectedValidationMessage: string): Promise<void> {
+  let failure: unknown;
+  try {
+    await db(path, { method: "POST", body: JSON.stringify(payload) });
+  } catch (error) {
+    failure = error;
+  }
+  if (!failure) throw new Error("COO RPC readiness probe unexpectedly succeeded: " + path);
+  const message = failure instanceof Error ? failure.message : String(failure);
+  if (!message.includes("Supabase 400:") || !message.includes(expectedValidationMessage) || message.includes("PGRST202")) {
+    throw new Error("COO RPC schema is not ready for " + path + ": " + message.slice(0, 260));
+  }
+}
+
+export async function assertCooRpcSchemaReady(): Promise<void> {
+  const sentinel = "00000000-0000-0000-0000-000000000000";
+  await assertCooRpcProbe("rpc/dispatch_coo_workstream_atomic", {
+    p_workspace_id: sentinel, p_run_id: sentinel, p_department_id: sentinel, p_director_id: sentinel, p_created_by: sentinel,
+    p_mission_title: "COO readiness probe", p_objective: "Non-mutating schema readiness probe", p_input_context: { readinessProbe: true },
+    p_priority: 3, p_autonomy_level: 1, p_due_at: "2000-01-01T00:00:00Z", p_mission_key: "coo-readiness-probe", p_tasks: []
+  }, "Tasks array must contain 1..8 entries");
+  await assertCooRpcProbe("rpc/apply_coo_task_results_atomic", {
+    p_workspace_id: sentinel, p_mission_id: sentinel, p_lease_token: sentinel, p_mission_result: {}, p_task_results: []
+  }, "Lease lost");
+}
+
 async function readBody(req: IncomingMessage) {
   let raw = "";
   for await (const chunk of req) {
