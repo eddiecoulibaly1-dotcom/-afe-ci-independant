@@ -10,6 +10,7 @@ import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js
 import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { buildCooMissionTimeline } from "./coo-timeline.js";
+import { detectCooStagnation } from "./coo-stagnation.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -253,6 +254,15 @@ async function upsertAlert(workspaceId: string, alert: { key: string; type: stri
 }
 async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[]) {
   const now = Date.now();
+  let activityEvents: any[] = [];
+  try {
+    activityEvents = await db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&order=created_at.desc&select=mission_id,event_type,created_at,payload&limit=1000");
+  } catch { /* Use mission/task timestamps only; never fabricate activity times. */ }
+  const stagnationFindings = detectCooStagnation(missions, tasks, activityEvents, now);
+  const stagnationByKey = new Map(stagnationFindings.map(finding => [finding.key, finding]));
+  for (const finding of stagnationFindings) {
+    await upsertAlert(workspaceId, { key: finding.key, type: finding.type, severity: finding.severity, title: finding.title, description: finding.description, missionId: finding.missionId, taskId: finding.taskId });
+  }
   const tasksByMission = new Map<string, any[]>();
   for (const task of tasks) {
     if (!task.mission_id) continue;
@@ -306,6 +316,7 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       const t = taskById.get(alert.task_id)!;
       if (alert.alert_type === "task_overdue") active = Boolean(t.due_at && new Date(t.due_at).getTime() < now && !["done", "cancelled"].includes(t.status));
       else if (alert.alert_type === "task_blocked") active = t.status === "blocked";
+      else if (alert.alert_type === "task_stagnation" || alert.alert_type === "task_stagnation_data_quality") active = stagnationByKey.has(alert.dedupe_key);
       else known = false;
     } else if (alert.mission_id && missionById.has(alert.mission_id)) {
       known = true;
@@ -315,6 +326,7 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       else if (alert.alert_type === "mission_blocked") active = Boolean(m.blocked_reason) || m.status === "paused";
       else if (alert.alert_type === "approval_overdue") active = m.status === "waiting_approval" && now - new Date(m.updated_at ?? m.created_at).getTime() > 86400000;
       else if (alert.alert_type === "mission_unverified_closure") active = m.status === "completed" && getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) !== null;
+      else if (alert.alert_type === "mission_stagnation" || alert.alert_type === "mission_stagnation_data_quality") active = stagnationByKey.has(alert.dedupe_key);
       else known = false;
     }
     if (known && !active && alert.workflow_status !== "pending_verification" && alert.status !== "resolved") {
@@ -383,6 +395,10 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
   const openTasks = data.tasks.filter(t => !["done", "cancelled"].includes(t.status));
   const overdueTasks = openTasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now());
   const openAlerts = data.alerts.filter(a => a.status !== "resolved");
+  const stagnationAlerts = openAlerts.filter(a => ["mission_stagnation","task_stagnation","mission_stagnation_data_quality","task_stagnation_data_quality"].includes(a.alert_type));
+  const stagnantMissionIds = new Set(stagnationAlerts.filter(a => a.alert_type.startsWith("mission_") && a.mission_id).map(a => a.mission_id));
+  const stagnantTaskIds = new Set(stagnationAlerts.filter(a => a.alert_type.startsWith("task_") && a.task_id).map(a => a.task_id));
+  const stagnationDataQualityFindings = stagnationAlerts.filter(a => a.alert_type.endsWith("_data_quality")).length;
   const completedMissions = data.missions.filter(m => m.status === "completed").length;
   const failedMissions = data.missions.filter(m => m.status === "failed").length;
   const integrityMetrics = buildCooMissionIntegrityMetrics(data.missions, data.tasks);
@@ -436,11 +452,13 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
       departmentsWithActivity: deptPerformance.filter(d => d.active && (d.missionCount > 0 || d.taskCount > 0)).length,
       openAlerts: openAlerts.filter(a => a.status === "open").length,
       criticalAlerts: openAlerts.filter(a => a.severity === "critical").length,
+      stagnantMissions: stagnantMissionIds.size, stagnantTasks: stagnantTaskIds.size, stagnationDataQualityFindings,
       pendingHumanApprovals: data.approvals.length
     },
     departmentPerformance: deptPerformance,
     priorityAlerts: openAlerts.filter(a => a.status === "open").slice(0, 12),
-    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed"), ...unverifiedCompletedMissions].slice(0, 12),
+    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed"), ...unverifiedCompletedMissions, ...data.missions.filter(m => stagnantMissionIds.has(m.id))].filter((mission, index, all) => all.findIndex(x => x.id === mission.id) === index).slice(0, 12),
+    stagnantTasks: data.tasks.filter(task => stagnantTaskIds.has(task.id)),
     recentTasks: data.tasks.slice(0, 12)
   };
 }
