@@ -7,13 +7,13 @@ on:
       - fix/coo-lease-reaper-concurrency-e14-03
       - fix/coo-reaper-audit-rollback-e14-06
       - fix/coo-recovery-state-reconciliation-e14-07
-      - fix/coo-recovery-state-reconciliation-e14-07
       - fix/coo-recovery-scan-pagination-e14-08
   pull_request:
     branches:
       - feature/autonomous-organization-v1
       - fix/coo-retry-terminal-validation-e14-00
       - fix/coo-reaper-audit-rollback-e14-06
+      - fix/coo-recovery-state-reconciliation-e14-07
   workflow_dispatch:
 
 permissions:
