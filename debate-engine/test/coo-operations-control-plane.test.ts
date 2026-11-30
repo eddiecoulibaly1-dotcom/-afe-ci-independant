@@ -624,8 +624,8 @@ test("COO mission dossier exposes a separate structured final-report contract wi
     'risks:{type:"array"',
     'next_steps:{type:"array"',
     'assumptions:{type:"array"',
-    'result:output',
-    'task_results:output.task_results'
+    '...output,coo_review',
+    'p_mission_result:output'
   ]) assert.ok(worker.includes(contract), "Missing worker result field persistence contract: " + contract);
   for (const contract of [
     'reportType: "mission_final_report"',
