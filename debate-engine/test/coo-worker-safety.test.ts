@@ -37,6 +37,10 @@ test("global and workspace worker entrypoints gate execution before database RPC
   const workspaceReaper = worker.indexOf("reap_expired_afe_agent_mission_leases", workspaceStart);
   assert.ok(workspaceStart >= 0 && workspaceGuard > workspaceStart && workspaceGuard < workspaceReaper);
   assert.match(platform, /export function cooWorkerExecutionAllowed\(\)/);
+  assert.match(platform, /missions:\s*data\.missions,\s*workerExecutionAllowed:\s*cooWorkerExecutionAllowed\(\)/);
+  assert.match(platform, /manualRecoveryAllowed:\s*cooWorkerExecutionAllowed\(\)/);
+  assert.match(platform, /m\.workerExecutionAllowed&&missions\.some/);
+  assert.match(platform, /Exécution désactivée : l’isolation DB Preview n’est pas confirmée/);
   const executeStart = platform.indexOf('resource === "execute-next"');
   const executeGate = platform.indexOf("cooWorkerExecutionAllowed()", executeStart);
   const executeWorker = platform.indexOf("runAgentWorkerForWorkspace(workspaceId)", executeStart);
