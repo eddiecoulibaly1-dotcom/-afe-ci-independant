@@ -1,3 +1,4 @@
+import { auditQuantitativeIntegrity, type QuantitativeCheck, type QuantitativeIntegrityAudit } from "./quantitative-integrity.js";
 export type MissionReviewVerdict = "accepted" | "revision_required" | "rejected";
 export type MissionReviewFinding = {
   code: string;
@@ -17,6 +18,7 @@ export type MissionReviewInput = {
     summary?: string;
     analysis?: string;
     deliverables?: readonly string[];
+    quantitative_checks?: readonly QuantitativeCheck[];
     task_results?: readonly {
       taskId: string;
       status: "done" | "in_progress" | "blocked";
@@ -38,6 +40,7 @@ export type MissionReviewReport = {
   closureEligible: false;
   qualityScore: number;
   qualityChecks: { criterion: string; passed: boolean; detail: string }[];
+  quantitativeAudit: QuantitativeIntegrityAudit;
 };
 
 /**
@@ -85,6 +88,11 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
     findings.push({ code: "DELIVERABLES_INSUFFICIENT", severity: "blocking", message: "At least one concrete deliverable is required." });
   }
   const tasks = Array.isArray(result.task_results) ? result.task_results : [];
+  const quantitativeAudit = auditQuantitativeIntegrity({ objective: input.objective, acceptanceCriteria: input.acceptanceCriteria, summary, analysis, deliverables, taskResults: tasks, calculations: result.quantitative_checks });
+  const quantitativePassed = quantitativeAudit.status === "not_applicable" || quantitativeAudit.status === "passed";
+  qualityChecks.push({ criterion: "quantitative_integrity", passed: quantitativePassed, detail: quantitativeAudit.status === "not_applicable" ? "Aucun calcul quantitatif obligatoire détecté." : quantitativeAudit.status === "passed" ? quantitativeAudit.passedCount + "/" + quantitativeAudit.calculationCount + " calcul(s) vérifié(s) par recomputation déterministe." : quantitativeAudit.status === "failed" ? quantitativeAudit.failedCount + " calcul(s) invalide(s) ou incohérent(s)." : "Audit quantitatif incomplet : " + quantitativeAudit.issues.length + " anomalie(s) ou donnée(s) manquante(s)." });
+  if (quantitativeAudit.status === "incomplete") findings.push({ code: "QUANTITATIVE_AUDIT_INCOMPLETE", severity: "blocking", message: "La mission requiert un audit quantitatif complet : " + quantitativeAudit.issues.map(x => x.message).join(" ") });
+  if (quantitativeAudit.status === "failed") findings.push({ code: "QUANTITATIVE_CALCULATION_INVALID", severity: "blocking", message: "L’audit déterministe détecte des calculs invalides : " + quantitativeAudit.issues.map(x => x.message).join(" ") });
   const byId = new Map(tasks.map(task => [task.taskId, task]));
   if (byId.size !== tasks.length) {
     findings.push({ code: "DUPLICATE_TASK_RESULT", severity: "blocking", message: "Task results contain duplicate identifiers." });
@@ -127,6 +135,7 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
     reviewedAt: now.toISOString(),
     closureEligible: false,
     qualityScore,
-    qualityChecks
+    qualityChecks,
+    quantitativeAudit
   };
 }

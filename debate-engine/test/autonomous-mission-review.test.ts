@@ -54,12 +54,33 @@ test("cross-workspace data is not accepted as a review input without explicit wo
 
 test("qualitative review reports objective alignment, traceability and analytical depth", () => {
   const report = reviewMissionEvidence(valid, new Date("2026-11-08T12:00:00.000Z"));
-  assert.equal(report.qualityChecks.length, 3);
+  assert.equal(report.qualityChecks.length, 4);
   assert.ok(report.qualityChecks.some(x => x.criterion === "objective_alignment"));
   assert.ok(report.qualityChecks.some(x => x.criterion === "traceability"));
   assert.ok(report.qualityChecks.some(x => x.criterion === "analytical_depth"));
   assert.ok(report.qualityScore >= 0 && report.qualityScore <= 100);
   assert.equal(report.closureEligible, false);
+});
+
+
+test("quantitative mission without a deterministic calculation register is rejected",()=>{
+ const report=reviewMissionEvidence({...valid,objective:"Étude de faisabilité financière, budget et rentabilité",result:{...valid.result,quantitative_checks:[]}});
+ assert.equal(report.verdict,"rejected");
+ assert.equal(report.quantitativeAudit.status,"incomplete");
+ assert.ok(report.findings.some(x=>x.code==="QUANTITATIVE_AUDIT_INCOMPLETE"));
+ assert.ok(report.qualityChecks.some(x=>x.criterion==="quantitative_integrity"&&!x.passed));
+});
+test("deterministic quantitative audit prevents accepting a fabricated result",()=>{
+ const report=reviewMissionEvidence({...valid,objective:"Calculer un budget et une marge",result:{...valid.result,quantitative_checks:[{id:"margin-1",title:"Marge",operation:"margin_percent",inputs:[{name:"Revenue",value:10000,unit:"FCFA",evidenceStatus:"verified",sourceRef:"sales-source"},{name:"Cost",value:7500,unit:"FCFA",evidenceStatus:"verified",sourceRef:"cost-source"}],reportedResult:80,resultUnit:"%",tolerance:0.1}]}});
+ assert.equal(report.verdict,"rejected");
+ assert.equal(report.quantitativeAudit.status,"failed");
+ assert.ok(report.findings.some(x=>x.code==="QUANTITATIVE_CALCULATION_INVALID"));
+});
+test("complete quantitative calculations pass deterministic review but never authorize closure",()=>{
+ const report=reviewMissionEvidence({...valid,objective:"Calculer le budget et les coûts",result:{...valid.result,summary:"Synthèse du budget et des coûts calculés.",analysis:"Analyse des faits, constats et hypothèses du calcul de budget. Les résultats et limites sont documentés.",deliverables:["Rapport de budget et de coûts calculés avec sources vérifiables et recommandations."],task_results:[{taskId:"task-1",status:"done",progressPercent:100,summary:"Calcul des coûts du budget.",deliverable:"Total des coûts du budget calculé et rapproché des sources."}],quantitative_checks:[{id:"total-1",title:"Total coûts",operation:"sum",inputs:[{name:"A",value:1000,unit:"FCFA",evidenceStatus:"verified",sourceRef:"cost-a"},{name:"B",value:2000,unit:"FCFA",evidenceStatus:"verified",sourceRef:"cost-b"}],reportedResult:3000,resultUnit:"FCFA"}]}});
+ assert.equal(report.verdict,"accepted");
+ assert.equal(report.quantitativeAudit.status,"passed");
+ assert.equal(report.closureEligible,false);
 });
 
 test("review requests revision when evidence has no traceability or analytical structure", () => {
