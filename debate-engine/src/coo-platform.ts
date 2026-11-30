@@ -491,11 +491,13 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
   await validateDepartment(workspaceId, departmentId);
   const missionId = clean(input.missionId, 64) || null;
   let missionTraceId = "";
+  let missionAgentId = "";
   if (missionId) {
     const m = await db<any[]>("afe_agent_missions?id=eq." + enc(missionId) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
     if (!m[0]) throw fail("Mission inexistante dans cet espace.", 404);
     if (m[0].department_id && m[0].department_id !== departmentId) throw fail("La tâche doit relever de la même direction que sa mission.", 400);
     missionTraceId = clean(m[0].input_context?.traceId, 128) || "mission:" + missionId;
+    missionAgentId = clean(m[0].agent_id, 64) || assignedAgentId;
   }
   const assignedAgentId = clean(input.assignedAgentId, 64) || null;
   if (assignedAgentId) await validateAgent(workspaceId, assignedAgentId, departmentId);
@@ -513,7 +515,7 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
   });
   const task = rows[0];
   if (missionId) await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-    workspace_id: workspaceId, mission_id: missionId, agent_id: assignedAgentId, actor_type: "human", actor_id: user.id,
+    workspace_id: workspaceId, mission_id: missionId, agent_id: missionAgentId || null, actor_type: "human", actor_id: user.id,
     event_type: "coo.task.created", payload: { traceId: missionTraceId, taskId: task.id, title, status: task.status, progressPercent: task.progress_percent ?? 0, assignedAgentId, assignedUserId, departmentId }
   }) });
   await audit(workspaceId, user.id, "coo.task.created", "task", task.id, { departmentId, missionId, assignedAgentId, assignedUserId, traceId: missionTraceId || undefined });
@@ -574,10 +576,10 @@ async function patchTask(workspaceId: string, user: AuthUser, id: string, input:
   const updatedTask = rows[0] ?? { ...old, ...patch };
   let traceId = "";
   if (old.mission_id) {
-    const missionRows = await db<any[]>("afe_agent_missions?id=eq." + enc(old.mission_id) + "&workspace_id=eq." + enc(workspaceId) + "&select=input_context&limit=1");
+    const missionRows = await db<any[]>("afe_agent_missions?id=eq." + enc(old.mission_id) + "&workspace_id=eq." + enc(workspaceId) + "&select=input_context,agent_id&limit=1");
     traceId = clean(missionRows[0]?.input_context?.traceId, 128) || "mission:" + old.mission_id;
     await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-      workspace_id: workspaceId, mission_id: old.mission_id, agent_id: updatedTask.assigned_agent_id ?? old.assigned_agent_id, actor_type: "human", actor_id: user.id,
+      workspace_id: workspaceId, mission_id: old.mission_id, agent_id: updatedTask.assigned_agent_id ?? old.assigned_agent_id ?? missionRows[0]?.agent_id ?? null, actor_type: "human", actor_id: user.id,
       event_type: "coo.task.updated", payload: { traceId, taskId: id, status: updatedTask.status, progressPercent: updatedTask.progress_percent ?? 0, blockedReason: updatedTask.blocked_reason ?? null, assignedAgentId: updatedTask.assigned_agent_id ?? null, assignedUserId: updatedTask.assigned_user_id ?? null, reason: clean(input.reason, 2000) || null, changedFields: Object.keys(patch) }
     }) });
   }
