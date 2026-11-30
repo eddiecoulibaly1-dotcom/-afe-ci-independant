@@ -132,3 +132,26 @@ test("E13.81 CSV formula-risk guard preserves anchored formula detection and saf
   assert.ok(result.errors.some(e=>e.includes("formula-risk")),label+":"+result.errors.join("; "));
  }
 });
+
+const pendingCsvPayload=()=>{const p=payload();p.decidedCount=0;p.totalEventEvidence=0;p.totalAuditEvidence=0;p.decisions[0].decisionStatus="pending";p.decisions[0].decision=null;p.decisions[0].decidedBy=null;p.decisions[0].decidedAt=null;p.decisions[0].evidenceStatus="pending";p.decisions[0].evidence=[];p.decisions[0].evidenceTruncated=false;return p;};
+const emptyEvidenceDecisionRow=(status="approved")=>{const row=csvRow(ref);row[9]=status;row[10]=status==="approved"?"approve":"reject";row[14]="";row[15]="";row[16]="";row[17]="";row[18]="";row[19]="";row[20]="";row[21]="";row[22]="";row[23]="";row[24]="false";return row;};
+test("E13.82 CSV rejects duplicate pending decision rows",()=>{
+ const p=pendingCsvPayload(),row=csvRow(ref);row[9]="pending";row[10]="";row[12]="";row[13]="";row[14]="";row[15]="";row[16]="";row[17]="";row[18]="";row[19]="";row[20]="";row[21]="";row[22]="";row[23]="";row[24]="false";
+ const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText([row,[...row]]));
+ assert.ok(result.errors.includes("csv:row-3:duplicate-pending-decision"),result.errors.join("; "));
+});
+test("E13.82 CSV allows one empty evidence row for missing-both but rejects repeated empty rows",()=>{
+ const p=payload();p.inventoryStatus="inconsistent";p.totalEventEvidence=0;p.totalAuditEvidence=0;p.decisions[0].evidenceStatus="missing_both";p.decisions[0].evidence=[];
+ const row=emptyEvidenceDecisionRow();row[3]="inconsistent";
+ const single=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText([row]));
+ assert.equal(single.valid,true,single.errors.join("; "));
+ const repeated=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText([row,[...row]]));
+ assert.ok(repeated.errors.includes("csv:row-3:duplicate-empty-evidence-row"),repeated.errors.join("; "));
+});
+test("E13.82 CSV rejects a decision with both empty and evidence rows",()=>{
+ const p=payload();p.inventoryStatus="inconsistent";p.totalEventEvidence=1;p.totalAuditEvidence=0;p.decisions[0].evidenceStatus="missing_audit";p.decisions[0].evidence=[ref];
+ const evidence=csvRow(ref);evidence[3]="inconsistent";
+ const empty=emptyEvidenceDecisionRow();empty[3]="inconsistent";
+ const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText([evidence,empty]));
+ assert.ok(result.errors.includes("csv:empty-evidence-row-mixed:decision-1"),result.errors.join("; "));
+});
