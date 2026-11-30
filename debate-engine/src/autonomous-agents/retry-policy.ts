@@ -18,7 +18,8 @@ function retryAfterFrom(error: unknown, now: number): number | undefined {
 export function classifyRetryFailure(error: unknown, now = Date.now()): RetryFailureClassification {
   const message = error instanceof Error ? error.message : String(error ?? "");
   const lower = message.toLowerCase();
-  const labelledStatus = message.match(/(?:supabase|http(?:\/\d+(?:\.\d+)?)?|status|provider)[^\d]*(\d{3})/i);
+  const labelledStatus = message.match(/\b(?:supabase|provider)\s+(?:error\s+)?(?:status\s+)?(?:code\s+)?([45]\d\d)\b/i)
+    ?? message.match(/\b(?:HTTP(?:\/\d+(?:\.\d+)?)?|status(?:\s+code)?|code)\s*[:=]?\s*([45]\d\d)\b/i);
   const leadingStatus = message.match(/^\s*(?:HTTP\/\d+(?:\.\d+)?\s*)?([45]\d\d)\b/i);
   const statusMatch = labelledStatus ?? leadingStatus;
   const status = statusMatch ? Number(statusMatch[1]) : undefined;
