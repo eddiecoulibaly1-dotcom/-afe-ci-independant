@@ -47,5 +47,9 @@ test("E14.18: retry audit scan enforces a cross-source query budget and emits sa
   assert.match(worker, /COO_RETRY_AUDIT_SCAN_SUMMARY/);
   assert.match(worker, /queryCount:auditScan\.queryStats\.total/);
   assert.match(worker, /queryCounts:auditScan\.queryStats\.bySource/);
-  assert.doesNotMatch(worker, /COO_RETRY_AUDIT_SCAN_SUMMARY[^\n]*(missionId|workspaceId|transitionId|leaseToken)/);
+  const summaryStart = worker.indexOf("COO_RETRY_AUDIT_SCAN_SUMMARY");
+  const summaryEnd = worker.indexOf("COO_RETRY_AUDIT_SCAN_INCOMPLETE", summaryStart);
+  const summary = worker.slice(summaryStart, summaryEnd);
+  assert.ok(summaryStart >= 0 && summaryEnd > summaryStart);
+  assert.doesNotMatch(summary, /missionId|workspaceId|transitionId|leaseToken/);
 });
