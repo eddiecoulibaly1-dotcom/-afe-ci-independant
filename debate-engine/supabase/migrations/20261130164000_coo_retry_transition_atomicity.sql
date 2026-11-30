@@ -17,6 +17,7 @@ DECLARE
   m public.afe_agent_missions%ROWTYPE;
   v_transition_id text;
   v_existing_event_type text;
+  v_existing_payload jsonb;
 BEGIN
   IF p_next_status IS NULL OR p_next_status NOT IN ('queued','failed') THEN RAISE EXCEPTION 'invalid retry transition status'; END IF;
   IF p_event_type IS NULL OR p_event_type NOT IN ('mission.retry_scheduled','mission.failed','mission.deliberation_incomplete') THEN RAISE EXCEPTION 'invalid retry transition event type'; END IF;
@@ -30,14 +31,20 @@ BEGIN
     RAISE EXCEPTION 'retry transition payload mismatch';
   END IF;
   IF (p_event_payload->>'plannedRunAfter')::timestamptz IS DISTINCT FROM p_run_after THEN RAISE EXCEPTION 'retry schedule payload mismatch'; END IF;
+  IF COALESCE((p_event_payload->>'maxAttempts')::integer,0)<1 THEN RAISE EXCEPTION 'invalid max attempts'; END IF;
+  IF p_attempt<1 THEN RAISE EXCEPTION 'invalid attempt'; END IF;
   IF p_next_status='queued' THEN
     IF p_event_type NOT IN ('mission.retry_scheduled','mission.deliberation_incomplete') OR p_run_after<=now() OR p_event_payload->>'retryable' IS DISTINCT FROM 'true' THEN
       RAISE EXCEPTION 'invalid queued retry transition';
     END IF;
   ELSE
-    IF p_event_type<>'mission.failed' OR p_run_after>now() OR NOT (
-      p_event_payload->>'retryable' IS DISTINCT FROM 'false' AND p_attempt<COALESCE((p_event_payload->>'maxAttempts')::integer,1)
-    ) THEN RAISE EXCEPTION 'invalid terminal failure transition'; END IF;
+    -- Terminal failure is valid when the failure is permanent OR the retry ceiling
+    -- has been reached. Reject only retryable failures that still have attempts left.
+    IF p_event_type<>'mission.failed' OR p_run_after>now()
+      OR p_event_payload->>'retryable' IS NULL
+      OR p_event_payload->>'retryable' NOT IN ('true','false')
+      OR (p_event_payload->>'retryable'='true' AND p_attempt<(p_event_payload->>'maxAttempts')::integer)
+    THEN RAISE EXCEPTION 'invalid terminal failure transition'; END IF;
   END IF;
 
   SELECT * INTO m FROM public.afe_agent_missions
@@ -45,13 +52,22 @@ BEGIN
   FOR UPDATE;
   IF NOT FOUND THEN RETURN jsonb_build_object('committed',false,'reason','mission_not_found'); END IF;
 
-  SELECT event_type INTO v_existing_event_type FROM public.afe_agent_events
+  SELECT event_type,payload INTO v_existing_event_type,v_existing_payload FROM public.afe_agent_events
   WHERE workspace_id=p_workspace_id AND mission_id=p_mission_id
     AND payload->>'transitionId'=v_transition_id
     AND event_type IN ('mission.retry_scheduled','mission.failed','mission.deliberation_incomplete')
   ORDER BY created_at DESC LIMIT 1;
   IF v_existing_event_type IS NOT NULL THEN
-    IF v_existing_event_type<>p_event_type THEN RETURN jsonb_build_object('committed',false,'reason','transition_event_conflict'); END IF;
+    -- A replay is idempotent only for the same logical transition. An event with
+    -- a colliding transition ID but altered core fields is not a success.
+    IF v_existing_event_type<>p_event_type
+      OR v_existing_payload->>'attempt' IS DISTINCT FROM p_event_payload->>'attempt'
+      OR v_existing_payload->>'maxAttempts' IS DISTINCT FROM p_event_payload->>'maxAttempts'
+      OR v_existing_payload->>'failureCode' IS DISTINCT FROM p_event_payload->>'failureCode'
+      OR v_existing_payload->>'plannedStatus' IS DISTINCT FROM p_event_payload->>'plannedStatus'
+      OR v_existing_payload->>'finalEventType' IS DISTINCT FROM p_event_payload->>'finalEventType'
+      OR v_existing_payload->>'retryable' IS DISTINCT FROM p_event_payload->>'retryable'
+    THEN RETURN jsonb_build_object('committed',false,'reason','transition_event_conflict'); END IF;
     RETURN jsonb_build_object('committed',true,'idempotent',true,'status',m.status,'transitionId',v_transition_id);
   END IF;
 
