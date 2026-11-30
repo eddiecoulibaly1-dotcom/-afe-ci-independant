@@ -41,8 +41,8 @@ test("assigned todo task over pickup threshold emits warning; unassigned todo is
 });
 test("in-progress tasks use 60 minutes and blocked tasks use 240 minutes", () => {
   assert.equal(detectCooStagnation([], [task("in_progress")], [], NOW)[0].thresholdMinutes, 60);
-  assert.equal(detectCooStagnation([], [task("blocked", { updated_at: atMinutesAgo(300) })], [], NOW)[0].thresholdMinutes, 240);
-  assert.equal(detectCooStagnation([], [task("blocked", { updated_at: atMinutesAgo(239) })], [], NOW).length, 0);
+  assert.equal(detectCooStagnation([], [task("blocked", { created_at: atMinutesAgo(300), updated_at: atMinutesAgo(300) })], [], NOW)[0].thresholdMinutes, 240);
+  assert.equal(detectCooStagnation([], [task("blocked", { created_at: atMinutesAgo(239), updated_at: atMinutesAgo(239) })], [], NOW).length, 0);
 });
 test("terminal missions and tasks do not emit stagnation alerts", () => {
   assert.equal(detectCooStagnation([mission("completed"), mission("failed"), mission("cancelled")], [task("done"), task("cancelled")], [], NOW).length, 0);
