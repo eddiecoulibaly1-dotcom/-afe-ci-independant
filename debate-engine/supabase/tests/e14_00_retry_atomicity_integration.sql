@@ -106,7 +106,83 @@ BEGIN
   PERFORM pg_temp.assert_true(result->>'committed'='true','retryable failure at ceiling may terminate');
 END $$;
 
-DO $$
+DO $
+DECLARE
+  w uuid := '11111111-1111-1111-1111-111111111111';
+  agent uuid := 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  mission uuid := '22222222-2222-2222-2222-222222222231';
+  lease uuid := '33333333-3333-3333-3333-333333333343';
+  schedule timestamptz := now()+interval '30 seconds';
+  payload jsonb;
+  error_seen boolean := false;
+  row_state public.afe_agent_missions%ROWTYPE;
+BEGIN
+  INSERT INTO public.afe_agent_missions(id,workspace_id,agent_id,status,lease_token,lease_expires_at,attempt_count,max_attempts,run_after)
+  VALUES(mission,w,agent,'running',lease,now()+interval '2 minutes',5,5,now());
+  payload:=jsonb_build_object('transitionId','e14-queued-ceiling-0001','attempt',5,'maxAttempts',5,
+    'failureCode','TRANSIENT_TEST','retryable',true,'plannedStatus','queued','plannedRunAfter',schedule,
+    'finalEventType','mission.retry_scheduled');
+  BEGIN
+    PERFORM public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,5,'queued','TRANSIENT_TEST','retry ceiling queued test',schedule,'mission.retry_scheduled',payload);
+    RAISE EXCEPTION 'expected queued retry ceiling rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'retry attempts exhausted' THEN RAISE; END IF;
+    error_seen:=true;
+  END;
+  PERFORM pg_temp.assert_true(error_seen,'queued retry at max attempts is rejected');
+  SELECT * INTO row_state FROM public.afe_agent_missions WHERE id=mission;
+  PERFORM pg_temp.assert_true(row_state.status='running' AND row_state.lease_token=lease,'queued retry at ceiling leaves mission unchanged');
+  PERFORM pg_temp.assert_true(NOT EXISTS(SELECT 1 FROM public.afe_agent_events WHERE mission_id=mission),'queued retry at ceiling writes no final event');
+END $;
+
+DO $
+DECLARE
+  w uuid := '11111111-1111-1111-1111-111111111111';
+  mission uuid := '22222222-2222-2222-2222-222222222232';
+  lease uuid := '33333333-3333-3333-3333-333333333344';
+  schedule timestamptz := now()+interval '30 seconds';
+  payload jsonb;
+BEGIN
+  payload:=jsonb_build_object('transitionId','e14-payload-contract-0001','attempt',1,'maxAttempts',3,
+    'failureCode','TEST','retryable',true,'plannedStatus','queued','plannedRunAfter',schedule,
+    'finalEventType','mission.retry_scheduled');
+  BEGIN
+    PERFORM public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,1,'queued','TEST','schedule mismatch',schedule,'mission.retry_scheduled',
+      payload||jsonb_build_object('plannedRunAfter',schedule+interval '1 second'));
+    RAISE EXCEPTION 'expected schedule mismatch rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'retry schedule payload mismatch' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,1,'queued','TEST','event type mismatch',schedule,'mission.retry_scheduled',
+      payload||jsonb_build_object('finalEventType','mission.failed'));
+    RAISE EXCEPTION 'expected final event type mismatch rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'final event type payload mismatch' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,1,'queued','TEST','null payload',schedule,'mission.retry_scheduled',NULL);
+    RAISE EXCEPTION 'expected null payload rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'retry transition payload must be an object' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,1,'queued','TEST','invalid max attempts',schedule,'mission.retry_scheduled',
+      payload||jsonb_build_object('maxAttempts',0));
+    RAISE EXCEPTION 'expected invalid max attempts rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'invalid max attempts' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,0,'queued','TEST','invalid attempt',schedule,'mission.retry_scheduled',
+      payload||jsonb_build_object('attempt',0));
+    RAISE EXCEPTION 'expected invalid attempt rejection';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM<>'invalid attempt' THEN RAISE; END IF;
+  END;
+END $;
+
+DO $
 DECLARE
   w uuid := '11111111-1111-1111-1111-111111111111';
   agent uuid := 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
