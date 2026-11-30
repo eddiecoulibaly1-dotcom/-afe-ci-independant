@@ -58,3 +58,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f debate-engine/supabase/tests/e14_00_retry_atomicity_integration.sql
       - name: Run concurrent duplicate-transition test
         run: bash debate-engine/supabase/tests/e14_00_retry_atomicity_concurrency.sh
+      - name: Run concurrent lease-reaper batch and locking regression (E14.03)
+        run: bash debate-engine/supabase/tests/e14_03_lease_reaper_concurrency.sh
