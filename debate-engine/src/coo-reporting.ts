@@ -65,9 +65,21 @@ export function buildCooDecisionSections(
   const blockedTasks = tasks.filter(t => t.status === "blocked");
   const overdueTasks = tasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now() && !["done", "cancelled"].includes(t.status));
   const criticalAlerts = priorityAlerts.filter(a => a.severity === "critical");
+  const activeTasks = tasks.filter(t => t.status !== "cancelled");
+  const completedTaskCount = activeTasks.filter(t => t.status === "done").length;
+  const openTaskCount = activeTasks.filter(t => t.status !== "done").length;
+  const cancelledTaskCount = tasks.length - activeTasks.length;
+  const taskCompletionRate = activeTasks.length ? Math.round(completedTaskCount / activeTasks.length * 100) : null;
+  const unverifiedCompletedMissions = missions.filter(m => m.status === "completed").map(m => {
+    const linkedTasks = tasks.filter(t => t.mission_id === m.id);
+    const issue = getMissionClosureIntegrityIssue(m, linkedTasks);
+    return issue ? { id: m.id, title: m.title || "Mission non nommée", department: m.department_name || "Direction non renseignée", issue, linkedTaskCount: linkedTasks.length } : null;
+  }).filter((item): item is NonNullable<typeof item> => item !== null);
   const reportedRiskPattern = /risque|menace|exposition|vuln[eé]rabilit|incertitude|fragilit|mitigation|d[eé]pendance|perte|retard|concentration|non.?conformit[eé]|impact n[eé]gatif/i;
   const reportedRisks = uniqueEvidence.filter(item => reportedRiskPattern.test(item.deliverable)).map(item => ({ ...item, classification: "reported-risk-mention", requiresValidation: true }));
   const recommendations = [
+    ...(unverifiedCompletedMissions.length ? ["Reprendre les missions déclarées terminées mais non vérifiées; exiger des tâches et des livrables de preuve avant toute clôture opérationnelle."] : []),
+    ...(openTaskCount ? ["Suivre l'avancement des tâches ouvertes et confirmer les responsables, échéances et preuves de réalisation."] : []),
     ...(blockedTasks.length ? ["Prioriser la levée des tâches bloquées et documenter les dépendances avant de valider les conclusions concernées."] : []),
     ...(overdueTasks.length ? ["Arbitrer les tâches en retard : confirmer leur responsable, replanifier les échéances et expliquer les écarts."] : []),
     ...(pendingApprovals.length ? ["Traiter les approbations humaines en attente; aucune action soumise à validation ne doit être considérée comme autorisée."] : []),
@@ -89,7 +101,7 @@ export function buildCooDecisionSections(
     requiredInputs: ["Horizon de projection", "Hypothèses et sources", "Scénarios prudent, central et optimiste", "Sensibilités et principaux écarts", "Risques de réalisation"]
   };
   // Narrative evidence is not enough to certify a decision-ready financial dossier.
-  const readinessStatus = cashflowPlan.structuredPlanValidated && projectionPlan.validated && blockedTasks.length === 0 && overdueTasks.length === 0 && pendingApprovals.length === 0 && criticalAlerts.length === 0 ? "review-ready" : "incomplete";
+  const readinessStatus = cashflowPlan.structuredPlanValidated && projectionPlan.validated && blockedTasks.length === 0 && overdueTasks.length === 0 && pendingApprovals.length === 0 && criticalAlerts.length === 0 && openTaskCount === 0 && unverifiedCompletedMissions.length === 0 ? "review-ready" : "incomplete";
   return {
     analysisPerformed: uniqueEvidence,
     projections: projectionEvidence,
@@ -97,6 +109,8 @@ export function buildCooDecisionSections(
     cashflowPlan,
     projectionPlan,
     riskZones: {
+      taskProgress: { totalTaskCount: tasks.length, activeTaskCount: activeTasks.length, completedTaskCount, openTaskCount, cancelledTaskCount, completionRate: taskCompletionRate },
+      unverifiedCompletedMissions,
       blockedTasks: blockedTasks.map(t => ({ title: t.title, department: t.department_name, blockedReason: t.blocked_reason ?? null })),
       overdueTasks: overdueTasks.map(t => ({ title: t.title, department: t.department_name, dueAt: t.due_at, status: t.status })),
       missionsAtRisk,
@@ -111,6 +125,10 @@ export function buildCooDecisionSections(
       overdueTaskCount: overdueTasks.length,
       pendingHumanApprovalCount: pendingApprovals.length,
       criticalAlertCount: criticalAlerts.length,
+      completedTaskCount,
+      openTaskCount,
+      taskCompletionRate,
+      unverifiedCompletedMissionCount: unverifiedCompletedMissions.length,
       status: readinessStatus,
       limitations: ["Les éléments financiers et projections retrouvés sont des preuves narratives; aucun plan de trésorerie structuré ou scénario chiffré n'est réputé validé.", "Les chiffres doivent être rapprochés des sources et hypothèses avant engagement."]
     }
@@ -131,6 +149,20 @@ function hasCompleteTaskEvidence(mission: ReportingMission, tasks: ReportingTask
     return evidence?.status === "done" && Number(evidence.progressPercent) === 100 &&
       typeof evidence.deliverable === "string" && evidence.deliverable.trim().length >= 20;
   });
+}
+
+export type MissionClosureIntegrityIssue = "no_tasks" | "incomplete_tasks" | "missing_evidence";
+
+export function getMissionClosureIntegrityIssue(mission: ReportingMission, tasks: ReportingTask[]): MissionClosureIntegrityIssue | null {
+  if (mission.status !== "completed") return null;
+  if (tasks.length === 0) return "no_tasks";
+  if (tasks.some(task => task.status !== "done")) return "incomplete_tasks";
+  if (!hasCompleteTaskEvidence(mission, tasks)) return "missing_evidence";
+  return null;
+}
+
+export function isMissionClosureVerified(mission: ReportingMission, tasks: ReportingTask[]): boolean {
+  return mission.status === "completed" && getMissionClosureIntegrityIssue(mission, tasks) === null;
 }
 
 export function buildCooReportActivity(
@@ -161,7 +193,7 @@ export function buildCooReportIdempotencyKey(reportType: string, periodStart: st
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
     throw new Error("Invalid reporting period");
   }
-  return reportType + ":v3:" + startMs + ":" + endMs;
+  return reportType + ":v4:" + startMs + ":" + endMs;
 }
 export function resolveTaskDepartmentId(
   task: { department_id?: string | null },
@@ -188,14 +220,8 @@ export function buildCooDataQuality(
     const linked = tasksByMission.get(m.id) ?? [];
     return linked.length > 0 && linked.some(t => t.status !== "done");
   });
-  const completedVerified = completed.filter(m => {
-    const linked = tasksByMission.get(m.id) ?? [];
-    return linked.length > 0 && linked.every(t => t.status === "done") && hasCompleteTaskEvidence(m, linked);
-  });
-  const completedWithoutEvidence = completed.filter(m => {
-    const linked = tasksByMission.get(m.id) ?? [];
-    return linked.length > 0 && linked.every(t => t.status === "done") && !hasCompleteTaskEvidence(m, linked);
-  });
+  const completedVerified = completed.filter(m => isMissionClosureVerified(m, tasksByMission.get(m.id) ?? []));
+  const completedWithoutEvidence = completed.filter(m => getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) === "missing_evidence");
   const missionIds = new Set(missions.map(m => m.id));
   const orphanMissionTasks = tasks.filter(t => Boolean(t.mission_id) && !missionIds.has(t.mission_id as string));
   const assignedMissionCount = missions.filter(m => Boolean(m.effective_department_id)).length;
@@ -215,6 +241,19 @@ export function buildCooDataQuality(
     return Boolean(mission?.effective_department_id && t.effective_department_id && mission.effective_department_id !== t.effective_department_id);
   });
   const findings: string[] = [];
+  const activeTasks = tasks.filter(t => t.status !== "cancelled");
+  const completedTaskCount = activeTasks.filter(t => t.status === "done").length;
+  const openTaskCount = activeTasks.filter(t => t.status !== "done").length;
+  const cancelledTaskCount = tasks.length - activeTasks.length;
+  const taskCompletionRate = activeTasks.length ? Math.round(completedTaskCount / activeTasks.length * 100) : null;
+  const unverifiedCompletedMissions = completed.filter(m => {
+    const linked = tasksByMission.get(m.id) ?? [];
+    return getMissionClosureIntegrityIssue(m, linked) !== null;
+  }).map(m => {
+    const linked = tasksByMission.get(m.id) ?? [];
+    return { id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée", issue: getMissionClosureIntegrityIssue(m, linked), linkedTaskCount: linked.length };
+  });
+  if (activeTasks.length > 0 && completedTaskCount === 0) findings.push("Aucune tâche opérationnelle achevée : " + openTaskCount + " tâche(s) active(s) restent ouvertes (taux d'achèvement : 0 %).");
   if (completedWithoutTasks.length) findings.push(completedWithoutTasks.length + " mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée par le registre des tâches.");
   if (completedWithIncompleteTasks.length) findings.push(completedWithIncompleteTasks.length + " mission(s) terminée(s) possèdent des tâches non terminées : clôture incohérente.");
   if (completedWithoutEvidence.length) findings.push(completedWithoutEvidence.length + " mission(s) terminée(s) ont toutes leurs tâches marquées terminées, mais les livrables de tâches ne sont pas entièrement enregistrés ou vérifiables.");
@@ -234,6 +273,11 @@ export function buildCooDataQuality(
     unknownDepartmentMissionCount: missionsWithUnknownDepartment.length,
     unknownDepartmentTaskCount: tasksWithUnknownDepartment.length,
     taskCount: tasks.length,
+    completedTaskCount,
+    openTaskCount,
+    cancelledTaskCount,
+    taskCompletionRate,
+    unverifiedCompletedMissions,
     assignedTaskCount,
     unassignedTaskCount,
     departmentTaskCount,
