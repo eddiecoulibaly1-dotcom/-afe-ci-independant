@@ -1724,7 +1724,29 @@ function reportText(report){
  if(missionCount!==departmentMissionCount+Number(quality.unassignedMissionCount||0))findings.push("Le total des missions ("+missionCount+") ne se réconcilie pas avec les missions ventilées ("+departmentMissionCount+") et non affectées ("+Number(quality.unassignedMissionCount||0)+").");
  if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null))findings.push("Certaines directions n'ont pas de volume d'activité permettant de calculer un taux de performance. Une valeur non calculable ne doit pas être interprétée comme 0 %.");
  lines.push("","6. QUALITÉ ET LIMITES DES DONNÉES");if(findings.length)findings.forEach(x=>lines.push("POINT DE VIGILANCE — "+x));else lines.push("Aucune incohérence évidente détectée dans les contrôles automatiques disponibles. Cela ne constitue pas une validation indépendante.");
- lines.push("","7. NOTE DE GOUVERNANCE",c.governanceNote||"Ce rapport décrit l'exécution opérationnelle et ne remplace aucune décision humaine, aucun arbitrage indépendant ni aucun constat technique.","","Fin du rapport.");return lines.join("\n");
+ const ds=c.decisionSections||{},evidence=arr(ds.analysisPerformed),projectionEvidence=arr(ds.projections),cashEvidence=arr(ds.cashflow),risk=ds.riskZones||{},readiness=ds.decisionReadiness||{};
+ lines.push("","7. ANALYSE EFFECTIVEMENT RÉALISÉE");
+ if(!evidence.length)lines.push("Aucun livrable de tâche structuré n'est disponible pour détailler l'analyse réellement réalisée. Les statuts et volumes du portefeuille ne remplacent pas les livrables.");
+ else evidence.forEach((e:any)=>lines.push("- Mission : "+(e.missionTitle||"Mission non nommée")+" · Direction : "+(e.department||"non renseignée")+" · Tâche : "+(e.taskId||"non identifiée")+" · Statut : "+(e.status||"non renseigné")+" · Progression : "+(e.progressPercent==null?"N/C":e.progressPercent+" %")+"\n  Résultat/livrable : "+e.deliverable));
+ lines.push("","8. PROJECTIONS ET SCÉNARIOS");
+ if(!projectionEvidence.length)lines.push("Aucune projection, prévision, simulation ou hypothèse de scénario vérifiable n'a été retrouvée dans les livrables structurés. Les projections sont donc NON DISPONIBLES; aucune extrapolation n'est faite.");
+ else projectionEvidence.forEach((e:any)=>lines.push("- "+(e.missionTitle||"Mission")+" · "+(e.department||"Direction non renseignée")+" : "+e.deliverable));
+ lines.push("","9. PLAN DE TRÉSORERIE / ÉLÉMENTS FINANCIERS");
+ if(!cashEvidence.length)lines.push("Aucun plan de trésorerie, budget, flux de caisse, coût, marge, chiffre d'affaires ou donnée financière structurée vérifiable n'a été retrouvé. Les montants, soldes, échéanciers et besoins de financement sont NON DISPONIBLES; ils ne sont pas estimés.");
+ else cashEvidence.forEach((e:any)=>lines.push("- "+(e.missionTitle||"Mission")+" · "+(e.department||"Direction non renseignée")+" : "+e.deliverable));
+ lines.push("","10. ZONES DE RISQUE ET ACTIONS REQUISES");
+ const blocked=arr(risk.blockedTasks),overdue=arr(risk.overdueTasks),riskMissions=arr(risk.missionsAtRisk),riskAlerts=arr(risk.alerts);
+ if(!blocked.length&&!overdue.length&&!riskMissions.length&&!riskAlerts.length)lines.push("Aucune zone de risque active n'est remontée par les registres consultés. Ce constat ne constitue pas une garantie d'absence de risque.");
+ blocked.forEach((x:any)=>lines.push("- Tâche bloquée : "+x.title+" · "+(x.department||"Direction non renseignée")+" · Motif : "+(x.blockedReason||"non renseigné")));
+ overdue.forEach((x:any)=>lines.push("- Tâche en retard : "+x.title+" · "+(x.department||"Direction non renseignée")+" · Échéance : "+date(x.dueAt)+" · Statut : "+x.status));
+ riskMissions.forEach((x:any)=>lines.push("- Mission à risque : "+x.title+" · "+statusLabel(x.status)+" · "+(x.department_name||"Direction non renseignée")+" · échéance : "+date(x.due_at)));
+ riskAlerts.forEach((x:any)=>lines.push("- Alerte "+String(x.severity||"").toUpperCase()+" : "+x.title+" · "+(x.description||"")));
+ lines.push("","11. RECOMMANDATION ET ARBITRAGE DG");
+ arr(ds.recommendations).forEach((x:any)=>lines.push("- "+x));
+ lines.push("État de préparation à la décision : "+(readiness.status==="review-ready"?"Éléments documentés à examiner par la DG":"DOSSIER INCOMPLET — décision financière/stratégique à différer ou conditionner"));
+ lines.push("Preuves financières : "+fmt(readiness.financialEvidenceCount)+" · Projections : "+fmt(readiness.projectionEvidenceCount)+" · Tâches bloquées : "+fmt(readiness.blockedTaskCount)+" · Tâches en retard : "+fmt(readiness.overdueTaskCount)+" · Approbations humaines en attente : "+fmt(readiness.pendingHumanApprovalCount));
+ arr(readiness.limitations).forEach((x:any)=>lines.push("Limitation : "+x));
+ lines.push("","12. NOTE DE GOUVERNANCE",c.governanceNote||"Ce rapport décrit l'exécution opérationnelle et ne remplace aucune décision humaine, aucun arbitrage indépendant ni aucun constat technique.","","Fin du rapport.");return lines.join("\n");
 }
 function reportHtml(report){
  const c=report.report_content||{},i=c.indicators||{},depts=arr(c.departmentPerformance),text=reportText(report);
