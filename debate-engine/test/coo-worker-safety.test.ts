@@ -27,6 +27,7 @@ test("global and workspace worker entrypoints gate execution before database RPC
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   const platform = await readFile(new URL("../src/coo-platform.ts", import.meta.url), "utf8");
   const server = await readFile(new URL("../src/server.ts", import.meta.url), "utf8");
+  const dependencyEngine = await readFile(new URL("../src/coo-dependency-engine.ts", import.meta.url), "utf8");
   const globalStart = worker.indexOf("export async function handleAgentWorker");
   const globalGuard = worker.indexOf("isCooWorkerExecutionAllowed", globalStart);
   const globalReaper = worker.indexOf("reap_expired_afe_agent_mission_leases", globalStart);
@@ -50,4 +51,14 @@ test("global and workspace worker entrypoints gate execution before database RPC
   const recoverRpc = platform.indexOf("reap_expired_afe_agent_mission_leases", recoverStart);
   assert.ok(recoverStart >= 0 && recoverGate > recoverStart && recoverGate < recoverRpc);
   assert.match(server, /workerExecutionAllowed:\s*cooWorkerExecutionAllowed\(\)/);
+  const reportStart = platform.indexOf("export async function handleCooReportWorker");
+  const reportGate = platform.indexOf("if (!cooWorkerExecutionAllowed())", reportStart);
+  const reportDb = platform.indexOf('afe_coo_settings?daily_report_enabled=eq.true', reportStart);
+  assert.ok(reportStart >= 0 && reportGate > reportStart && reportGate < reportDb);
+  assert.match(platform, /PREVIEW_DATABASE_ISOLATION_REQUIRED/);
+  const dependencyStart = dependencyEngine.indexOf("export async function handleCooDependencyWorker");
+  const dependencyGate = dependencyEngine.indexOf("isCooWorkerExecutionAllowed", dependencyStart);
+  const dependencyDb = dependencyEngine.indexOf("afe_coo_escalation_policies?enabled=eq.true", dependencyStart);
+  assert.ok(dependencyStart >= 0 && dependencyGate > dependencyStart && dependencyGate < dependencyDb);
+  assert.match(dependencyEngine, /PREVIEW_DATABASE_ISOLATION_REQUIRED/);
 });
