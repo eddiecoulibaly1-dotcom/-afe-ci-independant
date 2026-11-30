@@ -1,10 +1,11 @@
-name: COO E14.00–E14.04 PostgreSQL recovery integration
+name: COO E14.00–E14.06 PostgreSQL recovery integration
 
 on:
   push:
     branches:
       - fix/coo-retry-atomicity-harness-e14-02
       - fix/coo-lease-reaper-concurrency-e14-03
+      - fix/coo-reaper-audit-rollback-e14-06
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -20,7 +21,7 @@ concurrency:
 
 jobs:
   retry-atomicity-postgres:
-    name: E14.00–E14.04 retry and lease-reaper regression suite
+    name: E14.00–E14.06 retry and lease-reaper regression suite
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -65,3 +66,5 @@ jobs:
         run: bash debate-engine/supabase/tests/e14_04_lease_reaper_scope_and_batch_limits.sh
       - name: Run reaper audit payload integrity regression (E14.05)
         run: bash debate-engine/supabase/tests/e14_05_lease_reaper_audit_payload_integrity.sh
+      - name: Run reaper audit failure rollback and recovery regression (E14.06)
+        run: bash debate-engine/supabase/tests/e14_06_lease_reaper_audit_failure_rollback.sh
