@@ -37,6 +37,37 @@ async function readPages<T>(
   return { rows, limitReached };
 }
 
+export type LeaseRecoveryScanSummary = {
+  scannedEvents: number;
+  scannedMissions: number;
+  anomalyCount: number;
+  anomalyCounts: Record<string, number>;
+  eventsLimitReached: boolean;
+  missionsLimitReached: boolean;
+  durationMs: number;
+};
+
+export function summarizeLeaseRecoveryScan(input: {
+  scannedEvents: number;
+  scannedMissions: number;
+  anomalies: Array<{ code: string }>;
+  eventsLimitReached: boolean;
+  missionsLimitReached: boolean;
+  durationMs: number;
+}): LeaseRecoveryScanSummary {
+  const anomalyCounts: Record<string, number> = {};
+  for (const anomaly of input.anomalies) anomalyCounts[anomaly.code] = (anomalyCounts[anomaly.code] ?? 0) + 1;
+  return {
+    scannedEvents: Math.max(0, Math.floor(input.scannedEvents)),
+    scannedMissions: Math.max(0, Math.floor(input.scannedMissions)),
+    anomalyCount: input.anomalies.length,
+    anomalyCounts,
+    eventsLimitReached: input.eventsLimitReached,
+    missionsLimitReached: input.missionsLimitReached,
+    durationMs: Math.max(0, Math.floor(input.durationMs)),
+  };
+}
+
 export async function fetchBoundedLeaseRecoveryEvidence(
   fetchPage: LeaseRecoveryEvidenceFetcher,
   options: BoundedLeaseRecoveryEvidenceOptions = {},
