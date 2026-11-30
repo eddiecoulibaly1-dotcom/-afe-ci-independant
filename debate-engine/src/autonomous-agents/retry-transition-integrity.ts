@@ -41,11 +41,9 @@ export function classifyRetryTransitionState(
   if (!mission) return "diverged";
   const attemptMatches = Number(mission.attempt_count) === intent.attempt;
   if (mission.status === "running" && attemptMatches) return "not_committed";
-  const runAfterMatches = intent.plannedRunAfter === null
-    ? mission.run_after == null
-    : typeof mission.run_after === "string" &&
-      Number.isFinite(Date.parse(mission.run_after)) &&
-      Date.parse(mission.run_after) === Date.parse(intent.plannedRunAfter);
+  const runAfterMatches = typeof mission.run_after === "string" &&
+    Number.isFinite(Date.parse(mission.run_after)) &&
+    Date.parse(mission.run_after) === Date.parse(intent.plannedRunAfter);
   return mission.status === intent.plannedStatus &&
     attemptMatches &&
     mission.failure_code === intent.failureCode &&
