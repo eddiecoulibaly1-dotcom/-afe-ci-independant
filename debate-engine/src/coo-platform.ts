@@ -1717,8 +1717,10 @@ function reportText(report){
  lines.push("Statut du plan de trésorerie : "+(cashflowPlan.status==="evidence-found-not-structured"?"ÉLÉMENTS FINANCIERS NARRATIFS TROUVÉS — PLAN NON STRUCTURÉ/VALIDÉ":"ABSENT"));
  arr(cashflowPlan.requiredInputs).forEach((x)=>lines.push("Donnée à compléter/valider : "+x));
  lines.push("","10. ZONES DE RISQUE ET ACTIONS REQUISES");
- const blocked=arr(risk.blockedTasks),overdue=arr(risk.overdueTasks),riskMissions=arr(risk.missionsAtRisk),riskAlerts=arr(risk.alerts);
- if(!blocked.length&&!overdue.length&&!riskMissions.length&&!riskAlerts.length)lines.push("Aucune zone de risque active n'est remontée par les registres consultés. Ce constat ne constitue pas une garantie d'absence de risque.");
+ const blocked=arr(risk.blockedTasks),overdue=arr(risk.overdueTasks),riskMissions=arr(risk.missionsAtRisk),riskAlerts=arr(risk.alerts),reportedRisks=arr(risk.reportedRisks);
+ if(!blocked.length&&!overdue.length&&!riskMissions.length&&!riskAlerts.length&&!reportedRisks.length)lines.push("Aucune zone de risque active n'est remontée par les registres consultés. Ce constat ne constitue pas une garantie d'absence de risque.");
+ if(reportedRisks.length)lines.push("Risques mentionnés dans les livrables (à valider et à inscrire au registre, non classés automatiquement) :");
+ reportedRisks.forEach((x)=>lines.push("- "+(x.missionTitle||"Mission")+" · "+(x.department||"Direction non renseignée")+" · "+(x.taskId||x.evidenceType)+" : "+x.deliverable));
  blocked.forEach((x)=>lines.push("- Tâche bloquée : "+x.title+" · "+(x.department||"Direction non renseignée")+" · Motif : "+(x.blockedReason||"non renseigné")));
  overdue.forEach((x)=>lines.push("- Tâche en retard : "+x.title+" · "+(x.department||"Direction non renseignée")+" · Échéance : "+date(x.dueAt)+" · Statut : "+x.status));
  riskMissions.forEach((x)=>lines.push("- Mission à risque : "+x.title+" · "+statusLabel(x.status)+" · "+(x.department_name||"Direction non renseignée")+" · échéance : "+date(x.due_at)));
