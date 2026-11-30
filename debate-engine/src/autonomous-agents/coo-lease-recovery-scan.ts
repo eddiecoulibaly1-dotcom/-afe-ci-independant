@@ -38,11 +38,22 @@ function validNullableNumeric(value: unknown): boolean {
   return value === null || typeof value === "number" || typeof value === "string";
 }
 
+// IDs are interpolated into PostgREST in.(...) filters. Keep the accepted
+// token alphabet narrow so malformed rows cannot alter the query expression.
+function isSafeQueryIdentifier(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 64 && /^[A-Za-z0-9_-]+$/.test(value);
+}
+
+function isSafeEventIdentifier(value: unknown): boolean {
+  return typeof value === "number" ? Number.isSafeInteger(value) && value >= 0 : isSafeQueryIdentifier(value);
+}
+
+
 function isLeaseRecoveryEventRow(value: unknown): value is LeaseRecoveryEventRow {
   if (!isRecord(value)) return false;
-  return (typeof value.id === "string" || typeof value.id === "number")
-    && typeof value.workspace_id === "string" && value.workspace_id.length > 0
-    && typeof value.mission_id === "string" && value.mission_id.length > 0
+  return isSafeEventIdentifier(value.id)
+    && isSafeQueryIdentifier(value.workspace_id)
+    && isSafeQueryIdentifier(value.mission_id)
     && typeof value.event_type === "string" && value.event_type.length > 0
     && Object.prototype.hasOwnProperty.call(value, "payload")
     && validTimestamp(value.created_at);
@@ -50,8 +61,8 @@ function isLeaseRecoveryEventRow(value: unknown): value is LeaseRecoveryEventRow
 
 function isLeaseRecoveryMissionRow(value: unknown): value is LeaseRecoveryMissionRow {
   if (!isRecord(value)) return false;
-  return typeof value.id === "string" && value.id.length > 0
-    && typeof value.workspace_id === "string" && value.workspace_id.length > 0
+  return isSafeQueryIdentifier(value.id)
+    && isSafeQueryIdentifier(value.workspace_id)
     && typeof value.status === "string" && value.status.length > 0
     && validNullableNumeric(value.attempt_count)
     && validNullableNumeric(value.max_attempts)
