@@ -125,7 +125,7 @@ test("completed mission blocks when submitted payload differs from stored result
  assert.ok(report.quality.blockingIssues.some((issue:any)=>issue.code==="submission_payload_mismatch"));
 });
 test("submitted event fallback remains supported when stored result omits deliverables",()=>{
- const mission=baseMission({status:"completed",result:{summary:"Synthèse substantielle.",analysis:"Analyse détaillée et argumentée.",deliverables:[],task_results:[]}});
+ const mission=baseMission({status:"completed",result:{summary:"Synthèse substantielle.",analysis:"Analyse détaillée, argumentée et suffisamment longue pour la validation du rapport.",deliverables:[],task_results:[]}});
  const event={id:"e1",event_type:"mission.deliverables.submitted",created_at:"2026-11-30T10:00:00Z",payload:{summary:mission.result.summary,analysis:mission.result.analysis,deliverables:["Analyse et livrables détaillés de la mission : tableau de résultats concret et vérifiable."],taskDeliverables:[{taskId:"t1",status:"done",deliverable:"Analyse et livrables détaillés de la mission — tâche accomplie avec preuves.",summary:"Tâche accomplie."}],risks:["Risque"],assumptions:["Hypothèse"]}};
  const report=buildCooMissionFinalReport({mission,tasks:taskRows,events:[event],independentReview:acceptedReview,humanDecision:acceptedDecision});
  assert.equal(report.provenance.consistencyStatus,"consistent");
