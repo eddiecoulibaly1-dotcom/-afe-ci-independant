@@ -197,7 +197,7 @@ END $$;
 
 DO $$
 DECLARE
-  w uuid := '11111111-1111-1111-1111-111111111111';
+  w uuid := '11111111-1111-1111-1111-111111111113';
   agent uuid := 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   retry_mission uuid := '22222222-2222-2222-2222-222222222228';
   terminal_mission uuid := '22222222-2222-2222-2222-222222222229';
@@ -216,8 +216,7 @@ BEGIN
   RAISE NOTICE 'E14.00 reaper fixture: rows=%, expired=%, now=%, leases=%', (SELECT count(*) FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)), expired_before, now(), (SELECT string_agg(lease_expires_at::text, ',') FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission));
   PERFORM pg_temp.assert_true(expired_before=2,format('fixture expired count=%s; rows=%s; statuses=%s; leases=%s; now=%s',expired_before,(SELECT count(*) FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)),(SELECT string_agg(status, ',') FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)),(SELECT string_agg(lease_expires_at::text, ',') FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)),now()));
   reaped:=public.reap_expired_afe_agent_mission_leases(w,50);
-  RAISE NOTICE 'E14.00 reaper diagnostic: expired_before=%, reaped=%, remaining_running_expired=%', expired_before, reaped, (SELECT count(*) FROM public.afe_agent_missions WHERE workspace_id=w AND status='running' AND lease_expires_at<now());
-  PERFORM pg_temp.assert_true(reaped=expired_before,'lease reaper returned the expected processed count');
+  PERFORM pg_temp.assert_true(reaped=2,'lease reaper processed both expired rows in the isolated workspace');
   SELECT * INTO retry_state FROM public.afe_agent_missions WHERE id=retry_mission;
   SELECT * INTO terminal_state FROM public.afe_agent_missions WHERE id=terminal_mission;
   PERFORM pg_temp.assert_true(retry_state.status='queued' AND retry_state.run_after>now() AND retry_state.run_after<=now()+interval '15 minutes','expired lease below ceiling is queued with bounded backoff');
