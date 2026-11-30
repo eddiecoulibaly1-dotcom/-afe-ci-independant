@@ -1,19 +1,28 @@
 export type RetryFailureClassification = { retryable: boolean; code: string; reason: string; retryAfterSeconds?: number };
 
-function retryAfterFrom(error: unknown): number | undefined {
+function retryAfterFrom(error: unknown, now: number): number | undefined {
   const message = error instanceof Error ? error.message : String(error ?? "");
-  const match = message.match(/retry[- ]after\s*[:=]?\s*(\d+(?:\.\d+)?)/i);
+  const match = message.match(/retry[- ]after\s*[:=]?\s*([^\\r\\n]+)/i);
   if (!match) return undefined;
-  const value = Number(match[1]);
-  return Number.isFinite(value) ? Math.max(0, Math.min(3600, Math.ceil(value))) : undefined;
+  const raw = match[1].trim();
+  const delta = raw.match(/^(\\d+(?:\\.\\d+)?)(?:\\s|$)/);
+  if (delta) {
+    const value = Number(delta[1]);
+    return Number.isFinite(value) ? Math.max(0, Math.min(3600, Math.ceil(value))) : undefined;
+  }
+  const date = Date.parse(raw);
+  if (!Number.isFinite(date)) return undefined;
+  return Math.max(0, Math.min(3600, Math.ceil((date - now) / 1000)));
 }
 
-export function classifyRetryFailure(error: unknown): RetryFailureClassification {
+export function classifyRetryFailure(error: unknown, now = Date.now()): RetryFailureClassification {
   const message = error instanceof Error ? error.message : String(error ?? "");
   const lower = message.toLowerCase();
-  const statusMatch = message.match(/(?:supabase|http|status|provider)[^\d]*(\d{3})/i) ?? message.match(/\b(\d{3})\b/);
+  const labelledStatus = message.match(/(?:supabase|http(?:\/\d+(?:\.\d+)?)?|status|provider)[^\d]*(\d{3})/i);
+  const leadingStatus = message.match(/^\s*(?:HTTP\/\d+(?:\.\d+)?\s*)?([45]\d\d)\b/i);
+  const statusMatch = labelledStatus ?? leadingStatus;
   const status = statusMatch ? Number(statusMatch[1]) : undefined;
-  const retryAfterSeconds = retryAfterFrom(error);
+  const retryAfterSeconds = retryAfterFrom(error, now);
   if (status === 408 || status === 425 || status === 429 || (status !== undefined && status >= 500 && status <= 599)) {
     return { retryable: true, code: status === 429 ? "RATE_LIMITED" : status === 408 || status === 425 ? "REQUEST_TIMEOUT" : "REMOTE_SERVER_ERROR", reason: "Transient HTTP/provider failure.", retryAfterSeconds };
   }
