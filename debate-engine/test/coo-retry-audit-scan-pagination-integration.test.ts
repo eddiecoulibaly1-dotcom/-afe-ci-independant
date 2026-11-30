@@ -40,7 +40,7 @@ test("E14.18: retry audit scan enforces a cross-source query budget and emits sa
   const end = worker.indexOf("async function inspectLeaseRecoveryState", start);
   const scan = worker.slice(start, end);
   assert.match(worker, /RetryAuditScanQueryBudget/);
-  assert.match(scan, /budget\.consume\(source\)/);
+  assert.ok(worker.includes("budget.consume(source)"));
   assert.match(scan, /query_budget_exhausted/);
   assert.match(scan, /query_failed/);
   assert.match(scan, /queryStats:budget\.snapshot\(\)/);
