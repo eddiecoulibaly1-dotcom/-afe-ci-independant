@@ -85,7 +85,7 @@ test("retry audit scanner paginates bounded sources and remains read-only behind
   assert.match(scan, /mission.retry_transition_aborted/);
   assert.doesNotMatch(scan, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
   assert.match(worker, /Range-Unit/);
-  assert.match(worker, /"Range":offset\+"-"+end/);
+  assert.match(worker, /"Range":offset\+"-"\+end/);
   assert.match(worker, /COO_RETRY_AUDIT_SCAN_INCOMPLETE/);
   const handlerStart = worker.indexOf("export async function handleAgentWorker");
   const gate = worker.indexOf("isCooWorkerExecutionAllowed(process.env.VERCEL_ENV,process.env.COO_PREVIEW_DB_ISOLATED)", handlerStart);
