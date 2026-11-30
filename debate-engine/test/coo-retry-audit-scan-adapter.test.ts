@@ -254,3 +254,30 @@ test("E14.22: conflicting duplicate transition IDs fail closed instead of dedupl
   assert.equal(result.findings.length, 0);
   assert.deepEqual(calls, ["intents"]);
 });
+
+
+test("E14.22: valid terminal retry evidence is accepted and reconciled", async () => {
+  const terminalIntent = makeIntent("transition-terminal");
+  terminalIntent.payload.attempt = 5;
+  terminalIntent.payload.maxAttempts = 5;
+  terminalIntent.payload.plannedStatus = "failed";
+  terminalIntent.payload.plannedRunAfter = "2026-11-30T14:59:00.000Z";
+  terminalIntent.payload.finalEventType = "mission.failed";
+  const terminalMission = [{
+    id: missionId,
+    workspace_id: workspaceId,
+    status: "failed",
+    attempt_count: 5,
+    failure_code: "TIMEOUT",
+    run_after: terminalIntent.payload.plannedRunAfter,
+  }];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [terminalIntent], related_events: [], missions: terminalMission }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.failureCode, null);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].state, "committed");
+  assert.equal(result.findings[0].plannedStatus, "failed");
+});
