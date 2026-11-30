@@ -28,14 +28,17 @@ export function detectStaleCooWorkerHeartbeat(
   const workerKey = options.workerKey ?? "agent-worker-cron";
   const staleThreshold = Number.isFinite(options.staleMinutes) && Number(options.staleMinutes) > 0 ? Number(options.staleMinutes) : 3;
   const criticalThreshold = Number.isFinite(options.criticalMinutes) && Number(options.criticalMinutes) > staleThreshold ? Number(options.criticalMinutes) : 10;
-  const latest = ticks
-    .filter(t => t.worker_key === workerKey && t.environment === environment)
-    .sort((a, b) => Date.parse(b.heartbeat_at ?? "") - Date.parse(a.heartbeat_at ?? ""))[0];
-  if (!latest || latest.status !== "running" || !latest.heartbeat_at) return null;
+  // Inspect every active running tick. A fresh overlapping tick must not mask
+  // another stale tick, and malformed heartbeat values must not affect sorting.
+  const staleTicks = ticks
+    .filter(t => t.worker_key === workerKey && t.environment === environment && t.status === "running")
+    .filter(t => typeof t.heartbeat_at === "string" && Number.isFinite(Date.parse(t.heartbeat_at)))
+    .filter(t => Math.max(0, Math.floor((now - Date.parse(t.heartbeat_at!)) / 60_000)) >= staleThreshold)
+    .sort((a, b) => Date.parse(a.heartbeat_at!) - Date.parse(b.heartbeat_at!));
+  const latest = staleTicks[0];
+  if (!latest || !latest.heartbeat_at) return null;
   const heartbeat = Date.parse(latest.heartbeat_at);
-  if (!Number.isFinite(heartbeat)) return null;
   const stale = Math.max(0, Math.floor((now - heartbeat) / 60_000));
-  if (stale < staleThreshold) return null;
   const severity = stale >= criticalThreshold ? "critical" : "warning";
   return {
     workerKey, environment, severity, staleMinutes: stale, thresholdMinutes: staleThreshold, heartbeatAt: latest.heartbeat_at,
