@@ -37,10 +37,10 @@ test("E14.18: budget is shared across paginated sources and exhaustion stops fur
   const fetchPage = async (source: "intents" | "related_events" | "missions", offset: number, limit: number) => {
     budget.consume(source);
     calls.push(source + ":" + offset + ":" + limit);
-    return Array.from({ length: limit }, (_, index) => offset + index);
+    return [10, 11, 12].slice(offset, offset + limit);
   };
 
-  const intents = await fetchBoundedPages((offset, limit) => fetchPage("intents", offset, limit), { pageSize: 2, maxRows: 4 });
+  const intents = await fetchBoundedPages((offset, limit) => fetchPage("intents", offset, limit), { pageSize: 2, maxRows: 5 });
   assert.equal(intents.complete, true);
   assert.equal(intents.pages, 2);
 

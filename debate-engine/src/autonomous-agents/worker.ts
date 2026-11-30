@@ -237,7 +237,7 @@ async function inspectRetryTransitionAuditGaps(){
  const intentBound=detectRetryAuditScanTruncation({intents:intentScan.rows.length,relatedEvents:0,missions:0});
  if(!intentScan.complete||intentBound.incomplete)return incomplete("intents","row_limit_reached");
  const intents=intentScan.rows;
- if(!intents.length)return {findings:[],incomplete:false,sources:[],queryStats:budget.snapshot()};
+ if(!intents.length)return {findings:[],incomplete:false,sources:[],failureCode:null,queryStats:budget.snapshot()};
  const missionIds=Array.from(new Set(intents.map(x=>String(x.mission_id)).filter(Boolean)));
  const workspaceIds=Array.from(new Set(intents.map(x=>String(x.workspace_id)).filter(Boolean)));
  if(!missionIds.length||!workspaceIds.length)return incomplete("intents","invalid_scope");
@@ -293,7 +293,7 @@ async function inspectRetryTransitionAuditGaps(){
   if(state==="not_committed")continue;
   findings.push({transitionId,missionId:intentEvent.mission_id,workspaceId:intentEvent.workspace_id,attempt:payload.attempt,failureCode:payload.failureCode,state,plannedStatus:payload.plannedStatus,observedStatus:mission?.status??"missing"});
  }
- return {findings,incomplete:false,sources:[],queryStats:budget.snapshot()};
+ return {findings,incomplete:false,sources:[],failureCode:null,queryStats:budget.snapshot()};
 }
 async function inspectLeaseRecoveryState(){
  const startedAt=Date.now();
