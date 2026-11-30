@@ -31,3 +31,20 @@ test("E14.17: paginated scan suppresses findings on incomplete source and is wor
   const scanCall = worker.indexOf("const auditScan=await inspectRetryTransitionAuditGaps()", handler);
   assert.ok(gate > handler && scanCall > gate);
 });
+
+
+test("E14.18: retry audit scan enforces a cross-source query budget and emits safe query counts", async () => {
+  const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+  const start = worker.indexOf("async function inspectRetryTransitionAuditGaps");
+  const end = worker.indexOf("async function inspectLeaseRecoveryState", start);
+  const scan = worker.slice(start, end);
+  assert.match(worker, /RetryAuditScanQueryBudget/);
+  assert.match(scan, /budget\.consume\(source\)/);
+  assert.match(scan, /query_budget_exhausted/);
+  assert.match(scan, /query_failed/);
+  assert.match(scan, /queryStats:budget\.snapshot\(\)/);
+  assert.match(worker, /COO_RETRY_AUDIT_SCAN_SUMMARY/);
+  assert.match(worker, /queryCount:auditScan\.queryStats\.total/);
+  assert.match(worker, /queryCounts:auditScan\.queryStats\.bySource/);
+  assert.doesNotMatch(worker, /COO_RETRY_AUDIT_SCAN_SUMMARY[^\n]*(missionId|workspaceId|transitionId|leaseToken)/);
+});
