@@ -118,8 +118,8 @@ export function detectCooStagnation(
       if (stale < runningLimit) continue;
       missionFindings.push({
         id: mission.id, entityKind: "mission", status: mission.status, severity: "warning", reasonCode: "running_no_progress",
-        staleMinutes: stale, thresholdMinutes: runningLimit, title: "Mission en cours sans progression : " + (mission.title ?? mission.id),
-        description: "La mission est en exécution depuis " + stale + " minute(s) sans progression visible. Le lease est encore valide; vérifier la durée du worker et les jalons avant de relancer.", missionId: mission.id
+        staleMinutes: stale, thresholdMinutes: runningLimit, title: "Mission en exécution prolongée : " + (mission.title ?? mission.id),
+        description: "La mission est en exécution depuis " + stale + " minute(s), avec progression non terminale. La fraîcheur des jalons n'est pas démontrée par updated_at (renouvelé par le lease); vérifier les tâches et les événements avant toute relance.", missionId: mission.id
       });
     }
   }
