@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyzeCooMissionDependencyGraph } from "../src/coo-dependency-integrity.js";
+const missions=[{id:"m1",status:"queued"},{id:"m2",status:"running"},{id:"m3",status:"completed"}];
+const edge=(a,b,id)=>({id,mission_id:a,depends_on_mission_id:b});
+test("healthy acyclic graph is complete",()=>{const r=analyzeCooMissionDependencyGraph([edge("m2","m1","e1"),edge("m3","m2","e2")],missions);assert.equal(r.status,"healthy");assert.equal(r.complete,true);assert.equal(r.cycleCount,0);});
+test("self-reference is blocking",()=>{const r=analyzeCooMissionDependencyGraph([edge("m1","m1","e1")],missions);assert.ok(r.issues.some(x=>x.code==="dependency_self_reference"));assert.equal(r.complete,false);});
+test("missing prerequisite reference is blocking",()=>{const r=analyzeCooMissionDependencyGraph([edge("m1","ghost","e1")],missions);assert.ok(r.issues.some(x=>x.code==="dependency_prerequisite_missing"));});
+test("orphan source mission is blocking",()=>{const r=analyzeCooMissionDependencyGraph([edge("ghost","m1","e1")],missions);assert.ok(r.issues.some(x=>x.code==="dependency_source_orphan"));});
+test("empty endpoint is blocking",()=>{const r=analyzeCooMissionDependencyGraph([{id:"e1",mission_id:"m1",depends_on_mission_id:null}],missions);assert.ok(r.issues.some(x=>x.code==="dependency_endpoint_missing"));});
+test("duplicate formal edge is blocking and counted",()=>{const r=analyzeCooMissionDependencyGraph([edge("m1","m2","e1"),edge("m1","m2","e2")],missions);assert.equal(r.duplicateEdgeCount,1);assert.ok(r.issues.some(x=>x.code==="dependency_duplicate_edge"));});
+test("two-node cycle is blocking",()=>{const r=analyzeCooMissionDependencyGraph([edge("m1","m2","e1"),edge("m2","m1","e2")],missions);assert.equal(r.cycleCount,1);assert.ok(r.issues.some(x=>x.code==="dependency_cycle"));});
+test("three-node cycle is blocking",()=>{const r=analyzeCooMissionDependencyGraph([edge("m1","m2","e1"),edge("m2","m3","e2"),edge("m3","m1","e3")],missions);assert.equal(r.cycleCount,1);});
+test("multiple cycles are surfaced",()=>{const r=analyzeCooMissionDependencyGraph([edge("m1","m2","e1"),edge("m2","m1","e2"),edge("m2","m3","e3"),edge("m3","m2","e4")],missions);assert.equal(r.cycleCount,2);});
+test("failed prerequisite is warning not structural corruption",()=>{const ms=[{id:"m1",status:"queued"},{id:"m2",status:"failed"}];const r=analyzeCooMissionDependencyGraph([edge("m1","m2","e1")],ms);assert.equal(r.status,"warning");assert.equal(r.complete,true);assert.ok(r.issues.some(x=>x.code==="dependency_terminal_prerequisite"));});
+test("cancelled prerequisite warning",()=>{const ms=[{id:"m1",status:"queued"},{id:"m2",status:"cancelled"}];const r=analyzeCooMissionDependencyGraph([edge("m1","m2","e1")],ms);assert.ok(r.issues.some(x=>x.code==="dependency_terminal_prerequisite"));});
+test("empty graph healthy",()=>{const r=analyzeCooMissionDependencyGraph([],missions);assert.equal(r.complete,true);assert.equal(r.status,"healthy");});
+test("all issue counters are explicit",()=>{const r=analyzeCooMissionDependencyGraph([edge("m1","ghost","e1"),edge("m1","ghost","e2")],missions);assert.equal(r.missingReferenceCount,1);assert.equal(r.duplicateEdgeCount,1);assert.equal(r.blockingCount,2);});
