@@ -103,11 +103,12 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     humanDecisionAccepted,
     closureVerified
   };
-  const status = !result.summary && !result.analysis && deliverables.length === 0 ? "not_started" :
-    closureVerified ? "verified" :
-    missionCompleted ? "incomplete" :
+  const reportContentPresent = text(result.summary).trim().length >= 20 && text(result.analysis).trim().length >= 40 && deliverables.length > 0;
+  const reportCoverageIncomplete = (expectedIds.length > 0 && !allExpectedResultsDone) || (tasks.length > 0 && !allOperationalTasksDone);
+  const status = closureVerified ? "verified" :
+    missionCompleted || !reportContentPresent || reportCoverageIncomplete ? "incomplete" :
     reviewAccepted ? "reviewed" :
-    text(result.summary).trim().length >= 20 && deliverables.length > 0 ? "submitted" : "incomplete";
+    reportContentPresent ? "submitted" : "not_started";
   return {
     contract: "afe-coo-mission-final-report-v1",
     reportType: "mission_final_report",
