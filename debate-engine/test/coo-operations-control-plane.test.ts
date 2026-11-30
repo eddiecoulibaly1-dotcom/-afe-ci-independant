@@ -591,11 +591,10 @@ test("COO stagnation detector is integrated into workspace alerts, dashboard ris
     'stagnantMissions: stagnantMissionIds.size',
     'stagnantTasks: stagnantTaskIds.size',
     'stagnationDataQualityFindings',
-    'mission-stagnation:',
-    'task-stagnation:',
     'mission_stagnation',
     'task_stagnation'
   ]) assert.ok(source.includes(contract), "Missing COO stagnation integration: " + contract);
+  for (const contract of ['mission-stagnation:', 'task-stagnation:']) assert.ok(detector.includes(contract), "Missing stable finding key: " + contract);
   for (const contract of [
     'runningMissionMinutes: 60',
     'queuedMissionMinutes: 120',
