@@ -223,7 +223,9 @@ export async function scanRetryTransitionAuditGaps(
     }
   }
 
-  if (!relatedEvents.every(validateRelatedRetryEventEvidence)) return incomplete("related_events", "invalid_evidence");\n\n  const missionRows: any[] = [];
+  if (!relatedEvents.every(validateRelatedRetryEventEvidence)) return incomplete("related_events", "invalid_evidence");
+
+  const missionRows: any[] = [];
   for (const workspaceChunk of workspaceChunks) {
     for (const missionChunk of missionChunks) {
       const remaining = maxRows.missions - missionRows.length;
@@ -245,7 +247,9 @@ export async function scanRetryTransitionAuditGaps(
     }
   }
 
-  if (!validateMissionStateEvidence(missionRows)) return incomplete("missions", "invalid_evidence");\n\n  const finalTypes = new Set([
+  if (!validateMissionStateEvidence(missionRows)) return incomplete("missions", "invalid_evidence");
+
+  const finalTypes = new Set([
     "mission.retry_scheduled", "mission.failed", "mission.deliberation_incomplete",
   ]);
   const findings: any[] = [];
