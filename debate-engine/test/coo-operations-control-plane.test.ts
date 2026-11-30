@@ -312,7 +312,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
 test("COO report regeneration preserves archived snapshots and uses exact period idempotency", async () => {
   const source = await readFile(platformUrl, "utf8");
   assert.ok(source.includes("buildCooReportIdempotencyKey(reportType, periodStart, periodEnd)"));
-  assert.ok(source.includes("schemaVersion: 2"));
+  assert.ok(source.includes("schemaVersion: 3"));
   assert.equal(source.includes("Rebuild an existing period report with the corrected reconciliation logic"), false);
   assert.equal(source.includes("report_content: reportContent, period_start: periodStart, period_end: periodEnd, generated_by:"), false);
 });
