@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId } from "./coo-reporting.js";
+import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, getMissionClosureIntegrityIssue, isMissionClosureVerified, resolveTaskDepartmentId } from "./coo-reporting.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
@@ -252,6 +252,13 @@ async function upsertAlert(workspaceId: string, alert: { key: string; type: stri
 }
 async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[]) {
   const now = Date.now();
+  const tasksByMission = new Map<string, any[]>();
+  for (const task of tasks) {
+    if (!task.mission_id) continue;
+    const linked = tasksByMission.get(task.mission_id) ?? [];
+    linked.push(task);
+    tasksByMission.set(task.mission_id, linked);
+  }
   for (const m of missions) {
     if (m.due_at && new Date(m.due_at).getTime() < now && !["completed", "failed", "cancelled"].includes(m.status)) {
       await upsertAlert(workspaceId, { key: "mission-overdue:" + m.id, type: "mission_overdue", severity: m.priority <= 2 ? "critical" : "warning", title: "Mission en retard : " + m.title, description: "Échéance dépassée. Statut actuel : " + m.status + ". Le COO doit obtenir un plan de rattrapage.", missionId: m.id });
@@ -264,6 +271,16 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
     }
     if (m.status === "waiting_approval" && Date.now() - new Date(m.updated_at ?? m.created_at).getTime() > 86400000) {
       await upsertAlert(workspaceId, { key: "mission-approval:" + m.id, type: "approval_overdue", severity: "warning", title: "Validation en attente depuis plus de 24 h", description: m.title, missionId: m.id });
+    }
+    const linkedTasks = tasksByMission.get(m.id) ?? [];
+    const closureIssue = getMissionClosureIntegrityIssue(m, linkedTasks);
+    if (closureIssue) {
+      const closureDescription = closureIssue === "no_tasks"
+        ? "La mission est déclarée terminée sans tâche opérationnelle associée; l'exécution n'est pas démontrée."
+        : closureIssue === "incomplete_tasks"
+          ? "La mission est déclarée terminée alors que " + linkedTasks.filter(t => t.status !== "done").length + " tâche(s) ne sont pas terminées."
+          : "Les tâches sont marquées terminées, mais les preuves de livrables ne satisfont pas les critères de vérification.";
+      await upsertAlert(workspaceId, { key: "mission-unverified-closure:" + m.id, type: "mission_unverified_closure", severity: "critical", title: "Clôture non vérifiée : " + m.title, description: closureDescription, missionId: m.id });
     }
   }
   for (const t of tasks) {
@@ -292,6 +309,7 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       else if (alert.alert_type === "mission_failed") active = m.status === "failed";
       else if (alert.alert_type === "mission_blocked") active = Boolean(m.blocked_reason) || m.status === "paused";
       else if (alert.alert_type === "approval_overdue") active = m.status === "waiting_approval" && now - new Date(m.updated_at ?? m.created_at).getTime() > 86400000;
+      else if (alert.alert_type === "mission_unverified_closure") active = m.status === "completed" && getMissionClosureIntegrityIssue(m, tasksByMission.get(m.id) ?? []) !== null;
       else known = false;
     }
     if (known && !active && alert.workflow_status !== "pending_verification" && alert.status !== "resolved") {
@@ -362,6 +380,17 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
   const openAlerts = data.alerts.filter(a => a.status !== "resolved");
   const completedMissions = data.missions.filter(m => m.status === "completed").length;
   const failedMissions = data.missions.filter(m => m.status === "failed").length;
+  const activeTaskRecords = data.tasks.filter(t => t.status !== "cancelled");
+  const completedTasks = activeTaskRecords.filter(t => t.status === "done").length;
+  const taskCompletionRate = activeTaskRecords.length ? Math.round(completedTasks / activeTaskRecords.length * 100) : null;
+  const tasksByMission = new Map<string, any[]>();
+  for (const task of data.tasks) {
+    if (!task.mission_id) continue;
+    const linked = tasksByMission.get(task.mission_id) ?? [];
+    linked.push(task);
+    tasksByMission.set(task.mission_id, linked);
+  }
+  const unverifiedCompletedMissions = data.missions.filter(m => m.status === "completed" && !isMissionClosureVerified(m, tasksByMission.get(m.id) ?? []));
   const deptPerformance = data.departments.map(d => {
     const ms = data.missions.filter(m => m.effective_department_id === d.id);
     const ts = data.tasks.filter(t => t.effective_department_id === d.id);
@@ -381,7 +410,7 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
     indicators: {      totalMissions: data.missions.length, activeMissions: activeMissions.length, completedMissions,
       failedMissions, overdueMissions: overdueMissions.length,      unassignedMissions: data.missions.filter(m => !m.effective_department_id).length,
       blockedMissions: data.missions.filter(m => Boolean(m.blocked_reason) || m.status === "paused").length,
-      totalTasks: data.tasks.length, openTasks: openTasks.length,
+      totalTasks: data.tasks.length, openTasks: openTasks.length, completedTasks, cancelledTasks: data.tasks.length - activeTaskRecords.length, taskCompletionRate,
       blockedTasks: data.tasks.filter(t => t.status === "blocked").length,
       overdueTasks: overdueTasks.length, activeDepartments: data.departments.filter(d => d.active).length,
       departmentsWithActivity: deptPerformance.filter(d => d.active && (d.missionCount > 0 || d.taskCount > 0)).length,
@@ -391,7 +420,7 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
     },
     departmentPerformance: deptPerformance,
     priorityAlerts: openAlerts.filter(a => a.status === "open").slice(0, 12),
-    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed")].slice(0, 12),
+    missionsAtRisk: [...overdueMissions, ...data.missions.filter(m => m.status === "failed"), ...unverifiedCompletedMissions].slice(0, 12),
     recentTasks: data.tasks.slice(0, 12)
   };
 }
@@ -601,7 +630,7 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
   const dataQuality = buildCooDataQuality(fullData.missions, fullData.tasks, dashboard.departmentPerformance);
   const { completedVerifiedMissionCount, completedWithoutTasks, completedWithIncompleteTasks, completedWithoutEvidence } = dataQuality;
   const reportContent = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     scopeDescription: "Les indicateurs décrivent le portefeuille au moment de la génération. Les volumes de création décrivent l'activité comprise dans la période.",
     title: reportType === "daily" ? "Rapport opérationnel quotidien" : reportType === "weekly" ? "Revue opérationnelle hebdomadaire" : "Rapport opérationnel",
     generatedAt: nowIso(), period: { start: periodStart, end: periodEnd }, periodActivity, indicators: {
