@@ -86,3 +86,22 @@ test("transition audit query deduplicates event evidence by stable transition id
   assert.match(worker, /payload->>transitionId=eq/);
   assert.match(worker, /createRetryTransitionId/);
 });
+
+
+test("E14.15: retry audit gap runtime logs expose aggregate counts only", async () => {
+  const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+  const gapStart = worker.indexOf('console.warn("COO_RETRY_AUDIT_GAP"');
+  const gapEnd = worker.indexOf("const recoveryScan=await inspectLeaseRecoveryState()", gapStart);
+  const gapLog = worker.slice(gapStart, gapEnd);
+  assert.ok(gapStart >= 0 && gapEnd > gapStart);
+  assert.match(gapLog, /count:auditGaps.length/);
+  assert.match(gapLog, /missingMissionCount/);
+  assert.match(gapLog, /divergedCount/);
+  assert.doesNotMatch(gapLog, /JSON\\.stringify\\(auditGaps\\)/);
+  for (const field of ["transitionId", "missionId", "workspaceId", "failureCode", "plannedRunAfter"]) assert.equal(gapLog.includes(field), false);
+  const failureStart = worker.indexOf('console.warn("COO_RETRY_AUDIT_SCAN_FAILED"');
+  const failureEnd = worker.indexOf("const recoveryScan=await inspectLeaseRecoveryState()", failureStart);
+  const failureLog = worker.slice(failureStart, failureEnd);
+  assert.match(failureLog, /error:"scan_failed"/);
+  assert.doesNotMatch(failureLog, /auditError\.message/);
+});
