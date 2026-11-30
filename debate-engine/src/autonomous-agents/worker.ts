@@ -161,18 +161,20 @@ async function recordFailure(claim:Claim,error:unknown){
  const maxAttempts=Math.max(1,Number(current[0].max_attempts)||3);
  const terminal=!classification.retryable||attempt>=maxAttempts;
  const delay=computeRetryDelaySeconds(attempt,900,classification.retryAfterSeconds);
- const plannedRunAfter=terminal?null:new Date(Date.now()+delay*1000).toISOString();
+ const plannedRunAfter=terminal?new Date().toISOString():new Date(Date.now()+delay*1000).toISOString();
  const finalEventType=terminal?"mission.failed":"mission.retry_scheduled";
  const transitionId=createRetryTransitionId({workspaceId:claim.workspace_id,missionId:claim.mission_id,attempt,leaseToken:claim.lease_token,kind:"failure"});
  const auditPayload={transitionId,attempt,maxAttempts,error:message,failureCode:classification.code,retryable:classification.retryable,retryReason:classification.reason,next_delay_seconds:terminal?null:delay,retryAfterSeconds:classification.retryAfterSeconds??null,plannedStatus:terminal?"failed":"queued",plannedRunAfter,finalEventType};
  await ensureRetryTransitionEvent(claim,"mission.retry_transition_intent",auditPayload);
- const saved=await db<any[]>("afe_agent_missions?id=eq."+encodeURIComponent(claim.mission_id)+"&workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&lease_token=eq."+encodeURIComponent(claim.lease_token)+"&status=eq.running&lease_expires_at=gt."+encodeURIComponent(new Date().toISOString()),{
-  method:"PATCH",headers:{"Prefer":"return=representation"},
-  body:JSON.stringify({status:terminal?"failed":"queued",failure_code:classification.code,failure_message:message,run_after:plannedRunAfter,lease_token:null,lease_expires_at:null,updated_at:new Date().toISOString()})
- });
- if(!saved.length)await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:"conditional_transition_not_applied"});
- if(!saved.length)return false;
- await ensureRetryTransitionEvent(claim,finalEventType,{...auditPayload,transitionCommitted:true});
+ const transition=await db<any>("rpc/record_afe_agent_mission_retry_transition_atomic",{method:"POST",headers:{"Prefer":"return=representation"},body:JSON.stringify({
+  p_workspace_id:claim.workspace_id,p_mission_id:claim.mission_id,p_lease_token:claim.lease_token,p_attempt:attempt,
+  p_next_status:terminal?"failed":"queued",p_failure_code:classification.code,p_failure_message:message,p_run_after:plannedRunAfter,
+  p_event_type:finalEventType,p_event_payload:{...auditPayload,transitionCommitted:true}
+ })});
+ if(!transition?.committed){
+  await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:transition?.reason??"atomic_transition_not_committed"});
+  return false;
+ }
  return !terminal;
 }
 async function recordIncompleteDeliberation(claim:Claim,deliberation:any):Promise<boolean>{
@@ -184,15 +186,20 @@ async function recordIncompleteDeliberation(claim:Claim,deliberation:any):Promis
  const maxAttempts=Math.max(1,Number(current[0].max_attempts)||3);
  const terminal=attempt>=maxAttempts;
  const delay=computeRetryDelaySeconds(attempt,900);
- const plannedRunAfter=terminal?null:new Date(Date.now()+delay*1000).toISOString();
+ const plannedRunAfter=terminal?new Date().toISOString():new Date(Date.now()+delay*1000).toISOString();
  const finalEventType=terminal?"mission.failed":"mission.deliberation_incomplete";
  const transitionId=createRetryTransitionId({workspaceId:claim.workspace_id,missionId:claim.mission_id,attempt,leaseToken:claim.lease_token,kind:"deliberation_incomplete"});
  const auditPayload={transitionId,coverage,missing:coverage.missing??[],attempt,maxAttempts,terminal,retryable:!terminal,failureCode:"DELIBERATION_INCOMPLETE",next_delay_seconds:terminal?null:delay,plannedStatus:terminal?"failed":"queued",plannedRunAfter,finalEventType};
  await ensureRetryTransitionEvent(claim,"mission.retry_transition_intent",auditPayload);
- const saved=await db<any[]>("afe_agent_missions?id=eq."+encodeURIComponent(claim.mission_id)+"&workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&lease_token=eq."+encodeURIComponent(claim.lease_token)+"&status=eq.running&lease_expires_at=gt."+encodeURIComponent(new Date().toISOString()),{method:"PATCH",headers:{"Prefer":"return=representation"},body:JSON.stringify({status:terminal?"failed":"queued",failure_code:"DELIBERATION_INCOMPLETE",failure_message:message,run_after:plannedRunAfter,lease_token:null,lease_expires_at:null,updated_at:new Date().toISOString()})});
- if(!saved.length)await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:"conditional_transition_not_applied"});
- if(!saved.length)return false;
- await ensureRetryTransitionEvent(claim,finalEventType,{...auditPayload,transitionCommitted:true});
+ const transition=await db<any>("rpc/record_afe_agent_mission_retry_transition_atomic",{method:"POST",headers:{"Prefer":"return=representation"},body:JSON.stringify({
+  p_workspace_id:claim.workspace_id,p_mission_id:claim.mission_id,p_lease_token:claim.lease_token,p_attempt:attempt,
+  p_next_status:terminal?"failed":"queued",p_failure_code:"DELIBERATION_INCOMPLETE",p_failure_message:message,p_run_after:plannedRunAfter,
+  p_event_type:finalEventType,p_event_payload:{...auditPayload,transitionCommitted:true}
+ })});
+ if(!transition?.committed){
+  await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:transition?.reason??"atomic_transition_not_committed"});
+  return false;
+ }
  return !terminal;
 }
 async function inspectRetryTransitionAuditGaps(){
