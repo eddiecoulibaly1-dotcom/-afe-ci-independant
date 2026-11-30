@@ -562,3 +562,21 @@ test("completed missions without verified task evidence generate critical closur
   assert.match(reporting, /missing_coo_decision/);
   assert.match(source, /decision de clôture DG\/COO autorisée, datée et attribuée/);
 });
+
+test("COO reports and overview separate administrative closure from verified execution and deliverable review", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const reporting = await readFile(reportingUrl, "utf8");
+  assert.match(reporting, /administrativeMissionClosureRate/);
+  assert.match(reporting, /verifiedOperationalCompletionRate/);
+  assert.match(reporting, /completedMissionVerificationRate/);
+  assert.match(reporting, /taskEvidenceCompletenessRate/);
+  assert.match(reporting, /deliverableVerificationRate/);
+  assert.match(source, /Clôture administrative des missions/);
+  assert.match(source, /Clôture opérationnelle vérifiée/);
+  assert.match(source, /Vérification des livrables/);
+  assert.match(source, /Clôture admin\./);
+  assert.match(source, /Clôture vérifiée/);
+  assert.match(source, /Livrables vérifiés/);
+  assert.match(source, /Terminées non vérifiées/);
+  assert.match(source, /verifiedMissionCompletionRate/);
+});
