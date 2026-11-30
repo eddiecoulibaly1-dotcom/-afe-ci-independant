@@ -26,7 +26,7 @@ if [[ "$(tr -d '[:space:]' <<<"$reaped_a")" != "2" ]]; then
   exit 1
 fi
 
-scope_after_a="$(psql -v ON_ERROR_STOP=1 -qAt -c "SELECT (count(*) FILTER (WHERE workspace_id='11111111-1111-1111-1111-111111111115' AND status='queued'))::text || ':' || (count(*) FILTER (WHERE workspace_id='11111111-1111-1111-1111-111111111116' AND status='running'))::text || ':' || (SELECT count(*) FROM public.afe_agent_events WHERE workspace_id='11111111-1111-1111-1111-111111111116'); FROM public.afe_agent_missions WHERE workspace_id IN ('11111111-1111-1111-1111-111111111115','11111111-1111-1111-1111-111111111116');")"
+scope_after_a="$(psql -v ON_ERROR_STOP=1 -qAt -c "SELECT (count(*) FILTER (WHERE workspace_id='11111111-1111-1111-1111-111111111115' AND status='queued'))::text || ':' || (count(*) FILTER (WHERE workspace_id='11111111-1111-1111-1111-111111111116' AND status='running'))::text || ':' || (SELECT count(*) FROM public.afe_agent_events WHERE workspace_id='11111111-1111-1111-1111-111111111116') FROM public.afe_agent_missions WHERE workspace_id IN ('11111111-1111-1111-1111-111111111115','11111111-1111-1111-1111-111111111116');")"
 if [[ "$scope_after_a" != "2:2:0" ]]; then
   echo "Workspace-scoped reaper changed rows/events outside workspace A; got $scope_after_a"
   exit 1
