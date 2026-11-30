@@ -9,6 +9,7 @@ import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
+import { detectScheduledCooRetries } from "./coo-retry-alerts.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -248,10 +249,18 @@ async function upsertAlert(workspaceId: string, alert: { key: string; type: stri
       })
     });
     await appendAlertEvent(workspaceId, found[0].id, null, "condition_reappeared", { alert_type: alert.type, message: "La condition déclenchante est réapparue après clôture." });
+  } else if (found[0].severity !== alert.severity || found[0].title !== alert.title || found[0].description !== alert.description) {
+    const refreshedAt = nowIso();
+    await db("afe_coo_alerts?id=eq." + enc(found[0].id) + "&workspace_id=eq." + enc(workspaceId), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ severity: alert.severity, title: alert.title, description: alert.description, updated_at: refreshedAt })
+    });
   }
 }
 async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[]) {
   const now = Date.now();
+  const retrySchedules = detectScheduledCooRetries(missions, now);
+  const scheduledRetryMissionIds = new Set(retrySchedules.map(r => r.missionId));
   for (const m of missions) {
     if (m.due_at && new Date(m.due_at).getTime() < now && !["completed", "failed", "cancelled"].includes(m.status)) {
       await upsertAlert(workspaceId, { key: "mission-overdue:" + m.id, type: "mission_overdue", severity: m.priority <= 2 ? "critical" : "warning", title: "Mission en retard : " + m.title, description: "Échéance dépassée. Statut actuel : " + m.status + ". Le COO doit obtenir un plan de rattrapage.", missionId: m.id });
@@ -274,6 +283,9 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       await upsertAlert(workspaceId, { key: "task-blocked:" + t.id, type: "task_blocked", severity: "warning", title: "Tâche bloquée : " + t.title, description: clean(t.blocked_reason, 1200) || "Un blocage doit être qualifié et escaladé.", taskId: t.id, missionId: t.mission_id ?? undefined });
     }
   }
+  for (const retry of retrySchedules) {
+    await upsertAlert(workspaceId, { key: "mission-retry-scheduled:" + retry.missionId, type: "mission_retry_scheduled", severity: "warning", title: retry.title, description: retry.description, missionId: retry.missionId });
+  }
   const missionById = new Map(missions.map(m => [m.id, m]));
   const taskById = new Map(tasks.map(t => [t.id, t]));
   const existing = await db<any[]>("afe_coo_alerts?workspace_id=eq." + enc(workspaceId) + "&status=in.(open,acknowledged)&limit=500");
@@ -292,6 +304,7 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       else if (alert.alert_type === "mission_failed") active = m.status === "failed";
       else if (alert.alert_type === "mission_blocked") active = Boolean(m.blocked_reason) || m.status === "paused";
       else if (alert.alert_type === "approval_overdue") active = m.status === "waiting_approval" && now - new Date(m.updated_at ?? m.created_at).getTime() > 86400000;
+      else if (alert.alert_type === "mission_retry_scheduled") active = scheduledRetryMissionIds.has(alert.mission_id);
       else known = false;
     }
     if (known && !active && alert.workflow_status !== "pending_verification" && alert.status !== "resolved") {
