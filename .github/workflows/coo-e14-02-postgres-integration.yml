@@ -1,4 +1,4 @@
-name: COO E14.02 PostgreSQL retry atomicity
+name: COO E14.00–E14.04 PostgreSQL recovery integration
 
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   retry-atomicity-postgres:
-    name: E14.00 RPC and lease-reaper integration
+    name: E14.00–E14.04 retry and lease-reaper regression suite
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -61,3 +61,5 @@ jobs:
         run: bash debate-engine/supabase/tests/e14_00_retry_atomicity_concurrency.sh
       - name: Run concurrent lease-reaper batch and locking regression (E14.03)
         run: bash debate-engine/supabase/tests/e14_03_lease_reaper_concurrency.sh
+      - name: Run workspace-scope and batch-boundary regression (E14.04)
+        run: bash debate-engine/supabase/tests/e14_04_lease_reaper_scope_and_batch_limits.sh
