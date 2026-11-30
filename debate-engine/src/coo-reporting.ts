@@ -5,7 +5,12 @@ export type ReportingMission = {
   effective_department_id?: string | null;
   title?: string;
   department_name?: string;
-  result?: { task_results?: Array<{ taskId?: string; status?: string; progressPercent?: number; deliverable?: string }> } | null;
+  result?: {
+    summary?: string;
+    analysis?: string;
+    deliverables?: unknown[];
+    task_results?: Array<{ taskId?: string; status?: string; progressPercent?: number; deliverable?: string; summary?: string }>;
+  } | null;
 };
 export type ReportingTask = {
   id: string;
@@ -16,6 +21,92 @@ export type ReportingTask = {
 };
 export type DepartmentPerformance = { id?: string; missionCount: number; taskCount?: number };
 
+
+export type CooDecisionEvidence = {
+  missionId: string;
+  missionTitle: string;
+  department: string;
+  evidenceType: "mission_summary" | "mission_analysis" | "mission_deliverable" | "task_deliverable";
+  taskId: string | null;
+  status: string | null;
+  progressPercent: number | null;
+  deliverable: string;
+};
+export function buildCooDecisionSections(
+  missions: ReportingMission[],
+  tasks: ReportingTask[],
+  pendingApprovals: Array<{ id?: string; mission_id?: string; action_key?: string; risk_level?: string }> = [],
+  priorityAlerts: Array<{ severity?: string; title?: string; description?: string; alert_type?: string; task_id?: string; mission_id?: string }> = [],
+  missionsAtRisk: Array<{ id?: string; title?: string; status?: string; department_name?: string; due_at?: string | null }> = []
+) {
+  const evidence: CooDecisionEvidence[] = [];
+  const add = (mission: ReportingMission, evidenceType: CooDecisionEvidence["evidenceType"], text: unknown, taskId: string | null = null, status: string | null = null, progressPercent: number | null = null) => {
+    if (typeof text !== "string" || !text.trim()) return;
+    evidence.push({ missionId: mission.id, missionTitle: mission.title || "Mission non nommée", department: mission.department_name || "Direction non renseignée", evidenceType, taskId, status, progressPercent, deliverable: text.trim() });
+  };
+  for (const mission of missions) {
+    const result = mission.result;
+    add(mission, "mission_summary", result?.summary);
+    add(mission, "mission_analysis", result?.analysis);
+    for (const item of Array.isArray(result?.deliverables) ? result.deliverables : []) add(mission, "mission_deliverable", item);
+    for (const taskResult of Array.isArray(result?.task_results) ? result.task_results : []) {
+      add(mission, "task_deliverable", taskResult.deliverable || taskResult.summary, taskResult.taskId ?? null, taskResult.status ?? null, taskResult.progressPercent ?? null);
+    }
+  }
+  const uniqueEvidence = evidence.filter((item, index, all) => all.findIndex(other => other.missionId === item.missionId && other.evidenceType === item.evidenceType && other.taskId === item.taskId && other.deliverable === item.deliverable) === index);
+  const financialPattern = /tr[eé]sorerie|cash.?flow|flux de caisse|budget|financ|fonds|liquidit|chiffre d'affaires|revenu|marge|rentabil|investissement|co[uû]t|prix|d[eé]pense|encaissement|d[eé]caissement/i;
+  const projectionPattern = /projection|pr[eé]vision|sc[eé]nario|simulation|hypoth[eè]se|forecast|horizon|pr[eé]visionnel/i;
+  const financialEvidence = uniqueEvidence.filter(item => financialPattern.test(item.deliverable));
+  const projectionEvidence = uniqueEvidence.filter(item => projectionPattern.test(item.deliverable));
+  const blockedTasks = tasks.filter(t => t.status === "blocked");
+  const overdueTasks = tasks.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now() && !["done", "cancelled"].includes(t.status));
+  const criticalAlerts = priorityAlerts.filter(a => a.severity === "critical");
+  const recommendations = [
+    ...(blockedTasks.length ? ["Prioriser la levée des tâches bloquées et documenter les dépendances avant de valider les conclusions concernées."] : []),
+    ...(overdueTasks.length ? ["Arbitrer les tâches en retard : confirmer leur responsable, replanifier les échéances et expliquer les écarts."] : []),
+    ...(pendingApprovals.length ? ["Traiter les approbations humaines en attente; aucune action soumise à validation ne doit être considérée comme autorisée."] : []),
+    ...(criticalAlerts.length ? ["Escalader les alertes critiques et demander une preuve de résolution ou un plan de mitigation."] : []),
+    ...(financialEvidence.length ? ["Faire valider les éléments financiers et convertir les preuves narratives en plan de trésorerie daté et rapproché."] : ["Faire produire un plan de trésorerie chiffré et sourcé avant toute décision financière."]),
+    ...(projectionEvidence.length ? ["Vérifier les hypothèses, l'horizon et les scénarios des projections documentées."] : ["Faire produire des projections avec hypothèses explicites, horizon et scénarios avant tout arbitrage stratégique."])
+  ];
+  const cashflowPlan = {
+    status: financialEvidence.length ? "evidence-found-not-structured" : "missing",
+    structuredPlanValidated: false,
+    evidence: financialEvidence,
+    requiredInputs: ["Solde de trésorerie initial daté et source", "Encaissements prévus avec date, montant et probabilité", "Décaissements prévus avec date, montant et catégorie", "Solde projeté par période et rapprochement", "Seuil de liquidité, besoin de financement et hypothèses"]
+  };
+  const projectionPlan = {
+    status: projectionEvidence.length ? "evidence-found-not-validated" : "missing",
+    validated: false,
+    evidence: projectionEvidence,
+    requiredInputs: ["Horizon de projection", "Hypothèses et sources", "Scénarios prudent, central et optimiste", "Sensibilités et principaux écarts", "Risques de réalisation"]
+  };
+  const readinessStatus = financialEvidence.length > 0 && projectionEvidence.length > 0 && blockedTasks.length === 0 && overdueTasks.length === 0 && pendingApprovals.length === 0 && criticalAlerts.length === 0 ? "review-ready" : "incomplete";
+  return {
+    analysisPerformed: uniqueEvidence,
+    projections: projectionEvidence,
+    cashflow: financialEvidence,
+    cashflowPlan,
+    projectionPlan,
+    riskZones: {
+      blockedTasks: blockedTasks.map(t => ({ title: t.title, department: t.department_name, blockedReason: t.blocked_reason ?? null })),
+      overdueTasks: overdueTasks.map(t => ({ title: t.title, department: t.department_name, dueAt: t.due_at, status: t.status })),
+      missionsAtRisk,
+      alerts: priorityAlerts
+    },
+    recommendations,
+    decisionReadiness: {
+      financialEvidenceCount: financialEvidence.length,
+      projectionEvidenceCount: projectionEvidence.length,
+      blockedTaskCount: blockedTasks.length,
+      overdueTaskCount: overdueTasks.length,
+      pendingHumanApprovalCount: pendingApprovals.length,
+      criticalAlertCount: criticalAlerts.length,
+      status: readinessStatus,
+      limitations: ["Les éléments financiers et projections retrouvés sont des preuves narratives; aucun plan de trésorerie structuré ou scénario chiffré n'est réputé validé.", "Les chiffres doivent être rapprochés des sources et hypothèses avant engagement."]
+    }
+  };
+}
 
 function hasCompleteTaskEvidence(mission: ReportingMission, tasks: ReportingTask[]): boolean {
   const taskResults = mission.result?.task_results;
