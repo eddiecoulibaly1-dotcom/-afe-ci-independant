@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, getMissionClosureIntegrityIssue, isMissionClosureVerified, resolveTaskDepartmentId } from "./coo-reporting.js";
+import { buildCooDataQuality, buildCooMissionIntegrityMetrics, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, getMissionClosureIntegrityIssue, isMissionClosureVerified, resolveTaskDepartmentId } from "./coo-reporting.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
@@ -279,7 +279,11 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
         ? "La mission est déclarée terminée sans tâche opérationnelle associée; l'exécution n'est pas démontrée."
         : closureIssue === "incomplete_tasks"
           ? "La mission est déclarée terminée alors que " + linkedTasks.filter(t => t.status !== "done").length + " tâche(s) ne sont pas terminées."
-          : "Les tâches sont marquées terminées, mais les preuves de livrables ne satisfont pas les critères de vérification.";
+          : closureIssue === "missing_evidence"
+            ? "Les tâches sont marquées terminées, mais les livrables de tâches ne satisfont pas les critères de complétude de preuve."
+            : closureIssue === "missing_review"
+              ? "Les tâches et livrables sont présents, mais aucune revue indépendante acceptée et traçable n'est enregistrée."
+              : "La revue indépendante est acceptée, mais la décision de clôture DG/COO autorisée, datée et attribuée n'est pas enregistrée.";
       await upsertAlert(workspaceId, { key: "mission-unverified-closure:" + m.id, type: "mission_unverified_closure", severity: "critical", title: "Clôture non vérifiée : " + m.title, description: closureDescription, missionId: m.id });
     }
   }
@@ -380,9 +384,10 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
   const openAlerts = data.alerts.filter(a => a.status !== "resolved");
   const completedMissions = data.missions.filter(m => m.status === "completed").length;
   const failedMissions = data.missions.filter(m => m.status === "failed").length;
+  const integrityMetrics = buildCooMissionIntegrityMetrics(data.missions, data.tasks);
   const activeTaskRecords = data.tasks.filter(t => t.status !== "cancelled");
-  const completedTasks = activeTaskRecords.filter(t => t.status === "done").length;
-  const taskCompletionRate = activeTaskRecords.length ? Math.round(completedTasks / activeTaskRecords.length * 100) : null;
+  const completedTasks = integrityMetrics.completedTaskCount;
+  const taskCompletionRate = integrityMetrics.taskCompletionRate;
   const tasksByMission = new Map<string, any[]>();
   for (const task of data.tasks) {
     if (!task.mission_id) continue;
@@ -394,16 +399,21 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
   const deptPerformance = data.departments.map(d => {
     const ms = data.missions.filter(m => m.effective_department_id === d.id);
     const ts = data.tasks.filter(t => t.effective_department_id === d.id);
-    const done = ts.filter(t => t.status === "done").length;
-    const closed = ms.filter(m => ["completed", "failed", "cancelled"].includes(m.status));
+    const departmentMetrics = buildCooMissionIntegrityMetrics(ms, ts);
+    const activeDepartmentTasks = ts.filter(t => t.status !== "cancelled");
+    const done = activeDepartmentTasks.filter(t => t.status === "done").length;
     return {
       id: d.id, slug: d.slug, name: d.name, kind: d.department_kind, independent: d.is_independent,
       active: d.active, missionCount: ms.length, runningMissions: ms.filter(m => ["queued", "planning", "running", "waiting_approval"].includes(m.status)).length,
       completedMissions: ms.filter(m => m.status === "completed").length, failedMissions: ms.filter(m => m.status === "failed").length,
-      taskCount: ts.length, openTasks: ts.filter(t => !["done", "cancelled"].includes(t.status)).length,
+      taskCount: ts.length, openTasks: activeDepartmentTasks.filter(t => t.status !== "done").length,
       blockedTasks: ts.filter(t => t.status === "blocked").length, overdueTasks: ts.filter(t => t.due_at && new Date(t.due_at).getTime() < Date.now() && !["done", "cancelled"].includes(t.status)).length,
-      taskCompletionRate: ts.length ? Math.round(done / ts.length * 100) : null,
-      missionClosureRate: ms.length ? Math.round(closed.length / ms.length * 100) : null
+      taskCompletionRate: activeDepartmentTasks.length ? Math.round(done / activeDepartmentTasks.length * 100) : null,
+      missionClosureRate: departmentMetrics.administrativeMissionClosureRate,
+      verifiedMissionCompletionRate: departmentMetrics.verifiedOperationalCompletionRate,
+      completedVerifiedMissions: departmentMetrics.verifiedCompletedMissionCount,
+      completedUnverifiedMissions: departmentMetrics.unverifiedCompletedMissionCount,
+      deliverableVerificationRate: departmentMetrics.deliverableVerificationRate
     };
   });
   return {    generatedAt: nowIso(),
@@ -411,6 +421,15 @@ function computeDashboard(data: Awaited<ReturnType<typeof snapshot>>) {
       failedMissions, overdueMissions: overdueMissions.length,      unassignedMissions: data.missions.filter(m => !m.effective_department_id).length,
       blockedMissions: data.missions.filter(m => Boolean(m.blocked_reason) || m.status === "paused").length,
       totalTasks: data.tasks.length, openTasks: openTasks.length, completedTasks, cancelledTasks: data.tasks.length - activeTaskRecords.length, taskCompletionRate,
+      administrativeMissionClosureRate: integrityMetrics.administrativeMissionClosureRate,
+      administrativeCompletedMissionCount: integrityMetrics.administrativeCompletedMissionCount,
+      verifiedCompletedMissionCount: integrityMetrics.verifiedCompletedMissionCount,
+      unverifiedCompletedMissionCount: integrityMetrics.unverifiedCompletedMissionCount,
+      verifiedOperationalCompletionRate: integrityMetrics.verifiedOperationalCompletionRate,
+      completedMissionVerificationRate: integrityMetrics.completedMissionVerificationRate,
+      taskEvidenceCompletenessRate: integrityMetrics.taskEvidenceCompletenessRate,
+      deliverableVerificationRate: integrityMetrics.deliverableVerificationRate,
+      verifiedTaskDeliverableCount: integrityMetrics.verifiedTaskDeliverableCount,
       blockedTasks: data.tasks.filter(t => t.status === "blocked").length,
       overdueTasks: overdueTasks.length, activeDepartments: data.departments.filter(d => d.active).length,
       departmentsWithActivity: deptPerformance.filter(d => d.active && (d.missionCount > 0 || d.taskCount > 0)).length,
@@ -630,19 +649,19 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
   const dataQuality = buildCooDataQuality(fullData.missions, fullData.tasks, dashboard.departmentPerformance);
   const { completedVerifiedMissionCount, completedWithoutTasks, completedWithIncompleteTasks, completedWithoutEvidence } = dataQuality;
   const reportContent = {
-    schemaVersion: 4,
+    schemaVersion: 5,
     scopeDescription: "Les indicateurs décrivent le portefeuille au moment de la génération. Les volumes de création décrivent l'activité comprise dans la période.",
     title: reportType === "daily" ? "Rapport opérationnel quotidien" : reportType === "weekly" ? "Revue opérationnelle hebdomadaire" : "Rapport opérationnel",
     generatedAt: nowIso(), period: { start: periodStart, end: periodEnd }, periodActivity, indicators: {
       ...dashboard.indicators,
       completedVerifiedMissions: completedVerifiedMissionCount,
-      completedUnverifiedMissions: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length
+      completedUnverifiedMissions: dataQuality.unverifiedCompletedMissionCount
     },
     departmentPerformance: dashboard.departmentPerformance, missionsAtRisk: dashboard.missionsAtRisk, priorityAlerts: dashboard.priorityAlerts,
     dataQuality: { ...dataQuality },
     decisionSections: buildCooDecisionSections(fullData.missions, fullData.tasks, data.approvals, dashboard.priorityAlerts, dashboard.missionsAtRisk),
     decisionsRequired: { humanApprovals: data.approvals, escalations: dashboard.priorityAlerts.filter(x => x.severity === "critical") },
-    governanceNote: "Ce rapport décrit l'exécution opérationnelle. Une mission terminée est considérée vérifiée uniquement si toutes ses tâches sont terminées et si les livrables de chaque tâche sont enregistrés et vérifiables. Les missions sans tâches, avec tâches incomplètes ou sans preuves complètes sont signalées. Il ne modifie aucun constat technique, arbitrage indépendant ou décision soumise à validation humaine."
+    governanceNote: "Ce rapport distingue la clôture administrative, l'achèvement des tâches, la complétude des preuves de livrables et la clôture opérationnelle vérifiée. Une mission terminée n'est vérifiée que si ses tâches et preuves sont complètes, si une revue indépendante acceptée est traçable et si la décision de clôture DG/COO est autorisée, attribuée et datée. Les taux non calculables ne valent pas 0 %. Ce rapport ne remplace aucun arbitrage indépendant ni aucune décision soumise à validation humaine."
   };
   const key = buildCooReportIdempotencyKey(reportType, periodStart, periodEnd);
   const existing = await db<any[]>("afe_coo_reports?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(key) + "&limit=1");
@@ -673,7 +692,7 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
     });
     report = { ...report, status: "sent" };
   }
-  return { report, created, reconciliation: { portfolioMissionCount: dataQuality.missionCount, periodMissionCount: periodActivity.missionsCreated, assignedMissionCount: dataQuality.assignedMissionCount, unassignedMissionCount: dataQuality.unassignedMissionCount, completedVerifiedMissionCount: completedVerifiedMissionCount, taskCount: dataQuality.taskCount, assignedTaskCount: dataQuality.assignedTaskCount, unassignedTaskCount: dataQuality.unassignedTaskCount, completedUnverifiedMissionCount: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length, periodActivity } };
+  return { report, created, reconciliation: { portfolioMissionCount: dataQuality.missionCount, periodMissionCount: periodActivity.missionsCreated, assignedMissionCount: dataQuality.assignedMissionCount, unassignedMissionCount: dataQuality.unassignedMissionCount, completedVerifiedMissionCount: completedVerifiedMissionCount, administrativeMissionClosureRate: dataQuality.administrativeMissionClosureRate, verifiedOperationalCompletionRate: dataQuality.verifiedOperationalCompletionRate, completedMissionVerificationRate: dataQuality.completedMissionVerificationRate, deliverableVerificationRate: dataQuality.deliverableVerificationRate, taskEvidenceCompletenessRate: dataQuality.taskEvidenceCompletenessRate, taskCount: dataQuality.taskCount, assignedTaskCount: dataQuality.assignedTaskCount, unassignedTaskCount: dataQuality.unassignedTaskCount, completedUnverifiedMissionCount: dataQuality.unverifiedCompletedMissionCount, periodActivity } };
 }
 async function listReports(workspaceId: string) {
   return db<any[]>("afe_coo_reports?workspace_id=eq." + enc(workspaceId) + "&order=created_at.desc&limit=100");
@@ -1709,11 +1728,11 @@ async function renderAlerts(){
 }
 function reportText(report){
  const c=report.report_content||{},i=c.indicators||{},fmt=v=>v==null?"Non renseigné":String(v),pct=v=>v==null?"Non calculable":v+" %";
- const lines=[c.title||report.report_type||"Rapport opérationnel","Période : "+date(c.period?.start||report.period_start)+" → "+date(c.period?.end||report.period_end),"Généré le : "+date(c.generatedAt||report.created_at),"","1. SYNTHÈSE EXÉCUTIVE","Missions : "+fmt(i.totalMissions)+" au total, dont "+fmt(i.activeMissions)+" actives, "+fmt(i.completedMissions)+" terminées, "+fmt(i.failedMissions)+" en échec.","Tâches : "+fmt(i.totalTasks)+" au total, "+fmt(i.openTasks)+" ouvertes, "+fmt(i.blockedTasks)+" bloquées, "+fmt(i.overdueTasks)+" en retard.","Directions configurées actives : "+fmt(i.activeDepartments)+". Directions ayant une activité : "+fmt(i.departmentsWithActivity)+". Alertes ouvertes : "+fmt(i.openAlerts)+", dont "+fmt(i.criticalAlerts)+" critiques.","Validations humaines en attente : "+fmt(i.pendingHumanApprovals),"","2. PERFORMANCE PAR DIRECTION"];
+ const lines=[c.title||report.report_type||"Rapport opérationnel","Période : "+date(c.period?.start||report.period_start)+" → "+date(c.period?.end||report.period_end),"Généré le : "+date(c.generatedAt||report.created_at),"","1. SYNTHÈSE EXÉCUTIVE","Missions : "+fmt(i.totalMissions)+" au total, dont "+fmt(i.activeMissions)+" actives, "+fmt(i.completedMissions)+" terminées, "+fmt(i.failedMissions)+" en échec.","Tâches : "+fmt(i.totalTasks)+" au total, "+fmt(i.openTasks)+" ouvertes, "+fmt(i.blockedTasks)+" bloquées, "+fmt(i.overdueTasks)+" en retard.","Clôture administrative des missions : "+fmt(i.administrativeCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.administrativeMissionClosureRate)+").","Clôture opérationnelle vérifiée : "+fmt(i.verifiedCompletedMissionCount)+" / "+fmt(i.totalMissions)+" ("+pct(i.verifiedOperationalCompletionRate)+"). Missions terminées vérifiées : "+fmt(i.completedVerifiedMissions)+" / "+fmt(i.completedMissions)+" ("+pct(i.completedMissionVerificationRate)+"); non vérifiées : "+fmt(i.completedUnverifiedMissions)+".","Vérification des livrables : "+fmt(i.verifiedTaskDeliverableCount)+" / "+fmt(i.completedTasks)+" tâche(s) terminée(s) ("+pct(i.deliverableVerificationRate)+"); complétude des preuves : "+pct(i.taskEvidenceCompletenessRate)+".","Directions configurées actives : "+fmt(i.activeDepartments)+". Directions ayant une activité : "+fmt(i.departmentsWithActivity)+". Alertes ouvertes : "+fmt(i.openAlerts)+", dont "+fmt(i.criticalAlerts)+" critiques.","Validations humaines en attente : "+fmt(i.pendingHumanApprovals),"","2. PERFORMANCE PAR DIRECTION"];
  const activity=c.periodActivity||{};
  const activityAvailable=Number.isFinite(activity.missionsCreated)&&Number.isFinite(activity.tasksCreated);
  lines.splice(9,0,activityAvailable?"Activité sur la période : "+fmt(activity.missionsCreated)+" mission(s) créée(s), "+fmt(activity.tasksCreated)+" tâche(s) créée(s).":"Activité sur la période : non disponible dans cette version du rapport archivé.",c.scopeDescription||"");
- const depts=arr(c.departmentPerformance);if(!depts.length)lines.push("Aucune donnée de performance par direction n'est disponible.");else depts.forEach(d=>lines.push("- "+d.name+": "+fmt(d.missionCount)+" mission(s), "+fmt(d.completedMissions)+" terminée(s), "+fmt(d.runningMissions)+" en cours; "+fmt(d.taskCount)+" tâche(s), "+fmt(d.openTasks)+" ouverte(s), "+fmt(d.blockedTasks)+" bloquée(s); taux de clôture des missions : "+pct(d.missionClosureRate)+", taux d'achèvement des tâches : "+pct(d.taskCompletionRate)+"."));
+ const depts=arr(c.departmentPerformance);if(!depts.length)lines.push("Aucune donnée de performance par direction n'est disponible.");else depts.forEach(d=>lines.push("- "+d.name+": "+fmt(d.missionCount)+" mission(s), "+fmt(d.completedMissions)+" terminée(s), "+fmt(d.runningMissions)+" en cours; "+fmt(d.taskCount)+" tâche(s), "+fmt(d.openTasks)+" ouverte(s), "+fmt(d.blockedTasks)+" bloquée(s); clôture administrative : "+pct(d.missionClosureRate)+", clôture opérationnelle vérifiée : "+pct(d.verifiedMissionCompletionRate)+", achèvement des tâches : "+pct(d.taskCompletionRate)+", vérification des livrables : "+pct(d.deliverableVerificationRate)+"."));
  lines.push("","3. MISSIONS À RISQUE");const risks=arr(c.missionsAtRisk);if(!risks.length)lines.push("Aucune mission à risque recensée dans les données du rapport.");else risks.forEach(m=>lines.push("- "+m.title+" — "+statusLabel(m.status)+"; direction : "+(m.department_name||"non renseignée")+"; échéance : "+date(m.due_at)));
  lines.push("","4. ALERTES PRIORITAIRES");const alerts=arr(c.priorityAlerts);if(!alerts.length)lines.push("Aucune alerte prioritaire recensée.");else alerts.forEach(a=>lines.push("- ["+String(a.severity||"information").toUpperCase()+"] "+a.title+" : "+(a.description||"")));
  const decisions=c.decisionsRequired||{};lines.push("","5. DÉCISIONS ET ESCALADES");const approvals=arr(decisions.humanApprovals),escalations=arr(decisions.escalations);lines.push("Approbations humaines : "+approvals.length,"Escalades : "+escalations.length);approvals.forEach(a=>lines.push("- Approbation requise : "+(a.action_key||a.mission_id||a.id)));escalations.forEach(a=>lines.push("- Escalade : "+(a.title||a.description||a.id)));
@@ -1764,7 +1783,7 @@ function reportText(report){
 function reportHtml(report){
  const c=report.report_content||{},i=c.indicators||{},depts=arr(c.departmentPerformance),text=reportText(report);
  const activity=c.periodActivity||{};
- const metricCards=[["Missions",i.totalMissions],["Terminées",i.completedMissions],["Actives",i.activeMissions],["Tâches",i.totalTasks],["Tâches ouvertes",i.openTasks],["Alertes",i.openAlerts],["Alertes critiques",i.criticalAlerts],["Validations humaines",i.pendingHumanApprovals],["Missions créées sur la période",activity.missionsCreated],["Tâches créées sur la période",activity.tasksCreated]];
+ const metricCards=[["Missions",i.totalMissions],["Clôture administrative",i.administrativeMissionClosureRate==null?"N/C":i.administrativeMissionClosureRate+" %"],["Clôture vérifiée",i.verifiedOperationalCompletionRate==null?"N/C":i.verifiedOperationalCompletionRate+" %"],["Livrables vérifiés",i.deliverableVerificationRate==null?"N/C":i.deliverableVerificationRate+" %"],["Terminées non vérifiées",i.completedUnverifiedMissions??"—"],["Tâches",i.totalTasks],["Tâches ouvertes",i.openTasks],["Alertes",i.openAlerts],["Alertes critiques",i.criticalAlerts],["Validations humaines",i.pendingHumanApprovals],["Missions créées sur la période",activity.missionsCreated],["Tâches créées sur la période",activity.tasksCreated]];
  const reportLines=text.split("\n"),sections=[];let current=null;
  reportLines.forEach(line=>{const heading=line.match(/^\d+\.\s+(.+)$/);if(heading){current={title:heading[1],lines:[]};sections.push(current);}else if(current)current.lines.push(line);});
  const sectionsHtml=sections.map(section=>'<section class="card report-section" style="margin:12px 0"><h3 style="margin:0 0 10px">'+esc(section.title)+'</h3>'+section.lines.filter((line)=>line.trim()).map((line)=>line.trim().startsWith("- ")?'<div class="row" style="align-items:flex-start"><span aria-hidden="true">•</span><div>'+esc(line.trim().slice(2))+'</div></div>':line.trim().startsWith("POINT DE VIGILANCE")?'<div class="notice error">'+esc(line.trim())+'</div>':'<p style="margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(line.trim())+'</p>').join("")+'</section>').join("");
@@ -1776,7 +1795,7 @@ function reportHtml(report){
  if(Number(i.completedMissions||0)>0&&Number(i.totalTasks||0)===0)warnings.push("Des missions sont déclarées terminées alors qu'aucune tâche n'est recensée : leur exécution n'est pas démontrée par le suivi des tâches.");
  if(missionCount!==byDept+Number(quality.unassignedMissionCount||0))warnings.push("Ventilation incomplète : "+missionCount+" mission(s) au total contre "+byDept+" affectée(s) et "+Number(quality.unassignedMissionCount||0)+" non affectée(s).");
  if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null))warnings.push("Certaines directions ne disposent pas d'un volume suffisant pour calculer leurs taux. « Non calculable » ne signifie pas 0 %.");
- return '<section class="card" id="reportDetail"><div class="actions" style="justify-content:space-between"><div><h2 style="margin:0">'+esc(c.title||"Rapport opérationnel")+'</h2><span class="small">Période : '+date(c.period?.start||report.period_start)+' → '+date(c.period?.end||report.period_end)+' · Généré le '+date(c.generatedAt||report.created_at)+'</span></div><div class="actions"><button class="btn" id="copyReport" title="Copier le rapport intégral" aria-label="Copier le rapport intégral">▢ Copier</button><button class="btn" id="downloadPdf" title="Télécharger en PDF" aria-label="Télécharger en PDF">↓ PDF</button><button class="btn" id="downloadWord" title="Télécharger en Word" aria-label="Télécharger en Word">↓ Word</button></div></div><h3 style="margin-top:18px">Synthèse exécutive</h3><div class="grid">'+metricCards.map(x=>metric(x[0],x[1]??"—")).join("")+'</div>'+(warnings.length?'<div class="notice error" style="margin-top:14px"><strong>Points de vigilance sur la qualité des données</strong><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></div>':'<div class="notice" style="margin-top:14px">Aucune incohérence évidente détectée par les contrôles automatiques.</div>')+'<h3>Performance par direction</h3><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:8px">Direction</th><th>Missions</th><th>Terminées</th><th>Tâches</th><th>Ouvertes</th><th>Clôture</th><th>Achèvement tâches</th></tr></thead><tbody>'+depts.map(d=>'<tr><td style="padding:8px;border-top:1px solid #e5eaf0">'+esc(d.name)+'</td><td>'+esc(d.missionCount)+'</td><td>'+esc(d.completedMissions)+'</td><td>'+esc(d.taskCount)+'</td><td>'+esc(d.openTasks)+'</td><td>'+esc(d.missionClosureRate==null?"N/C":d.missionClosureRate+" %")+'</td><td>'+esc(d.taskCompletionRate==null?"N/C":d.taskCompletionRate+" %")+'</td></tr>').join("")+'</tbody></table></div><h3>Rapport détaillé — sections de décision</h3><div id="reportReadable">'+sectionsHtml+'</div></section>';
+ return '<section class="card" id="reportDetail"><div class="actions" style="justify-content:space-between"><div><h2 style="margin:0">'+esc(c.title||"Rapport opérationnel")+'</h2><span class="small">Période : '+date(c.period?.start||report.period_start)+' → '+date(c.period?.end||report.period_end)+' · Généré le '+date(c.generatedAt||report.created_at)+'</span></div><div class="actions"><button class="btn" id="copyReport" title="Copier le rapport intégral" aria-label="Copier le rapport intégral">▢ Copier</button><button class="btn" id="downloadPdf" title="Télécharger en PDF" aria-label="Télécharger en PDF">↓ PDF</button><button class="btn" id="downloadWord" title="Télécharger en Word" aria-label="Télécharger en Word">↓ Word</button></div></div><h3 style="margin-top:18px">Synthèse exécutive</h3><div class="grid">'+metricCards.map(x=>metric(x[0],x[1]??"—")).join("")+'</div>'+(warnings.length?'<div class="notice error" style="margin-top:14px"><strong>Points de vigilance sur la qualité des données</strong><ul>'+warnings.map(x=>'<li>'+esc(x)+'</li>').join("")+'</ul></div>':'<div class="notice" style="margin-top:14px">Aucune incohérence évidente détectée par les contrôles automatiques.</div>')+'<h3>Performance par direction</h3><div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:8px">Direction</th><th>Missions</th><th>Terminées</th><th>Tâches</th><th>Ouvertes</th><th>Clôture admin.</th><th>Clôture vérifiée</th><th>Achèvement tâches</th><th>Livrables vérifiés</th></tr></thead><tbody>'+depts.map(d=>'<tr><td style="padding:8px;border-top:1px solid #e5eaf0">'+esc(d.name)+'</td><td>'+esc(d.missionCount)+'</td><td>'+esc(d.completedMissions)+'</td><td>'+esc(d.taskCount)+'</td><td>'+esc(d.openTasks)+'</td><td>'+esc(d.missionClosureRate==null?"N/C":d.missionClosureRate+" %")+'</td><td>'+esc(d.verifiedMissionCompletionRate==null?"N/C":d.verifiedMissionCompletionRate+" %")+'</td><td>'+esc(d.taskCompletionRate==null?"N/C":d.taskCompletionRate+" %")+'</td><td>'+esc(d.deliverableVerificationRate==null?"N/C":d.deliverableVerificationRate+" %")+'</td></tr>').join("")+'</tbody></table></div><h3>Rapport détaillé — sections de décision</h3><div id="reportReadable">'+sectionsHtml+'</div></section>';
 }
 async function renderReports(){
  const d=await api(base()+"reports");
