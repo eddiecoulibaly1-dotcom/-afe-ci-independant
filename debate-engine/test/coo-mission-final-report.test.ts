@@ -83,3 +83,20 @@ test("completed legacy mission with no report is incomplete rather than not_star
   assert.equal(report.status, "incomplete");
   assert.equal(report.completeness.closureVerified, false);
 });
+
+test("final report exposes mandatory requirement mapping and blocks verified closure when criterion is missing", () => {
+  const mission = baseMission({ status: "completed", input_context: { acceptanceCriteria: ["Plan financier détaillé et chiffré"], cooTasks: [{ id: "t1", title: "Tâche 1" }] } });
+  const report = buildCooMissionFinalReport({ mission, tasks: taskRows, events: [], independentReview: acceptedReview, humanDecision: acceptedDecision });
+  assert.equal(report.compliance.complete, false);
+  assert.equal(report.compliance.missingMandatoryIds.length, 1);
+  assert.equal(report.completeness.mandatoryRequirementsSatisfied, false);
+  assert.equal(report.completeness.closureVerified, false);
+  assert.equal(report.status, "incomplete");
+});
+test("objective fallback requirement can be satisfied by matching concrete deliverable", () => {
+  const mission = baseMission({ status: "completed", input_context: { cooTasks: [{ id: "t1", title: "Tâche 1" }] }, objective: "Analyse des risques financiers" });
+  const result = { ...mission.result, deliverables: ["Analyse des risques financiers détaillée et vérifiable." ] };
+  const report = buildCooMissionFinalReport({ mission: { ...mission, result }, tasks: taskRows, events: [], independentReview: acceptedReview, humanDecision: acceptedDecision });
+  assert.equal(report.compliance.status, "complete");
+  assert.equal(report.completeness.mandatoryRequirementsSatisfied, true);
+});
