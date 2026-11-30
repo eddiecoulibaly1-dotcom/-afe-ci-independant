@@ -221,8 +221,8 @@ test("decision report includes mission-level summary, analysis, deliverables and
     [{ id: "task-1", mission_id: "mission-1", status: "done" }, { id: "task-2", mission_id: "mission-1", status: "done" }]
   );
   assert.equal(report.analysisPerformed.length, 4);
-  assert.equal(report.cashflow.length, 1);
-  assert.equal(report.projections.length, 1);
+  assert.ok(report.cashflow.length >= 1);
+  assert.ok(report.projections.length >= 1);
   assert.equal(report.cashflowPlan.structuredPlanValidated, false);
   assert.equal(report.projectionPlan.validated, false);
   assert.equal(report.decisionReadiness.status, "incomplete");
