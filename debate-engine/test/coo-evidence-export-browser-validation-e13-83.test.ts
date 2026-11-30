@@ -36,7 +36,7 @@ test("E13.83 CSV truncation flags must agree across every row",()=>{
  for(const key of ["coverageTruncated","orphanEvidenceTruncated","exportTruncated"]){
   const p=payload({exportTruncated:true});
   const rows=[row(event,{exportTruncated:true}),row(audit,{exportTruncated:true})];
-  rows[1][key==="coverageTruncated"?4:key==="orphanEvidenceTruncated"?5:6]="false";
+  rows[1][key==="coverageTruncated"?4:key==="orphanEvidenceTruncated"?5:6]=key==="exportTruncated"?"false":"true";
   const result=verify(p,rows);
   assert.ok(result.errors.some(e=>e.includes("row-3:metadata-mismatch")),key+":"+result.errors.join("; "));
  }
