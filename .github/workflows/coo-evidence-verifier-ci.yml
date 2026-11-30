@@ -7,6 +7,7 @@ on:
       - fix/coo-evidence-uniqueness-e13-74
       - fix/coo-orphan-csv-validation-e13-75
       - fix/coo-evidence-timestamps-e13-76
+      - fix/coo-evidence-csv-grammar-e13-77
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
@@ -23,6 +24,8 @@ on:
       - fix/coo-local-verifier-utf8-e13-72
       - fix/coo-manifest-verifier-e13-73
       - fix/coo-orphan-csv-validation-e13-75
+      - fix/coo-evidence-timestamps-e13-76
+      - fix/coo-evidence-csv-grammar-e13-77
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
       - debate-engine/src/coo-evidence-export-browser-validation.ts
