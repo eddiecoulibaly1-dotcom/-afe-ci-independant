@@ -497,7 +497,7 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
     if (!m[0]) throw fail("Mission inexistante dans cet espace.", 404);
     if (m[0].department_id && m[0].department_id !== departmentId) throw fail("La tâche doit relever de la même direction que sa mission.", 400);
     missionTraceId = clean(m[0].input_context?.traceId, 128) || "mission:" + missionId;
-    missionAgentId = clean(m[0].agent_id, 64) || assignedAgentId;
+    missionAgentId = clean(m[0].agent_id, 64);
   }
   const assignedAgentId = clean(input.assignedAgentId, 64) || null;
   if (assignedAgentId) await validateAgent(workspaceId, assignedAgentId, departmentId);
@@ -515,7 +515,7 @@ async function createTask(workspaceId: string, user: AuthUser, input: any) {
   });
   const task = rows[0];
   if (missionId) await db("afe_agent_events", { method: "POST", headers: { Prefer: "return=minimal" }, body: JSON.stringify({
-    workspace_id: workspaceId, mission_id: missionId, agent_id: missionAgentId || null, actor_type: "human", actor_id: user.id,
+    workspace_id: workspaceId, mission_id: missionId, agent_id: missionAgentId || assignedAgentId || null, actor_type: "human", actor_id: user.id,
     event_type: "coo.task.created", payload: { traceId: missionTraceId, taskId: task.id, title, status: task.status, progressPercent: task.progress_percent ?? 0, assignedAgentId, assignedUserId, departmentId }
   }) });
   await audit(workspaceId, user.id, "coo.task.created", "task", task.id, { departmentId, missionId, assignedAgentId, assignedUserId, traceId: missionTraceId || undefined });
