@@ -77,3 +77,9 @@ test("legacy or empty mission yields not_started with explicit missing coverage"
   assert.equal(report.completeness.expectedTaskCount, 1);
   assert.equal(report.completeness.closureVerified, false);
 });
+
+test("completed legacy mission with no report is incomplete rather than not_started", () => {
+  const report = buildCooMissionFinalReport({ mission: baseMission({ status: "completed", result: null }), tasks: [], events: [] });
+  assert.equal(report.status, "incomplete");
+  assert.equal(report.completeness.closureVerified, false);
+});
