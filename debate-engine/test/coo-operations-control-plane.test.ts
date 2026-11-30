@@ -304,7 +304,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /completedWithIncompleteTasks = completed\.filter/);
   assert.match(reporting, /completedVerified = completed\.filter/);
   assert.match(source, /completedVerifiedMissions: completedVerifiedMissionCount/);
-  assert.match(source, /completedUnverifiedMissions: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length/);
+  assert.match(source, /completedUnverifiedMissions: dataQuality\.unverifiedCompletedMissionCount/);
   assert.match(reporting, /completedWithIncompleteTasks: completedWithIncompleteTasks\.map/);
   assert.match(reporting, /ne correspond pas au nombre de missions affectées/);
 });
@@ -560,7 +560,7 @@ test("completed missions without verified task evidence generate critical closur
   assert.match(source, /isMissionClosureVerified\(m, tasksByMission\.get\(m\.id\) \?\? \[\]\)/);
   assert.match(reporting, /missing_review/);
   assert.match(reporting, /missing_coo_decision/);
-  assert.match(source, /decision de clôture DG\/COO autorisée, datée et attribuée/);
+  assert.match(source, /décision de clôture DG\/COO autorisée, datée et attribuée/);
 });
 
 test("COO reports and overview separate administrative closure from verified execution and deliverable review", async () => {
