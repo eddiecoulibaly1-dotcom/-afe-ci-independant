@@ -25,6 +25,7 @@ BEGIN
   IF p_event_payload IS NULL OR jsonb_typeof(p_event_payload)<>'object' THEN RAISE EXCEPTION 'retry transition payload must be an object'; END IF;
   v_transition_id:=p_event_payload->>'transitionId';
   IF v_transition_id IS NULL OR length(v_transition_id)<8 THEN RAISE EXCEPTION 'transition id required'; END IF;
+  IF p_event_payload->>'finalEventType' IS DISTINCT FROM p_event_type THEN RAISE EXCEPTION 'final event type payload mismatch'; END IF;
   IF p_event_payload->>'attempt' IS DISTINCT FROM p_attempt::text OR p_event_payload->>'failureCode' IS DISTINCT FROM p_failure_code OR p_event_payload->>'plannedStatus' IS DISTINCT FROM p_next_status THEN
     RAISE EXCEPTION 'retry transition payload mismatch';
   END IF;
