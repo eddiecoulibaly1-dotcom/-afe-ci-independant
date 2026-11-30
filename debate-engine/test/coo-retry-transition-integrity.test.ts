@@ -71,12 +71,20 @@ test("retry audit scanner is read-only, bounded and runs only after the worker i
   assert.ok(scanStart >= 0 && scanEnd > scanStart);
   assert.match(scan, /created_at=gte/);
   assert.match(scan, /limit=50/);
+  assert.match(scan, /limit=250/);
+  assert.match(scan, /limit=100/);
+  assert.match(scan, /detectRetryAuditScanTruncation/);
+  assert.match(scan, /if\(intentBound.incomplete\)return \{findings:\[\],incomplete:true/);
+  assert.match(scan, /if\(relatedBound.incomplete\)return \{findings:\[\],incomplete:true/);
+  assert.match(scan, /if\(missionBound.incomplete\)return \{findings:\[\],incomplete:true/);
+  assert.match(worker, /COO_RETRY_AUDIT_SCAN_INCOMPLETE/);
+  assert.match(scan, /limit=50/);
   assert.match(scan, /seenTransitions=new Set/);
   assert.match(scan, /mission\.retry_transition_aborted/);
   assert.doesNotMatch(scan, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
   const handlerStart = worker.indexOf("export async function handleAgentWorker");
   const gate = worker.indexOf("isCooWorkerExecutionAllowed(process.env.VERCEL_ENV,process.env.COO_PREVIEW_DB_ISOLATED)", handlerStart);
-  const scanCall = worker.indexOf("const auditGaps=await inspectRetryTransitionAuditGaps()", handlerStart);
+  const scanCall = worker.indexOf("const auditScan=await inspectRetryTransitionAuditGaps()", handlerStart);
   assert.ok(handlerStart >= 0 && gate > handlerStart && scanCall > gate);
   assert.match(worker, /COO_RETRY_AUDIT_GAP/);
 });
@@ -104,4 +112,21 @@ test("E14.15: retry audit gap runtime logs expose aggregate counts only", async 
   const failureLog = worker.slice(failureStart, failureEnd);
   assert.match(failureLog, /error:"scan_failed"/);
   assert.doesNotMatch(failureLog, /auditError\.message/);
+});
+
+
+test("E14.16: retry audit gap findings are suppressed whenever a bounded scan is incomplete", async () => {
+  const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
+  const scanStart = worker.indexOf("async function inspectRetryTransitionAuditGaps");
+  const scanEnd = worker.indexOf("async function inspectLeaseRecoveryState", scanStart);
+  const scan = worker.slice(scanStart, scanEnd);
+  const callStart = worker.indexOf("const auditScan=await inspectRetryTransitionAuditGaps()");
+  const callEnd = worker.indexOf("const recoveryScan=await inspectLeaseRecoveryState()", callStart);
+  const call = worker.slice(callStart, callEnd);
+  assert.ok(scanStart >= 0 && scanEnd > scanStart && callStart >= 0 && callEnd > callStart);
+  assert.match(scan, /incomplete:true/);
+  assert.match(scan, /findings:\[\]/);
+  assert.match(call, /COO_RETRY_AUDIT_SCAN_INCOMPLETE/);
+  assert.match(call, /auditScan\.findings/);
+  assert.doesNotMatch(call, /COO_RETRY_AUDIT_GAP.*auditScan\.sources/);
 });
