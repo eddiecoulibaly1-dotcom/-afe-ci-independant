@@ -13,6 +13,7 @@ on:
       - fix/coo-csv-empty-records-e13-80
       - fix/coo-csv-formula-risk-e13-81
       - fix/coo-csv-duplicate-pending-e13-82
+      - fix/coo-csv-truncation-contract-e13-83
       - feature/autonomous-organization-v1
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
@@ -37,6 +38,7 @@ on:
       - fix/coo-csv-empty-records-e13-80
       - fix/coo-csv-formula-risk-e13-81
       - fix/coo-csv-duplicate-pending-e13-82
+      - fix/coo-csv-truncation-contract-e13-83
     paths:
       - debate-engine/src/coo-local-verifier-*.ts
       - debate-engine/src/coo-evidence-export-browser-validation.ts
