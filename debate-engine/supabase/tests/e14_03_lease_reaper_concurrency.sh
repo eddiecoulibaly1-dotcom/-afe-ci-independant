@@ -47,7 +47,7 @@ if [[ "$result_a" != "2" || "$result_b" != "2" ]]; then
   exit 1
 fi
 
-partial="$(psql -v ON_ERROR_STOP=1 -qAt -c "SELECT (count(*) FILTER (WHERE status<>'running'))::text || ':' || (count(*) FILTER (WHERE status='running'))::text || ':' || (SELECT count(*) FROM public.afe_agent_events WHERE workspace_id='11111111-1111-1111-1111-111111111114');")"
+partial="$(psql -v ON_ERROR_STOP=1 -qAt -c "SELECT (count(*) FILTER (WHERE status<>'running'))::text || ':' || (count(*) FILTER (WHERE status='running'))::text || ':' || (SELECT count(*) FROM public.afe_agent_events WHERE workspace_id='11111111-1111-1111-1111-111111111114') FROM public.afe_agent_missions WHERE workspace_id='11111111-1111-1111-1111-111111111114';")"
 if [[ "$partial" != "4:1:4" ]]; then
   echo "Expected first concurrent wave to reap four of five rows and log four events; got $partial"
   exit 1
