@@ -57,6 +57,12 @@ function canonicalUnit(unit: string): string {
   if (/^(m2|m²|metres? carr[eé]s?)$/u.test(value)) return "m2";
   return value;
 }
+function canonicalCompoundUnit(unit: string): string {
+  const value=unit.trim().toLocaleLowerCase();
+  if (value.includes("/")) return value.split("/").map(canonicalUnit).join("/");
+  if (/\bpar\b/iu.test(value)) return value.split(/\bpar\b/iu).map(canonicalUnit).join("/");
+  return value.split(/[·×*]/u).map(canonicalUnit).sort().join("*");
+}
 function safeReference(value: unknown): string | undefined {
   if (typeof value !== "string" || !value.trim()) return undefined;
   let ref=value.trim().slice(0,500);
@@ -93,10 +99,14 @@ function calculate(check: QuantitativeCheck): { value: number; issues: Quantitat
       return {value:values[0]-values[1],issues};
     case "multiply":
       if(values.length<2)addIssue("OPERATION_ARITY","Une multiplication exige au moins deux valeurs.");
+      const expectedProduct=units.slice().sort().join("*");
+      if(canonicalCompoundUnit(check.resultUnit)!==expectedProduct)addIssue("RESULT_UNIT_MISMATCH","L’unité du produit doit correspondre aux unités des facteurs.");
       return {value:values.reduce((a,b)=>a*b,1),issues};
     case "divide":
       if(values.length!==2)addIssue("OPERATION_ARITY","Une division exige exactement deux valeurs.");
       if(values[1]===0)addIssue("DIVISION_BY_ZERO","Le dénominateur ne peut pas être nul.");
+      const expectedQuotient=units[0]+"/"+units[1];
+      if(canonicalCompoundUnit(check.resultUnit)!==expectedQuotient&&!(units[0]===units[1]&&resultUnit==="ratio"))addIssue("RESULT_UNIT_MISMATCH","L’unité du quotient doit correspondre à l’unité du numérateur par celle du dénominateur.");
       return {value:values[0]/values[1],issues};
     case "percentage_of":
       if(values.length!==2)addIssue("OPERATION_ARITY","Un pourcentage exige une base et un taux.");
@@ -122,6 +132,7 @@ function calculate(check: QuantitativeCheck): { value: number; issues: Quantitat
       if(values.length!==2)addIssue("OPERATION_ARITY","Le prix de revient unitaire exige le coût total et le nombre produit.");
       if(values[1]<=0)addIssue("DIVISION_BY_ZERO","Le nombre produit doit être supérieur à zéro.");
       if(!/(?:\/|\bpar\b)/iu.test(check.resultUnit))addIssue("RESULT_UNIT_MISMATCH","Le résultat doit préciser un coût par unité produite (ex. FCFA/pintade).");
+      if(canonicalCompoundUnit(check.resultUnit)!==units[0]+"/"+units[1])addIssue("RESULT_UNIT_MISMATCH","Le prix de revient doit utiliser l’unité du coût total par unité produite.");
       return {value:values[0]/values[1],issues};
   }
   return {value:NaN,issues:[{code:"OPERATION_UNSUPPORTED",message:"Opération de calcul non supportée."}]};
