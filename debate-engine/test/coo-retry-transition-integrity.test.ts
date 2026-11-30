@@ -76,9 +76,9 @@ test("retry audit scanner paginates bounded sources, fails closed, and remains r
   assert.match(scanner, /order=id.asc/);
   assert.match(scanner, /missionChunks/);
   assert.match(scanner, /workspaceChunks/);
-  assert.match(scanner, /incomplete:true/);
+  assert.match(scanner, /incomplete:\\s*true/);
   assert.match(scanner, /findings:\[\]/);
-  assert.match(scanner, /seenTransitions=new Set/);
+  assert.match(scanner, /seenTransitions\\s*=\\s*new Set/);
   assert.match(scanner, /mission.retry_transition_aborted/);
   assert.doesNotMatch(scanner, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
   assert.match(worker, /Range-Unit/);

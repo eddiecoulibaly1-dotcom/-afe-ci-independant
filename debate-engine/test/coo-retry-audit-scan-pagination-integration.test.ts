@@ -23,7 +23,7 @@ test("E14.17: worker uses Range headers and delegates bounded scans to the COO s
 test("E14.17: incomplete scans suppress findings and worker remains read-only behind isolation gate", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   const scanner = await readFile(new URL("../src/autonomous-agents/retry-audit-scan.ts", import.meta.url), "utf8");
-  assert.match(scanner, /incomplete:true/);
+  assert.match(scanner, /incomplete:\\s*true/);
   assert.match(scanner, /findings:\[\]/);
   assert.match(scanner, /row_limit_reached/);
   assert.match(scanner, /query_failed/);
