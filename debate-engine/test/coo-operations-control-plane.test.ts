@@ -636,3 +636,18 @@ test("COO mission dossier exposes a separate structured final-report contract wi
     'provenance'
   ]) assert.ok(reportModule.includes(contract), "Missing final-report completeness contract: " + contract);
 });
+
+test("COO mission final report integrates mandatory request compliance mapping and UI gate", async () => {
+  const reportModule = await readFile(new URL("../src/coo-mission-final-report.ts", import.meta.url), "utf8");
+  const complianceModule = await readFile(new URL("../src/coo-requirement-compliance.ts", import.meta.url), "utf8");
+  const source = await readFile(platformUrl, "utf8");
+  for (const contract of ["buildCooRequirementCompliance","compliance.complete","mandatoryRequirementsSatisfied","missingMandatoryRequirementIds","partialMandatoryRequirementIds"]) {
+    assert.ok(reportModule.includes(contract), "Missing report compliance gate: "+contract);
+  }
+  for (const contract of ["acceptance_criterion","task_acceptance_criterion","mission_objective","missingMandatoryIds","partialMandatoryIds","mission_deliverable","task_deliverable"]) {
+    assert.ok(complianceModule.includes(contract), "Missing requirement mapping contract: "+contract);
+  }
+  assert.match(source,/Conformité aux exigences obligatoires/);
+  assert.match(source,/Exigences obligatoires/);
+  assert.match(source,/Manquantes/);
+});

@@ -1,3 +1,5 @@
+import { buildCooRequirementCompliance } from "./coo-requirement-compliance.js";
+
 export type CooFinalReportMission = {
   id: string;
   title?: string | null;
@@ -8,7 +10,7 @@ export type CooFinalReportMission = {
   created_at?: string | null;
   updated_at?: string | null;
   due_at?: string | null;
-  input_context?: { cooTasks?: Array<{ id?: string; title?: string; objective?: string; acceptanceCriteria?: string[] }> } | null;
+  input_context?: { acceptanceCriteria?: unknown; cooTasks?: Array<{ id?: string; title?: string; objective?: string; acceptanceCriteria?: unknown }> } | null;
   result?: Record<string, unknown> | null;
 };
 export type CooFinalReportTask = {
@@ -84,7 +86,13 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   const missionCompleted = mission.status === "completed";
   const reviewAccepted = reviewVerdict === "accepted";
   const humanDecisionAccepted = humanDecisionStatus === "accepted";
-  const closureVerified = missionCompleted && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted;
+  const compliance = buildCooRequirementCompliance({
+    objective: mission.objective,
+    acceptanceCriteria: mission.input_context?.acceptanceCriteria,
+    taskCriteria: expectedTasks.map(task => ({ taskId: String(task.id), taskTitle: task.title, acceptanceCriteria: task.acceptanceCriteria })),
+    deliverables, taskResults, analysis: text(result.analysis), summary: text(result.summary)
+  });
+  const closureVerified = missionCompleted && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted && compliance.complete;
   const completeness = {
     hasSummary: text(result.summary).trim().length >= 20,
     hasAnalysis: text(result.analysis).trim().length >= 40,
@@ -101,10 +109,14 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     missionCompleted,
     independentReviewAccepted: reviewAccepted,
     humanDecisionAccepted,
+    mandatoryRequirementsSatisfied: compliance.complete,
+    mandatoryRequirementCount: compliance.mandatoryCount,
+    missingMandatoryRequirementIds: compliance.missingMandatoryIds,
+    partialMandatoryRequirementIds: compliance.partialMandatoryIds,
     closureVerified
   };
   const reportContentPresent = text(result.summary).trim().length >= 20 && text(result.analysis).trim().length >= 40 && deliverables.length > 0;
-  const reportCoverageIncomplete = (expectedIds.length > 0 && !allExpectedResultsDone) || (tasks.length > 0 && !allOperationalTasksDone);
+  const reportCoverageIncomplete = (expectedIds.length > 0 && !allExpectedResultsDone) || (tasks.length > 0 && !allOperationalTasksDone) || !compliance.complete;
   const noReportContent = !text(result.summary).trim() && !text(result.analysis).trim() && deliverables.length === 0;
   const status = closureVerified ? "verified" :
     missionCompleted ? "incomplete" :
@@ -127,6 +139,7 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     analysis: text(result.analysis),
     deliverables,
     taskResults,
+    compliance,
     risks, assumptions, recommendations,
     independentReview: { verdict: reviewVerdict, findings: objectArray(input.independentReview?.findings), qualityScore: input.independentReview?.qualityScore ?? null },
     humanDecision: input.humanDecision ?? null,
