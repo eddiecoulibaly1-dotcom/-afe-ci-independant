@@ -312,7 +312,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
 test("COO report regeneration preserves archived snapshots and uses exact period idempotency", async () => {
   const source = await readFile(platformUrl, "utf8");
   assert.ok(source.includes("buildCooReportIdempotencyKey(reportType, periodStart, periodEnd)"));
-  assert.ok(source.includes("schemaVersion: 4"));
+  assert.ok(source.includes("schemaVersion: 5"));
   assert.equal(source.includes("Rebuild an existing period report with the corrected reconciliation logic"), false);
   assert.equal(source.includes("report_content: reportContent, period_start: periodStart, period_end: periodEnd, generated_by:"), false);
 });
@@ -558,4 +558,7 @@ test("completed missions without verified task evidence generate critical closur
   assert.match(source, /mission_unverified_closure/);
   assert.match(source, /alert\.alert_type === "mission_unverified_closure"/);
   assert.match(source, /isMissionClosureVerified\(m, tasksByMission\.get\(m\.id\) \?\? \[\]\)/);
+  assert.match(reporting, /missing_review/);
+  assert.match(reporting, /missing_coo_decision/);
+  assert.match(source, /decision de clôture DG\/COO autorisée, datée et attribuée/);
 });
