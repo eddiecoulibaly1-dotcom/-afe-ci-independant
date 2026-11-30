@@ -177,6 +177,7 @@ test("report idempotency distinguishes different windows on the same calendar da
     "2026-11-07T12:00:00.000Z"
   );
   assert.notEqual(first, second);
+  assert.match(first, /^ad_hoc:v3:/);
   assert.equal(first, buildCooReportIdempotencyKey(
     "ad_hoc",
     "2026-11-06T08:00:00.000Z",
