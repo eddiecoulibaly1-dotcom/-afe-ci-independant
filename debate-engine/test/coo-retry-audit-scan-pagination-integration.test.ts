@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 test("E14.17: worker uses PostgREST Range pagination for the retry audit scan", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   assert.match(worker, /import \{ fetchBoundedPages \}/);
-  assert.match(worker, /"Range":offset\+"-"+end/);
+  assert.match(worker, /"Range":offset\+"-"\+end/);
   assert.match(worker, /"Range-Unit":"items"/);
   assert.match(worker, /pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES\.intents/);
   assert.match(worker, /pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES\.relatedEvents/);
