@@ -149,7 +149,7 @@ BEGIN
     'failureCode','TEST','retryable',true,'plannedStatus','queued','plannedRunAfter',schedule,'finalEventType','mission.retry_scheduled');
   result:=public.record_afe_agent_mission_retry_transition_atomic(w,mission,'33333333-3333-3333-3333-333333333338',1,'queued','TEST','wrong lease',schedule,'mission.retry_scheduled',payload);
   PERFORM pg_temp.assert_true(result->>'committed'='false' AND result->>'reason'='lease_or_attempt_mismatch','wrong lease is fenced');
-  result:=public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,2,'queued','TEST','wrong attempt',schedule,'mission.retry_scheduled',payload);
+  result:=public.record_afe_agent_mission_retry_transition_atomic(w,mission,lease,2,'queued','TEST','wrong attempt',schedule,'mission.retry_scheduled',payload||jsonb_build_object('attempt',2));
   PERFORM pg_temp.assert_true(result->>'committed'='false' AND result->>'reason'='lease_or_attempt_mismatch','wrong attempt is fenced');
   result:=public.record_afe_agent_mission_retry_transition_atomic(other_w,mission,lease,1,'queued','TEST','wrong workspace',schedule,'mission.retry_scheduled',payload);
   PERFORM pg_temp.assert_true(result->>'committed'='false' AND result->>'reason'='mission_not_found','workspace mismatch does not cross boundaries');
