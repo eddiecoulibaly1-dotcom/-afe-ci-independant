@@ -57,7 +57,7 @@ export function buildCooDecisionSections(
       add(mission, "task_deliverable", taskResult.deliverable || taskResult.summary, taskResult.taskId ?? null, taskResult.status ?? null, taskResult.progressPercent ?? null);
     }
   }
-  const uniqueEvidence = evidence.filter((item, index, all) => all.findIndex(other => other.missionId === item.missionId && other.evidenceType === item.evidenceType && other.taskId === item.taskId && other.deliverable === item.deliverable) === index);
+  const uniqueEvidence = evidence.filter((item, index, all) => all.findIndex(other => other.missionId === item.missionId && other.taskId === item.taskId && other.deliverable === item.deliverable) === index);
   const financialPattern = /tr[eé]sorerie|cash.?flow|flux de caisse|budget|financ|fonds|liquidit|chiffre d'affaires|revenu|marge|rentabil|investissement|co[uû]t|prix|d[eé]pense|encaissement|d[eé]caissement/i;
   const projectionPattern = /projection|pr[eé]vision|sc[eé]nario|simulation|hypoth[eè]se|forecast|horizon|pr[eé]visionnel/i;
   const financialEvidence = uniqueEvidence.filter(item => financialPattern.test(item.deliverable));
