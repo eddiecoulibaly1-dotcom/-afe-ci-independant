@@ -17,6 +17,7 @@ on:
       - fix/coo-retry-audit-log-redaction-e14-15
       - fix/coo-retry-audit-scan-completeness-e14-16
       - fix/coo-retry-audit-pagination-e14-17
+      - fix/coo-retry-audit-query-budget-e14-18
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -32,6 +33,7 @@ on:
       - fix/coo-recovery-log-redaction-e14-14
       - fix/coo-retry-audit-log-redaction-e14-15
       - fix/coo-retry-audit-scan-completeness-e14-16
+      - fix/coo-retry-audit-pagination-e14-17
   workflow_dispatch:
 
 permissions:
