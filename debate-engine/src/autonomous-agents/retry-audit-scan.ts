@@ -61,8 +61,8 @@ function validateRetryIntentEvidence(
 
   const payload = row.payload;
   if (typeof payload.transitionId !== "string" || payload.transitionId.length < 8) return false;
-  if (!Number.isInteger(payload.attempt) || (payload.attempt as number) < 1) return false;
-  if (!Number.isInteger(payload.maxAttempts) || (payload.maxAttempts as number) < 1) return false;
+  if (typeof payload.attempt !== "number" || !Number.isInteger(payload.attempt) || payload.attempt < 1) return false;
+  if (typeof payload.maxAttempts !== "number" || !Number.isInteger(payload.maxAttempts) || payload.maxAttempts < 1) return false;
   if ((payload.attempt as number) > (payload.maxAttempts as number)) return false;
   if (payload.plannedStatus !== "queued" && payload.plannedStatus !== "failed") return false;
   if (typeof payload.plannedRunAfter !== "string" || !Number.isFinite(Date.parse(payload.plannedRunAfter))) return false;
