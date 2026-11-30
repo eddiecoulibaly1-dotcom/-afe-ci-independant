@@ -55,13 +55,16 @@ function compareSubmissionPayload(result: Record<string,unknown>, payload: Recor
   const issues:string[]=[];
   for(const field of ["summary","analysis"]){
     const a=text(result[field]),b=text(payload[field]);
-    if(a.trim()&&b.trim()&&normalizeEvidenceText(a)!==normalizeEvidenceText(b))issues.push(field);
+    if(a.trim()&&!b.trim())issues.push(field+"_missing_in_submission");
+    else if(a.trim()&&b.trim()&&normalizeEvidenceText(a)!==normalizeEvidenceText(b))issues.push(field);
   }
   const resultDeliverables=strings(result.deliverables),eventDeliverables=strings(payload.deliverables);
-  if(resultDeliverables.length&&eventDeliverables.length){
+  if(resultDeliverables.length&&!eventDeliverables.length)issues.push("deliverables_missing_in_submission");
+  else if(resultDeliverables.length&&eventDeliverables.length){
     const a=resultDeliverables.map(normalizeEvidenceText).sort(),b=eventDeliverables.map(normalizeEvidenceText).sort();
     if(JSON.stringify(a)!==JSON.stringify(b))issues.push("deliverables");
   }
+  if(rawTaskResults.length&&!eventTaskDeliverables.length)issues.push("task_results_missing_in_submission");
   if(rawTaskResults.length&&eventTaskDeliverables.length){
     const resultById=new Map(rawTaskResults.map(item=>[String(item.taskId??item.task_id??""),item]));
     const eventById=new Map(eventTaskDeliverables.map(item=>[String(item.taskId??item.task_id??""),item]));
@@ -89,6 +92,8 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   const submittedPayload = submitted?.payload ?? {};
   const rawTaskResults = listFrom(result.task_results);
   const taskDeliverables = listFrom(submittedPayload.taskDeliverables);
+  const reportSummary = text(result.summary) || text(submittedPayload.summary);
+  const reportAnalysis = text(result.analysis) || text(submittedPayload.analysis);
   const submissionConsistencyIssues = submitted ? compareSubmissionPayload(result,submittedPayload,rawTaskResults,taskDeliverables) : [];
   const submissionConsistencyStatus = !submitted ? "not_available" : submissionConsistencyIssues.length ? "mismatch" : "consistent";
   const mergedTaskResults = rawTaskResults.length ? rawTaskResults : taskDeliverables;
@@ -127,10 +132,10 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     objective: mission.objective,
     acceptanceCriteria: mission.input_context?.acceptanceCriteria,
     taskCriteria: expectedTasks.map(task => ({ taskId: String(task.id), taskTitle: task.title, acceptanceCriteria: task.acceptanceCriteria })),
-    deliverables, taskResults, analysis: text(result.analysis), summary: text(result.summary)
+    deliverables, taskResults, analysis: reportAnalysis, summary: reportSummary
   });
   const quality = evaluateCooMissionReportQuality({
-    summary: text(result.summary), analysis: text(result.analysis), deliverables, risks, assumptions, recommendations,
+    summary: reportSummary, analysis: reportAnalysis, deliverables, risks, assumptions, recommendations,
     taskResults, expectedTaskIds: expectedIds, operationalTasks: tasks.map(task => ({ id: task.id, status: task.status ?? undefined })),
     complianceComplete: compliance.complete, submissionEventPresent: Boolean(submitted), missionCompleted,
     submissionConsistencyIssues
@@ -138,8 +143,8 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   const submissionProvenanceVerified = Boolean(submitted) && submissionConsistencyIssues.length === 0;
   const closureVerified = missionCompleted && submissionProvenanceVerified && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted && compliance.complete && quality.blockingCount === 0;
   const completeness = {
-    hasSummary: text(result.summary).trim().length >= 20,
-    hasAnalysis: text(result.analysis).trim().length >= 40,
+    hasSummary: reportSummary.trim().length >= 20,
+    hasAnalysis: reportAnalysis.trim().length >= 40,
     hasMissionDeliverables: deliverables.length > 0,
     hasRisksSection: Array.isArray(result.risks) || Array.isArray(submittedPayload.risks),
     hasAssumptionsSection: Array.isArray(result.assumptions) || Array.isArray(submittedPayload.assumptions),
@@ -166,9 +171,9 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     partialMandatoryRequirementIds: compliance.partialMandatoryIds,
     closureVerified
   };
-  const reportContentPresent = text(result.summary).trim().length >= 20 && text(result.analysis).trim().length >= 40 && deliverables.length > 0;
+  const reportContentPresent = reportSummary.trim().length >= 20 && reportAnalysis.trim().length >= 40 && deliverables.length > 0;
   const reportCoverageIncomplete = (expectedIds.length > 0 && !allExpectedResultsDone) || (tasks.length > 0 && !allOperationalTasksDone) || !compliance.complete || quality.blockingCount > 0;
-  const noReportContent = !text(result.summary).trim() && !text(result.analysis).trim() && deliverables.length === 0;
+  const noReportContent = !reportSummary.trim() && !reportAnalysis.trim() && deliverables.length === 0;
   const status = closureVerified ? "verified" :
     missionCompleted ? "incomplete" :
     noReportContent ? "not_started" :
@@ -186,8 +191,8 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
       updatedAt: mission.updated_at ?? null, dueAt: mission.due_at ?? null,
       traceId: input.traceId ?? null
     },
-    executiveSummary: text(result.summary),
-    analysis: text(result.analysis),
+    executiveSummary: reportSummary,
+    analysis: reportAnalysis,
     deliverables,
     taskResults,
     compliance,
