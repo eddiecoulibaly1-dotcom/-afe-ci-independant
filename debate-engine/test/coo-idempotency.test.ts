@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { cooIdempotencyKey, validateUniqueCooTaskResults, assertCooPublicationFence } from "../src/coo-idempotency.js";
 
 test("E13.4 stable logical idempotency key is deterministic",()=>{
@@ -37,4 +38,16 @@ test("E13.4 publication fence rejects stale or foreign claims",()=>{
  assert.doesNotThrow(()=>assertCooPublicationFence(claim,{missionId:"m1",workspaceId:"w1",leaseToken:"lease-current"}));
  assert.throws(()=>assertCooPublicationFence(claim,{missionId:"m1",workspaceId:"w1",leaseToken:"lease-old"}),/fence mismatch/);
  assert.throws(()=>assertCooPublicationFence(claim,{missionId:"m1",workspaceId:"w2",leaseToken:"lease-current"}),/fence mismatch/);
+});
+
+
+test("E13.4 closure route invokes duplicate guard before completed-result matching", async () => {
+ const source = await readFile(new URL("../src/coo-platform.ts", import.meta.url), "utf8");
+ const start = source.indexOf('if (action === "accept_closure")');
+ assert.notEqual(start, -1, "accept_closure route must exist");
+ const closure = source.slice(start, start + 2200);
+ const guard = closure.indexOf("validateUniqueCooTaskResults(taskResults)");
+ const completed = closure.indexOf("const completed = taskResults.filter");
+ assert.ok(guard >= 0, "closure must invoke the unique task-result guard");
+ assert.ok(completed > guard, "duplicate guard must run before matching completed results");
 });
