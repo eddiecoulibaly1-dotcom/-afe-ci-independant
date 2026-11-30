@@ -70,7 +70,10 @@ test("E14.08: page size and page count stay inside configured hard bounds", asyn
 });
 
 test("E14.08: failed evidence fetch rejects the scan instead of silently reporting clean", async () => {
-  await assert.rejects(() => fetchBoundedLeaseRecoveryEvidence(async () => { throw new Error("read failed"); }), /read failed/);
+  await assert.rejects(
+    () => fetchBoundedLeaseRecoveryEvidence(async () => { throw new Error("read failed"); }),
+    /COO recovery evidence scan events offset 0: fetch_failed/,
+  );
 });
 
 test("E14.08: fetch helper builds read-only GET query paths and no mutation verbs", async () => {
