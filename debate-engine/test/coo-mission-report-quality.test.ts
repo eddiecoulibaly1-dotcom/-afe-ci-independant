@@ -94,3 +94,17 @@ test("normal substantive test report text is not treated as placeholder",()=>{
  const q=evaluateCooMissionReportQuality({...good,deliverables:["Rapport détaillé des tests de résistance avec résultats et conclusions."],taskResults:[{...good.taskResults[0],deliverable:"Rapport détaillé des tests de résistance avec résultats et conclusions."}]});
  assert.equal(q.blockingIssues.some(x=>x.code==="deliverable_placeholder"||x.code==="task_done_deliverable_placeholder"),false);
 });
+
+test("completed mission without submission provenance is blocked",()=>{
+ const q=evaluateCooMissionReportQuality({...good,submissionEventPresent:false,missionCompleted:true});
+ assert.ok(q.blockingIssues.some(x=>x.code==="submission_provenance_missing"));
+});
+test("submission payload divergence blocks completed mission quality",()=>{
+ const q=evaluateCooMissionReportQuality({...good,submissionEventPresent:true,missionCompleted:true,submissionConsistencyIssues:["deliverables","task_results"]});
+ assert.ok(q.blockingIssues.some(x=>x.code==="submission_payload_mismatch"));
+});
+test("active mission missing submission provenance remains a warning",()=>{
+ const q=evaluateCooMissionReportQuality({...good,submissionEventPresent:false,missionCompleted:false});
+ assert.equal(q.blockingIssues.some(x=>x.code==="submission_provenance_missing"),false);
+ assert.ok(q.warnings.some(x=>x.code==="submission_provenance_missing"));
+});

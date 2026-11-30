@@ -10,6 +10,8 @@ export type CooMissionReportQualityInput = {
   operationalTasks?: Array<{ id: string; status?: string }>;
   complianceComplete?: boolean;
   submissionEventPresent?: boolean;
+  missionCompleted?: boolean;
+  submissionConsistencyIssues?: string[];
 };
 export type CooMissionReportQualityIssue = {
   code: string;
@@ -84,7 +86,8 @@ export function evaluateCooMissionReportQuality(input:CooMissionReportQualityInp
   if(!risks.length)add(issues,"risks_section_empty","warning","Aucune section de risques renseignée; l’absence ne vaut pas absence de risque.");
   if(!assumptions.length)add(issues,"assumptions_section_empty","warning","Aucune hypothèse renseignée.");
   if(!recommendations.length)add(issues,"recommendations_section_empty","warning","Aucune recommandation/prochaine étape renseignée.");
-  if(!input.submissionEventPresent)add(issues,"submission_provenance_missing","warning","Événement de soumission/provenance manquant.");
+  if(!input.submissionEventPresent)add(issues,"submission_provenance_missing",input.missionCompleted?"blocking":"warning","Événement de soumission/provenance manquant.");
+  if((input.submissionConsistencyIssues??[]).length)add(issues,"submission_payload_mismatch",input.missionCompleted?"blocking":"warning","Le rapport de mission et l’événement de soumission divergent sur : "+(input.submissionConsistencyIssues??[]).join(", ")+".");
   const blockingCount=issues.filter(item=>item.severity==="blocking").length;
   const warningCount=issues.filter(item=>item.severity==="warning").length;
   const noContent=!summary.trim()&&!analysis.trim()&&!deliverables.length;
