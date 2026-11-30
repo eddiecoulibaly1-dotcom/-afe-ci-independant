@@ -105,6 +105,7 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   };
   const status = !result.summary && !result.analysis && deliverables.length === 0 ? "not_started" :
     closureVerified ? "verified" :
+    missionCompleted ? "incomplete" :
     reviewAccepted ? "reviewed" :
     text(result.summary).trim().length >= 20 && deliverables.length > 0 ? "submitted" : "incomplete";
   return {
