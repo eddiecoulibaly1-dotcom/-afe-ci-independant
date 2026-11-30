@@ -107,7 +107,8 @@ test("worker retry paths cannot overwrite a mission paused by dependency control
  const source=await readFile(workerUrl,"utf8");
  assert.ok(source.includes("&status=eq.running&select=attempt_count,max_attempts"));
  assert.ok(source.includes("&status=eq.running&lease_expires_at=gt."));
- assert.match(source,/if\(!saved\.length\)return false/);
+ assert.ok(source.includes("rpc/record_afe_agent_mission_retry_transition_atomic"));
+ assert.match(source,/if\(!transition\?\.committed\)/);
 });
 
 test("COO supervision exposes workspace-scoped worker and dependency health",async()=>{
@@ -142,7 +143,8 @@ test("worker heartbeat history is durable, server-only and records idle cron tic
 
 test("worker task and final mission writes are fenced by an unexpired running lease",async()=>{
  const worker=await readFile(workerUrl,"utf8");
- assert.ok((worker.match(/&status=eq\.running&lease_expires_at=gt\./g)||[]).length>=5);
+ assert.ok((worker.match(/&status=eq\.running&lease_expires_at=gt\./g)||[]).length>=3);
+ assert.equal((worker.match(/rpc\/record_afe_agent_mission_retry_transition_atomic/g)||[]).length,2);
  assert.match(worker,/validateMissionDeliverables\(output\);await heartbeat\.assertOwned\(\);assertCooPublicationFence\(claim,/);
 });
 

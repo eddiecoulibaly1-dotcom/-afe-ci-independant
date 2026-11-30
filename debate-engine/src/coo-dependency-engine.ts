@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
+import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
 import { callModel } from "./providers.js";
 import {
   escalationLevel, isEscalationIncrease, validateProposedRelation,
@@ -485,6 +486,10 @@ export async function handleCooDependencyWorker(req: IncomingMessage, res: Serve
   const valid = !!expected && !!supplied && Buffer.byteLength(supplied) === Buffer.byteLength(expected) &&
     timingSafeEqual(Buffer.from(supplied), Buffer.from(expected));
   if (!valid) { send(res, 401, { error: "Unauthorized" }); return true; }
+  if (!isCooWorkerExecutionAllowed(process.env.VERCEL_ENV, process.env.COO_PREVIEW_DB_ISOLATED)) {
+    send(res, 503, { error: "COO dependency worker disabled: Preview DB isolation is not confirmed.", code: "PREVIEW_DATABASE_ISOLATION_REQUIRED" });
+    return true;
+  }
   try {
     const policies = await db<any[]>("afe_coo_escalation_policies?enabled=eq.true");
     let escalated = 0, resolved = 0, checked = 0;
