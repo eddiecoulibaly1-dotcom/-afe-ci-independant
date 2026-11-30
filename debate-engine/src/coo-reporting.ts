@@ -253,12 +253,7 @@ export function buildCooDataQuality(
     const linked = tasksByMission.get(m.id) ?? [];
     return { id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée", issue: getMissionClosureIntegrityIssue(m, linked), linkedTaskCount: linked.length };
   });
-  if (activeTasks.length > 0) {
-    const progressSummary = "Progression des tâches : " + completedTaskCount + "/" + activeTasks.length + " achevée(s), " + openTaskCount + " ouverte(s) (taux d'achèvement : " + taskCompletionRate + " %).";
-    findings.push(completedTaskCount === 0
-      ? "Aucune tâche opérationnelle achevée : " + openTaskCount + " tâche(s) active(s) restent ouvertes (taux d'achèvement : 0 %). " + progressSummary
-      : progressSummary);
-  }
+  if (activeTasks.length > 0 && completedTaskCount === 0) findings.push("Aucune tâche opérationnelle achevée : " + openTaskCount + " tâche(s) active(s) restent ouvertes (taux d'achèvement : 0 %).");
   if (completedWithoutTasks.length) findings.push(completedWithoutTasks.length + " mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée par le registre des tâches.");
   if (completedWithIncompleteTasks.length) findings.push(completedWithIncompleteTasks.length + " mission(s) terminée(s) possèdent des tâches non terminées : clôture incohérente.");
   if (completedWithoutEvidence.length) findings.push(completedWithoutEvidence.length + " mission(s) terminée(s) ont toutes leurs tâches marquées terminées, mais les livrables de tâches ne sont pas entièrement enregistrés ou vérifiables.");
