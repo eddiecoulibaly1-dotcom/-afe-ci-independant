@@ -21,10 +21,10 @@ test("E14.17: paginated scan suppresses findings on incomplete source and is wor
   const start = worker.indexOf("async function inspectRetryTransitionAuditGaps");
   const end = worker.indexOf("async function inspectLeaseRecoveryState", start);
   const scan = worker.slice(start, end);
-  assert.match(scan, /const incomplete=.*findings:\\[\\],incomplete:true,sources:\\[source\\]/);
-  assert.match(scan, /return incomplete\\("intents","row_limit_reached"\\)/);
-  assert.match(scan, /return incomplete\\("related_events","row_limit_reached"\\)/);
-  assert.match(scan, /return incomplete\\("missions","row_limit_reached"\\)/);
+  assert.ok(scan.includes("const incomplete=(source:RetryAuditQuerySource,reason:string)=>({findings:[],incomplete:true,sources:[source]"));
+  assert.ok(scan.includes('return incomplete("intents","row_limit_reached")'));
+  assert.ok(scan.includes('return incomplete("related_events","row_limit_reached")'));
+  assert.ok(scan.includes('return incomplete("missions","row_limit_reached")'));
   assert.match(scan, /workspace_id===intentEvent\.workspace_id&&e\.mission_id===intentEvent\.mission_id/);
   assert.doesNotMatch(scan, /method:"POST"|method:"PATCH"/);
   const handler = worker.indexOf("export async function handleAgentWorker");
