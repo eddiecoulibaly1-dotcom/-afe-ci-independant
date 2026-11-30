@@ -85,6 +85,34 @@ function validateRetryIntentEvidence(
     (payload.retryable === false || (payload.attempt as number) >= (payload.maxAttempts as number));
 }
 
+function validateRelatedRetryEventEvidence(row: any): boolean {
+  if (!isRecord(row) || typeof row.id !== "string" || !row.id.trim()) return false;
+  if (typeof row.workspace_id !== "string" || !row.workspace_id.trim()) return false;
+  if (typeof row.mission_id !== "string" || !row.mission_id.trim()) return false;
+  if (typeof row.event_type !== "string" || !FINAL_EVENT_TYPES.has(row.event_type) && row.event_type !== "mission.retry_transition_aborted") return false;
+  if (!isRecord(row.payload)) return false;
+  const transitionId = row.payload.transitionId;
+  return transitionId === undefined || typeof transitionId === "string" && transitionId.length >= 8;
+}
+
+function validateMissionStateEvidence(rows: any[]): boolean {
+  const signatures = new Map<string, string>();
+  for (const row of rows) {
+    if (!isRecord(row) || typeof row.id !== "string" || !row.id.trim()) return false;
+    if (typeof row.workspace_id !== "string" || !row.workspace_id.trim()) return false;
+    if (typeof row.status !== "string" || !row.status.trim()) return false;
+    if (typeof row.attempt_count !== "number" || !Number.isInteger(row.attempt_count) || row.attempt_count < 0) return false;
+    if (row.failure_code !== null && typeof row.failure_code !== "string") return false;
+    if (row.run_after !== null && (typeof row.run_after !== "string" || !Number.isFinite(Date.parse(row.run_after)))) return false;
+    const signature = JSON.stringify([row.status, row.attempt_count, row.failure_code, row.run_after]);
+    const key = JSON.stringify([row.workspace_id, row.id]);
+    const previous = signatures.get(key);
+    if (previous !== undefined && previous !== signature) return false;
+    signatures.set(key, signature);
+  }
+  return true;
+}
+
 function retryIntentSignature(row: any): string {
   const payload = row.payload;
   return JSON.stringify([
@@ -195,6 +223,8 @@ export async function scanRetryTransitionAuditGaps(
     }
   }
 
+  if (!relatedEvents.every(validateRelatedRetryEventEvidence)) return incomplete("related_events", "invalid_evidence");
+
   const missionRows: any[] = [];
   for (const workspaceChunk of workspaceChunks) {
     for (const missionChunk of missionChunks) {
@@ -216,6 +246,8 @@ export async function scanRetryTransitionAuditGaps(
       if (!page.complete || bound.incomplete) return incomplete("missions", "row_limit_reached");
     }
   }
+
+  if (!validateMissionStateEvidence(missionRows)) return incomplete("missions", "invalid_evidence");
 
   const finalTypes = new Set([
     "mission.retry_scheduled", "mission.failed", "mission.deliberation_incomplete",
