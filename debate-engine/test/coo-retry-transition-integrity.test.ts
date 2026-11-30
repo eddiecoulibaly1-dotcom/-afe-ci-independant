@@ -68,6 +68,7 @@ test("retry audit scanner is read-only, bounded and runs only after the worker i
   assert.ok(scanStart >= 0 && scanEnd > scanStart);
   assert.match(scan, /created_at=gte/);
   assert.match(scan, /limit=50/);
+  assert.match(scan, /seenTransitions=new Set/);
   assert.match(scan, /mission\.retry_transition_aborted/);
   assert.doesNotMatch(scan, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
   const handlerStart = worker.indexOf("export async function handleAgentWorker");
