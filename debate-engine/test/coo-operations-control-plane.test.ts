@@ -312,7 +312,7 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
 test("COO report regeneration preserves archived snapshots and uses exact period idempotency", async () => {
   const source = await readFile(platformUrl, "utf8");
   assert.ok(source.includes("buildCooReportIdempotencyKey(reportType, periodStart, periodEnd)"));
-  assert.ok(source.includes("schemaVersion: 3"));
+  assert.ok(source.includes("schemaVersion: 4"));
   assert.equal(source.includes("Rebuild an existing period report with the corrected reconciliation logic"), false);
   assert.equal(source.includes("report_content: reportContent, period_start: periodStart, period_end: periodEnd, generated_by:"), false);
 });
@@ -547,4 +547,15 @@ test("COO alert reopening invalidates stale closure evidence so a fresh proof is
   const source = await readFile(platformUrl, "utf8");
   assert.match(source, /evidence_reference: "", resolution_summary: "", verification_note: ""/);
   assert.match(source, /patch\.evidence_reference = ""; patch\.resolution_summary = ""; patch\.verification_note = ""/);
+});
+
+
+test("completed missions without verified task evidence generate critical closure-integrity alerts", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  const reporting = await readFile(reportingUrl, "utf8");
+  assert.match(reporting, /export function getMissionClosureIntegrityIssue/);
+  assert.match(source, /mission-unverified-closure:/);
+  assert.match(source, /mission_unverified_closure/);
+  assert.match(source, /alert\.alert_type === "mission_unverified_closure"/);
+  assert.match(source, /isMissionClosureVerified\(m, tasksByMission\.get\(m\.id\) \?\? \[\]\)/);
 });
