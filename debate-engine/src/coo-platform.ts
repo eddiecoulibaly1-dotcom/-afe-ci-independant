@@ -249,7 +249,7 @@ async function upsertAlert(workspaceId: string, alert: { key: string; type: stri
       })
     });
     await appendAlertEvent(workspaceId, found[0].id, null, "condition_reappeared", { alert_type: alert.type, message: "La condition déclenchante est réapparue après clôture." });
-  } else {
+  } else if (found[0].severity !== alert.severity || found[0].title !== alert.title || found[0].description !== alert.description) {
     const refreshedAt = nowIso();
     await db("afe_coo_alerts?id=eq." + enc(found[0].id) + "&workspace_id=eq." + enc(workspaceId), {
       method: "PATCH", headers: { Prefer: "return=minimal" },
