@@ -7,9 +7,9 @@ export type RetryAuditScanCounts = {
 };
 
 export const RETRY_AUDIT_SCAN_LIMITS: RetryAuditScanCounts = {
-  intents: 50,
-  relatedEvents: 250,
-  missions: 100,
+  intents: 250,
+  relatedEvents: 1000,
+  missions: 500,
 };
 
 export function detectRetryAuditScanTruncation(

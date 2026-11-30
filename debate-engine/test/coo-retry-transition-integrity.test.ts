@@ -63,25 +63,31 @@ test("terminal failures use a past schedule and queued retries have a scheduling
   assert.match(incomplete, /scheduledDelay=Math\.max\(delay,5\)/);
 });
 
-test("retry audit scanner is read-only, bounded and runs only after the worker isolation gate", async () => {
+test("retry audit scanner paginates bounded sources and remains read-only behind isolation gate", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   const scanStart = worker.indexOf("async function inspectRetryTransitionAuditGaps");
-  const scanEnd = worker.indexOf("export async function handleAgentWorker", scanStart);
+  const scanEnd = worker.indexOf("async function inspectLeaseRecoveryState", scanStart);
   const scan = worker.slice(scanStart, scanEnd);
   assert.ok(scanStart >= 0 && scanEnd > scanStart);
   assert.match(scan, /created_at=gte/);
-  assert.match(scan, /limit=50/);
-  assert.match(scan, /limit=250/);
-  assert.match(scan, /limit=100/);
-  assert.match(scan, /detectRetryAuditScanTruncation/);
-  assert.match(scan, /if\(intentBound.incomplete\)return \{findings:\[\],incomplete:true/);
-  assert.match(scan, /if\(relatedBound.incomplete\)return \{findings:\[\],incomplete:true/);
-  assert.match(scan, /if\(missionBound.incomplete\)return \{findings:\[\],incomplete:true/);
-  assert.match(worker, /COO_RETRY_AUDIT_SCAN_INCOMPLETE/);
-  assert.match(scan, /limit=50/);
+  assert.match(scan, /created_at=lte/);
+  assert.match(scan, /fetchBoundedPages/);
+  assert.match(scan, /RETRY_AUDIT_SCAN_PAGE_SIZES/);
+  assert.match(scan, /RETRY_AUDIT_SCAN_MAX_ROWS/);
+  assert.match(scan, /order=created_at.desc,id.desc/);
+  assert.match(scan, /order=created_at.asc,id.asc/);
+  assert.match(scan, /order=id.asc/);
+  assert.match(scan, /missionChunks/);
+  assert.match(scan, /workspaceChunks/);
+  assert.match(scan, /if\(!intentScan.complete\|\|intentBound.incomplete\)return \{findings:\[\],incomplete:true/);
+  assert.match(scan, /if\(!page.complete\|\|relatedBound.incomplete\)return \{findings:\[\],incomplete:true/);
+  assert.match(scan, /if\(!page.complete\|\|missionBound.incomplete\)return \{findings:\[\],incomplete:true/);
   assert.match(scan, /seenTransitions=new Set/);
-  assert.match(scan, /mission\.retry_transition_aborted/);
+  assert.match(scan, /mission.retry_transition_aborted/);
   assert.doesNotMatch(scan, /method:"POST"|method:"PATCH"|dispatch_afe_agent_messages|reap_expired_afe_agent_mission_leases/);
+  assert.match(worker, /Range-Unit/);
+  assert.match(worker, /"Range":offset\+"-"\+end/);
+  assert.match(worker, /COO_RETRY_AUDIT_SCAN_INCOMPLETE/);
   const handlerStart = worker.indexOf("export async function handleAgentWorker");
   const gate = worker.indexOf("isCooWorkerExecutionAllowed(process.env.VERCEL_ENV,process.env.COO_PREVIEW_DB_ISOLATED)", handlerStart);
   const scanCall = worker.indexOf("const auditScan=await inspectRetryTransitionAuditGaps()", handlerStart);
