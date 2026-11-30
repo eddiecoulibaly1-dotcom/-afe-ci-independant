@@ -19,6 +19,7 @@ on:
       - fix/coo-retry-audit-pagination-e14-17
       - fix/coo-retry-audit-query-budget-e14-18
       - fix/coo-retry-audit-scanner-adapter-e14-19
+      - test/coo-retry-audit-row-cap-boundaries-e14-20
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -36,6 +37,7 @@ on:
       - fix/coo-retry-audit-scan-completeness-e14-16
       - fix/coo-retry-audit-pagination-e14-17
       - fix/coo-retry-audit-query-budget-e14-18
+      - fix/coo-retry-audit-scanner-adapter-e14-19
   workflow_dispatch:
 
 permissions:

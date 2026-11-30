@@ -119,3 +119,57 @@ test("E14.19: query-budget exhaustion across sources fails closed and stops the 
   assert.deepEqual(calls, ["intents", "related_events"]);
   assert.deepEqual(result.queryStats.bySource, { intents: 1, related_events: 1, missions: 0 });
 });
+
+
+test("E14.20: exact intent row cap suppresses findings and marks scan incomplete", async () => {
+  const intents = Array.from({ length: 250 }, (_, index) => makeIntent("tx-intent-cap-" + index));
+  const calls: string[] = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents, related_events: [], missions: missionState }, source => calls.push(source)),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["intents"]);
+  assert.equal(result.failureCode, "row_limit_reached");
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(calls, ["intents", "intents", "intents", "intents", "intents"]);
+  assert.equal(result.queryStats.bySource.intents, 5);
+});
+
+test("E14.20: exact related-event row cap suppresses findings before mission reads", async () => {
+  const relatedEvents = Array.from({ length: 1000 }, (_, index) => ({
+    id: "event-" + index,
+    workspace_id: workspaceId,
+    mission_id: missionId,
+    event_type: "mission.retry_scheduled",
+    payload: { transitionId: "tx-related-cap-" + index },
+  }));
+  const calls: string[] = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("tx-related-cap")], related_events: relatedEvents, missions: missionState }, source => calls.push(source)),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["related_events"]);
+  assert.equal(result.failureCode, "row_limit_reached");
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(calls, ["intents", ...Array(10).fill("related_events")]);
+  assert.equal(result.queryStats.bySource.related_events, 10);
+  assert.equal(result.queryStats.total, 11);
+});
+
+test("E14.20: exact mission row cap suppresses findings after bounded related-event read", async () => {
+  const missions = Array.from({ length: 500 }, (_, index) => ({ ...missionState[0], id: missionId + "-" + index }));
+  const calls: string[] = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("tx-mission-cap")], related_events: [], missions }, source => calls.push(source)),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["missions"]);
+  assert.equal(result.failureCode, "row_limit_reached");
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(calls, ["intents", "related_events", ...Array(5).fill("missions")]);
+  assert.equal(result.queryStats.bySource.missions, 5);
+  assert.equal(result.queryStats.total, 7);
+});
