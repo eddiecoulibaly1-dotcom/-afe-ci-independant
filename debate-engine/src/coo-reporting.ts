@@ -88,14 +88,17 @@ export function buildCooMissionIntegrityMetrics(missions: ReportingMission[], ta
   for (const mission of missions) {
     const results = Array.isArray(mission.result?.task_results) ? mission.result.task_results : [];
     const resultById = new Map<string, typeof results[number]>();
+    const duplicateResultIds = new Set<string>();
     for (const result of results) {
-      if (typeof result.taskId === "string" && !resultById.has(result.taskId)) resultById.set(result.taskId, result);
+      if (typeof result.taskId !== "string") continue;
+      if (resultById.has(result.taskId)) duplicateResultIds.add(result.taskId);
+      else resultById.set(result.taskId, result);
     }
     const reviewAccepted = hasAcceptedIndependentReview(mission);
     for (const task of tasksByMission.get(mission.id) ?? []) {
       if (task.status !== "done") continue;
       const evidence = resultById.get(task.id);
-      if (evidence?.status === "done" && Number(evidence.progressPercent) === 100 &&
+      if (!duplicateResultIds.has(task.id) && evidence?.status === "done" && Number(evidence.progressPercent) === 100 &&
           typeof evidence.deliverable === "string" && evidence.deliverable.trim().length >= 20) {
         evidenceCompleteTaskIds.add(task.id);
         if (reviewAccepted) independentlyReviewedTaskIds.add(task.id);
@@ -292,7 +295,7 @@ export function buildCooReportIdempotencyKey(reportType: string, periodStart: st
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
     throw new Error("Invalid reporting period");
   }
-  return reportType + ":v4:" + startMs + ":" + endMs;
+  return reportType + ":v5:" + startMs + ":" + endMs;
 }
 export function resolveTaskDepartmentId(
   task: { department_id?: string | null },
