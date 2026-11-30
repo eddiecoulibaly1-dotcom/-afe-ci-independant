@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, resolveTaskDepartmentId } from "../src/coo-reporting.js";
+import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId } from "../src/coo-reporting.js";
 
 test("a task inherits the effective department resolved for its mission", () => {
   assert.equal(resolveTaskDepartmentId({}, { effective_department_id: "dept-inferred" }), "dept-inferred");
@@ -202,3 +202,74 @@ test("reconciliation identifies missions assigned to department IDs absent from 
   assert.ok(result.findings.some(x => x.includes("direction absente du référentiel")));
 });
 
+
+
+test("decision report includes mission-level summary, analysis, deliverables and task evidence without fabricating projections", () => {
+  const report = buildCooDecisionSections(
+    [{
+      id: "mission-1", status: "completed", title: "Étude de faisabilité", department_name: "Direction financière",
+      result: {
+        summary: "Résumé de l'étude et de ses principales conclusions.",
+        analysis: "Analyse détaillée des hypothèses et risques financiers.",
+        deliverables: ["Note finale de faisabilité avec limites explicites."],
+        task_results: [
+          { taskId: "task-1", status: "done", progressPercent: 100, deliverable: "Prévision de trésorerie : encaissements et décaissements estimés sur trois mois, sous hypothèses." },
+          { taskId: "task-2", status: "done", progressPercent: 100, deliverable: "Projection prudente et scénario optimiste, hypothèses de volume à confirmer." }
+        ]
+      }
+    }],
+    [{ id: "task-1", mission_id: "mission-1", status: "done" }, { id: "task-2", mission_id: "mission-1", status: "done" }]
+  );
+  assert.equal(report.analysisPerformed.length, 4);
+  assert.equal(report.cashflow.length, 1);
+  assert.equal(report.projections.length, 1);
+  assert.equal(report.cashflowPlan.structuredPlanValidated, false);
+  assert.equal(report.projectionPlan.validated, false);
+  assert.equal(report.decisionReadiness.status, "incomplete");
+  assert.ok(report.cashflowPlan.requiredInputs.some(x => x.includes("Solde de trésorerie initial")));
+  assert.ok(report.projectionPlan.requiredInputs.some(x => x.includes("Scénarios prudent")));
+});
+
+test("decision report clearly identifies missing finance and projections and highlights risk signals", () => {
+  const report = buildCooDecisionSections(
+    [{ id: "mission-2", status: "running", title: "Mission opérationnelle", result: { analysis: "Analyse des options sans données financières chiffrées." } }],
+    [
+      { id: "blocked-1", mission_id: "mission-2", status: "blocked", title: "Accès aux données", blocked_reason: "Accès fournisseur non reçu", department_name: "Direction opérations" },
+      { id: "late-1", mission_id: "mission-2", status: "todo", title: "Échéance dépassée", due_at: "2020-01-01T00:00:00.000Z" }
+    ],
+    [{ id: "approval-1", mission_id: "mission-2", action_key: "approve-budget", risk_level: "high" }],
+    [{ severity: "critical", title: "Blocage critique", description: "Dépendance majeure" }],
+    [{ id: "mission-2", title: "Mission opérationnelle", status: "running", department_name: "Direction opérations" }]
+  );
+  assert.equal(report.cashflow.length, 0);
+  assert.equal(report.projections.length, 0);
+  assert.equal(report.cashflowPlan.status, "missing");
+  assert.equal(report.projectionPlan.status, "missing");
+  assert.equal(report.riskZones.blockedTasks.length, 1);
+  assert.equal(report.riskZones.overdueTasks.length, 1);
+  assert.equal(report.riskZones.alerts.length, 1);
+  assert.equal(report.decisionReadiness.pendingHumanApprovalCount, 1);
+  assert.equal(report.decisionReadiness.criticalAlertCount, 1);
+  assert.equal(report.decisionReadiness.status, "incomplete");
+  assert.ok(report.recommendations.some(x => x.includes("plan de trésorerie chiffré")));
+});
+
+test("decision report readiness is never certified from narrative financial and projection mentions alone", () => {
+  const report = buildCooDecisionSections(
+    [{ id: "mission-3", status: "running", title: "Mission narrative", result: { deliverables: ["Budget indicatif et prévisionnel; scénarios envisagés, sans rapprochement chiffré ni validation."] } }],
+    []
+  );
+  assert.ok(report.cashflow.length > 0);
+  assert.ok(report.projections.length > 0);
+  assert.equal(report.cashflowPlan.structuredPlanValidated, false);
+  assert.equal(report.projectionPlan.validated, false);
+  assert.equal(report.decisionReadiness.status, "incomplete");
+});
+
+test("decision report evidence de-duplicates identical source text within the same mission", () => {
+  const report = buildCooDecisionSections(
+    [{ id: "mission-4", status: "running", title: "Mission duplicata", result: { summary: "Même contenu.", deliverables: ["Même contenu."] } }],
+    []
+  );
+  assert.equal(report.analysisPerformed.length, 1);
+});
