@@ -11,6 +11,7 @@ function makeIntent(transitionId: string) {
     id: "intent-" + transitionId,
     workspace_id: workspaceId,
     mission_id: missionId,
+    created_at: "2026-11-30T15:00:00.000Z",
     payload: {
       transitionId,
       attempt: 3,
