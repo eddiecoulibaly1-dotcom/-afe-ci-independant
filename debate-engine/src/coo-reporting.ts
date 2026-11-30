@@ -85,7 +85,8 @@ export function buildCooDecisionSections(
     evidence: projectionEvidence,
     requiredInputs: ["Horizon de projection", "Hypothèses et sources", "Scénarios prudent, central et optimiste", "Sensibilités et principaux écarts", "Risques de réalisation"]
   };
-  const readinessStatus = financialEvidence.length > 0 && projectionEvidence.length > 0 && blockedTasks.length === 0 && overdueTasks.length === 0 && pendingApprovals.length === 0 && criticalAlerts.length === 0 ? "review-ready" : "incomplete";
+  // Narrative evidence is not enough to certify a decision-ready financial dossier.
+  const readinessStatus = cashflowPlan.structuredPlanValidated && projectionPlan.validated && blockedTasks.length === 0 && overdueTasks.length === 0 && pendingApprovals.length === 0 && criticalAlerts.length === 0 ? "review-ready" : "incomplete";
   return {
     analysisPerformed: uniqueEvidence,
     projections: projectionEvidence,
