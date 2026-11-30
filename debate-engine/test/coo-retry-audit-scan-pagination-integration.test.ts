@@ -12,6 +12,8 @@ test("E14.17: worker uses PostgREST Range pagination for the retry audit scan", 
   assert.match(worker, /pageSize:RETRY_AUDIT_SCAN_PAGE_SIZES\.missions/);
   assert.match(worker, /maxRows:RETRY_AUDIT_SCAN_MAX_ROWS\.intents/);
   assert.match(worker, /maxRows:remaining/);
+  assert.match(worker, /created_at=lte/);
+  assert.match(worker, /scanUpperBound/);
 });
 
 test("E14.17: paginated scan suppresses findings on incomplete source and is worker-gated", async () => {
