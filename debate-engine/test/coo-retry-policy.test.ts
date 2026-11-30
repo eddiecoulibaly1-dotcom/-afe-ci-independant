@@ -59,7 +59,7 @@ test("E13.3 worker applies classified failures, max-attempt ceilings, and bounde
   assert.match(worker,/terminal=attempt>=maxAttempts/);
   assert.match(worker,/finalEventType=terminal\?"mission\.failed":"mission\.retry_scheduled"/);
   assert.match(worker,/finalEventType=terminal\?"mission\.failed":"mission\.deliberation_incomplete"/);
-  assert.match(worker,/ensureRetryTransitionEvent\(claim,finalEventType/);
+  assert.match(worker,/rpc\/record_afe_agent_mission_retry_transition_atomic/);\n  assert.match(worker,/ensureRetryTransitionEvent\(claim,\"mission.retry_transition_intent\"/);\n  assert.match(worker,/if\(!transition\?\.committed\)/);
 });
 
 
