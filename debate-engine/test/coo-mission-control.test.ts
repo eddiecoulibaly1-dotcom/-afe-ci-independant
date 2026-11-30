@@ -49,7 +49,7 @@ test("COO closure requires an accepted independent review and complete operation
 });
 
 test("mission execution timeline is correlated, chronological, and includes human task/mission updates", () => {
-  assert.match(coo, /traceId: clean\(missionContext\.traceId, 128\) \|\| randomUUID\(\)/);
+  assert.match(coo, /const traceId = clean\(missionContext\.traceId, 128\) \|\| randomUUID\(\)/);
   assert.match(coo, /event_type: "coo\.task\.created"/);
   assert.match(coo, /event_type: "coo\.task\.updated"/);
   assert.match(coo, /event_type: "coo\.mission\.updated"/);
