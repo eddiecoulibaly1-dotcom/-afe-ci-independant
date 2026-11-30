@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { scanRetryTransitionAuditGaps, type RetryAuditPageFetcher } from "../src/autonomous-agents/retry-audit-scan.js";
+
+const workspaceId = "workspace-test";
+const missionId = "mission-test";
+const plannedRunAfter = "2026-11-30T14:01:00.000Z";
+
+function makeIntent(transitionId: string) {
+  return {
+    id: "intent-" + transitionId,
+    workspace_id: workspaceId,
+    mission_id: missionId,
+    payload: {
+      transitionId,
+      attempt: 3,
+      maxAttempts: 5,
+      plannedStatus: "queued",
+      plannedRunAfter,
+      failureCode: "TIMEOUT",
+      finalEventType: "mission.retry_scheduled",
+      retryable: true,
+    },
+  };
+}
+
+const missionState = [{
+  id: missionId,
+  workspace_id: workspaceId,
+  status: "queued",
+  attempt_count: 3,
+  failure_code: "TIMEOUT",
+  run_after: plannedRunAfter,
+}];
+
+function fakeFetcher(rows: {
+  intents: any[];
+  related_events: any[];
+  missions: any[];
+}, onCall?: (source: string, offset: number, limit: number) => void): RetryAuditPageFetcher {
+  return async (_path, offset, limit, source) => {
+    onCall?.(source, offset, limit);
+    return rows[source].slice(offset, offset + limit);
+  };
+}
+
+test("E14.19: scanner is directly testable and paginates injected page sources", async () => {
+  const intents = [makeIntent("tx-1"), makeIntent("tx-2"), makeIntent("tx-3")];
+  const calls: Array<{ source: string; offset: number; limit: number }> = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents, related_events: [], missions: missionState }, (source, offset, limit) => calls.push({ source, offset, limit })),
+    { now: new Date("2026-11-30T15:00:00.000Z"), pageSizes: { intents: 2 }, maxRows: { intents: 5 } },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 3);
+  assert.deepEqual(calls.slice(0, 2), [
+    { source: "intents", offset: 0, limit: 2 },
+    { source: "intents", offset: 2, limit: 2 },
+  ]);
+  assert.equal(result.queryStats.bySource.intents, 2);
+  assert.equal(result.queryStats.bySource.related_events, 1);
+  assert.equal(result.queryStats.bySource.missions, 1);
+  assert.equal(result.queryStats.total, 4);
+  assert.ok(result.durationMs >= 0);
+});
+
+test("E14.19: matching final retry audit event suppresses an audit-gap finding", async () => {
+  const intent = makeIntent("tx-final");
+  const finalEvent = {
+    id: "final-1",
+    workspace_id: workspaceId,
+    mission_id: missionId,
+    event_type: "mission.retry_scheduled",
+    payload: { transitionId: "tx-final" },
+  };
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [intent], related_events: [finalEvent], missions: missionState }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 0);
+});
+
+test("E14.19: missing final audit event remains a finding when mission state confirms commit", async () => {
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("tx-gap")], related_events: [], missions: missionState }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].transitionId, "tx-gap");
+  assert.equal(result.findings[0].state, "committed");
+});
+
+test("E14.19: upstream page failure suppresses all findings and exposes only a fixed code", async () => {
+  const fetcher: RetryAuditPageFetcher = async (_path, _offset, _limit, source) => {
+    if (source === "related_events") throw new Error("sensitive upstream detail");
+    if (source === "intents") return [makeIntent("tx-error")];
+    return missionState;
+  };
+  const result = await scanRetryTransitionAuditGaps(fetcher, { now: new Date("2026-11-30T15:00:00.000Z") });
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["related_events"]);
+  assert.equal(result.failureCode, "query_failed");
+  assert.equal(result.findings.length, 0);
+  assert.equal(result.queryStats.total, 2);
+});
+
+test("E14.19: query-budget exhaustion across sources fails closed and stops the fetcher", async () => {
+  const calls: string[] = [];
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [makeIntent("tx-budget")], related_events: [], missions: missionState }, source => calls.push(source)),
+    { now: new Date("2026-11-30T15:00:00.000Z"), queryBudgetLimit: 2 },
+  );
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.sources, ["missions"]);
+  assert.equal(result.failureCode, "query_budget_exhausted");
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(calls, ["intents", "related_events"]);
+  assert.deepEqual(result.queryStats.bySource, { intents: 1, related_events: 1, missions: 0 });
+});
