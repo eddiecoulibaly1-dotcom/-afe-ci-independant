@@ -31,6 +31,9 @@ test("HTTP status detection ignores unrelated three-digit IDs but accepts labell
   assert.equal(classifyRetryFailure(new Error("503 upstream unavailable")).code, "REMOTE_SERVER_ERROR");
   assert.equal(classifyRetryFailure(new Error("request id 503: unexpected payload")).code, "UNCLASSIFIED_TRANSIENT");
   assert.equal(classifyRetryFailure(new Error("request id 401: unexpected payload")).retryable, true);
+  assert.equal(classifyRetryFailure(new Error("mission status: completed, task id 503")).code, "UNCLASSIFIED_TRANSIENT");
+  assert.equal(classifyRetryFailure(new Error("status code: 503")).code, "REMOTE_SERVER_ERROR");
+  assert.equal(classifyRetryFailure(new Error("Supabase error 503: unavailable")).code, "REMOTE_SERVER_ERROR");
   assert.equal(classifyRetryFailure(new Error("HTTP 401: unauthorized")).retryable, false);
 });
 
