@@ -651,3 +651,17 @@ test("COO mission final report integrates mandatory request compliance mapping a
   assert.match(source,/Exigences obligatoires/);
   assert.match(source,/Manquantes/);
 });
+
+test("COO mission final report structural QA gates are integrated with UI and verified-closure predicate", async () => {
+  const reportModule = await readFile(new URL("../src/coo-mission-final-report.ts", import.meta.url), "utf8");
+  const qualityModule = await readFile(new URL("../src/coo-mission-report-quality.ts", import.meta.url), "utf8");
+  const source = await readFile(platformUrl, "utf8");
+  for (const contract of ["evaluateCooMissionReportQuality","quality.blockingCount === 0","qualityReadyForReview","qualityBlockingCount","qualityWarningCount"]) {
+    assert.ok(reportModule.includes(contract), "Missing final-report QA gate: "+contract);
+  }
+  for (const contract of ["summary_insufficient","analysis_insufficient","duplicate_deliverables","task_results_missing","task_result_duplicate","task_done_progress_mismatch","task_done_deliverable_missing","mandatory_requirements_unmet"]) {
+    assert.ok(qualityModule.includes(contract), "Missing structural QA check: "+contract);
+  }
+  assert.match(source,/Contrôle qualité structurel/);
+  assert.match(source,/Anomalies bloquantes/);
+});
