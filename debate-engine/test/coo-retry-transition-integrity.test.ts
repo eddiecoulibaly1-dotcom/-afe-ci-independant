@@ -30,34 +30,37 @@ test("reconciliation detects status, attempt, failure-code or schedule divergenc
   assert.equal(classifyRetryTransitionState(intent, { status: "queued", attempt_count: 3, failure_code: "TIMEOUT", run_after: "2026-11-30T14:02:00Z" }), "diverged");
 });
 
-test("terminal failure intent requires null retry schedule", () => {
-  const intent = { transitionId: "x", missionId: "m", workspaceId: "w", attempt: 3, maxAttempts: 3, plannedStatus: "failed" as const, plannedRunAfter: null, failureCode: "REMOTE_CLIENT_ERROR", finalEventType: "mission.failed" as const, retryable: false };
-  assert.equal(classifyRetryTransitionState(intent, { status: "failed", attempt_count: 3, failure_code: "REMOTE_CLIENT_ERROR", run_after: null }), "committed");
-  assert.equal(classifyRetryTransitionState(intent, { status: "failed", attempt_count: 3, failure_code: "REMOTE_CLIENT_ERROR", run_after: "2026-11-30T14:01:00Z" }), "diverged");
+test("terminal failure intent records a non-future run_after timestamp", () => {
+  const terminalStamp = "2026-11-30T16:40:00.000Z";
+  const intent = { transitionId: "x", missionId: "m", workspaceId: "w", attempt: 3, maxAttempts: 3, plannedStatus: "failed" as const, plannedRunAfter: terminalStamp, failureCode: "REMOTE_CLIENT_ERROR", finalEventType: "mission.failed" as const, retryable: false };
+  assert.equal(classifyRetryTransitionState(intent, { status: "failed", attempt_count: 3, failure_code: "REMOTE_CLIENT_ERROR", run_after: "2026-11-30T16:40:00Z" }), "committed");
+  assert.equal(classifyRetryTransitionState(intent, { status: "failed", attempt_count: 3, failure_code: "REMOTE_CLIENT_ERROR", run_after: "2026-11-30T16:40:01Z" }), "diverged");
 });
 
-test("worker writes retry transition intent before conditional state mutation and final event after", async () => {
+test("worker writes intent before atomic retry RPC; final audit is written inside the RPC", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   const failureStart = worker.indexOf("async function recordFailure");
-  const failurePatch = worker.indexOf('method:"PATCH"', failureStart);
+  const failureRpc = worker.indexOf('rpc/record_afe_agent_mission_retry_transition_atomic', failureStart);
   const failureIntent = worker.indexOf('ensureRetryTransitionEvent(claim,"mission.retry_transition_intent"', failureStart);
-  const failureFinal = worker.indexOf('ensureRetryTransitionEvent(claim,finalEventType', failureStart);
-  assert.ok(failureStart >= 0 && failureIntent < failurePatch && failureFinal > failurePatch);
+  assert.ok(failureStart >= 0 && failureIntent < failureRpc);
   const incompleteStart = worker.indexOf("async function recordIncompleteDeliberation");
-  const incompletePatch = worker.indexOf('method:"PATCH"', incompleteStart);
+  const incompleteRpc = worker.indexOf('rpc/record_afe_agent_mission_retry_transition_atomic', incompleteStart);
   const incompleteIntent = worker.indexOf('ensureRetryTransitionEvent(claim,"mission.retry_transition_intent"', incompleteStart);
-  const incompleteFinal = worker.indexOf('ensureRetryTransitionEvent(claim,finalEventType', incompleteStart);
-  assert.ok(incompleteIntent > incompleteStart && incompleteIntent < incompletePatch && incompleteFinal > incompletePatch);
+  assert.ok(incompleteIntent > incompleteStart && incompleteIntent < incompleteRpc);
+  assert.doesNotMatch(worker.slice(failureStart, incompleteStart), /method:"PATCH"/);
+  assert.doesNotMatch(worker.slice(incompleteStart, worker.indexOf("async function inspectRetryTransitionAuditGaps")), /method:"PATCH"/);
 });
 
-test("terminal failure and exhausted deliberation clear run_after rather than leaving a retry timestamp", async () => {
+test("terminal failures use a past schedule and queued retries have a scheduling margin", async () => {
   const worker = await readFile(new URL("../src/autonomous-agents/worker.ts", import.meta.url), "utf8");
   const failure = worker.slice(worker.indexOf("async function recordFailure"), worker.indexOf("async function recordIncompleteDeliberation"));
-  const incomplete = worker.slice(worker.indexOf("async function recordIncompleteDeliberation"), worker.indexOf("export async function handleAgentWorker"));
-  assert.match(failure, /plannedRunAfter=terminal\?null:new Date/);
-  assert.match(failure, /run_after:plannedRunAfter/);
-  assert.match(incomplete, /plannedRunAfter=terminal\?null:new Date/);
-  assert.match(incomplete, /run_after:plannedRunAfter/);
+  const incomplete = worker.slice(worker.indexOf("async function recordIncompleteDeliberation"), worker.indexOf("async function inspectRetryTransitionAuditGaps"));
+  assert.match(failure, /plannedRunAfter=terminal\?new Date\(Date.now\(\)-1000\)\.toISOString\(\):new Date\(Date.now\(\)\+scheduledDelay\*1000\)\.toISOString\(\)/);
+  assert.match(failure, /p_run_after:plannedRunAfter/);
+  assert.match(incomplete, /plannedRunAfter=terminal\?new Date\(Date.now\(\)-1000\)\.toISOString\(\):new Date\(Date.now\(\)\+scheduledDelay\*1000\)\.toISOString\(\)/);
+  assert.match(incomplete, /p_run_after:plannedRunAfter/);
+  assert.match(failure, /scheduledDelay=Math\.max\(delay,5\)/);
+  assert.match(incomplete, /scheduledDelay=Math\.max\(delay,5\)/);
 });
 
 test("retry audit scanner is read-only, bounded and runs only after the worker isolation gate", async () => {
