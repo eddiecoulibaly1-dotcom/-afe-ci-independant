@@ -23,6 +23,13 @@ function config() {
   if (!url || !key) throw new Error("Persistance Supabase non configurée.");
   return { url, key };
 }
+export function cooWorkerMode(): "cron" | "manual_preview" | "manual" {
+  const environment = process.env.VERCEL_ENV ?? "unknown";
+  if (environment === "production") return "cron";
+  if (environment === "preview") return "manual_preview";
+  return "manual";
+}
+
 async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
   const c = config();
   const r = await fetch(c.url + "/rest/v1/" + path, {
