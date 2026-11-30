@@ -62,3 +62,10 @@ test("global and workspace worker entrypoints gate execution before database RPC
   assert.ok(dependencyStart >= 0 && dependencyGate > dependencyStart && dependencyGate < dependencyDb);
   assert.match(dependencyEngine, /PREVIEW_DATABASE_ISOLATION_REQUIRED/);
 });
+
+
+test("every configured COO cron worker is covered by the isolation contract", async () => {
+  const config = JSON.parse(await readFile(new URL("../../vercel.json", import.meta.url), "utf8")) as { crons?: Array<{ path: string }> };
+  const paths = (config.crons ?? []).map(cron => cron.path).sort();
+  assert.deepEqual(paths, ["/internal/agent-worker", "/internal/coo-dependency-worker", "/internal/coo-report-worker"].sort());
+});
