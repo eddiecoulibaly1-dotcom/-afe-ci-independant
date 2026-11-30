@@ -212,7 +212,8 @@ BEGIN
   VALUES
     (retry_mission,w,agent,'running','33333333-3333-3333-3333-333333333340',now()-interval '1 minute',1,3,now()),
     (terminal_mission,w,agent,'running','33333333-3333-3333-3333-333333333341',now()-interval '1 minute',3,3,now());
-  SELECT count(*) INTO expired_before FROM public.afe_agent_missions WHERE workspace_id=w AND status='running' AND lease_expires_at<now();
+  SELECT count(*) INTO expired_before FROM public.afe_agent_missions m WHERE m.workspace_id=w AND m.status='running' AND m.lease_expires_at<now();
+  RAISE NOTICE 'E14.00 reaper fixture: rows=%, expired=%, now=%, leases=%', (SELECT count(*) FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission)), expired_before, now(), (SELECT string_agg(lease_expires_at::text, ',') FROM public.afe_agent_missions m WHERE m.id IN (retry_mission,terminal_mission));
   PERFORM pg_temp.assert_true(expired_before=2,'fixture contains two expired running missions before reaper');
   reaped:=public.reap_expired_afe_agent_mission_leases(w,50);
   RAISE NOTICE 'E14.00 reaper diagnostic: expired_before=%, reaped=%, remaining_running_expired=%', expired_before, reaped, (SELECT count(*) FROM public.afe_agent_missions WHERE workspace_id=w AND status='running' AND lease_expires_at<now());
