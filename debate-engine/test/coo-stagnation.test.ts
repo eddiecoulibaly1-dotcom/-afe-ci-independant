@@ -31,6 +31,8 @@ test("running mission uses started_at rather than lease heartbeat updated_at", (
   const r = detectCooStagnation([{ id: "m1", status: "running", started_at: iso(50), updated_at: iso(1), lease_expires_at: iso(-2), progress_percent: 10 }], [], { now: NOW });
   assert.equal(r.missionFindings[0].reasonCode, "running_no_progress");
   assert.equal(r.missionFindings[0].severity, "warning");
+  assert.match(r.missionFindings[0].title, /exécution prolongée/);
+  assert.match(r.missionFindings[0].description, /fraîcheur des jalons n'est pas démontrée/);
 });
 
 test("running mission with active lease below threshold and completed progress is ignored", () => {
@@ -105,4 +107,7 @@ test("COO alert lifecycle is wired to stagnation detection and clears to pending
   assert.match(source, /alert\.alert_type\s*===\s*"mission_stagnant"/);
   assert.match(source, /alert\.alert_type\s*===\s*"task_stagnant"/);
   assert.match(source, /condition_cleared_pending_verification/);
+  assert.match(source, /key: "mission-stagnant:"/);
+  assert.match(source, /key: "task-stagnant:"/);
+  assert.match(source, /severity: alert.severity, title: alert.title, description: alert.description, updated_at: refreshedAt/);
 });
