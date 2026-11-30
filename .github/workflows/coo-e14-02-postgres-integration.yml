@@ -1,4 +1,4 @@
-name: COO E14.00–E14.15 PostgreSQL recovery integration
+name: COO E14.00–E14.16 PostgreSQL recovery integration
 
 on:
   push:
@@ -15,6 +15,7 @@ on:
       - fix/coo-recovery-scan-telemetry-safety-e14-13
       - fix/coo-recovery-log-redaction-e14-14
       - fix/coo-retry-audit-log-redaction-e14-15
+      - fix/coo-retry-audit-scan-completeness-e14-16
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -28,6 +29,7 @@ on:
       - fix/coo-recovery-scan-query-safety-e14-12
       - fix/coo-recovery-scan-telemetry-safety-e14-13
       - fix/coo-recovery-log-redaction-e14-14
+      - fix/coo-retry-audit-log-redaction-e14-15
   workflow_dispatch:
 
 permissions:
@@ -39,7 +41,7 @@ concurrency:
 
 jobs:
   retry-atomicity-postgres:
-    name: E14.00–E14.15 retry and lease-reaper regression suite
+    name: E14.00–E14.16 retry and lease-reaper regression suite
     runs-on: ubuntu-latest
     services:
       postgres:
