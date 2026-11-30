@@ -5,8 +5,8 @@ import { buildCooMissionFinalReport } from "../src/coo-mission-final-report.js";
 const baseMission = (extra: Record<string, unknown> = {}) => ({
   id: "m1", title: "Étude", objective: "Analyse avec livrables", status: "paused", department_name: "Finance", agent_name: "Agent A",
   created_at: "2026-11-30T08:00:00.000Z", updated_at: "2026-11-30T10:00:00.000Z",
-  input_context: { cooTasks: [{ id: "t1", title: "Tâche 1" }] },
-  result: { summary: "Synthèse substantielle et vérifiable.", analysis: "Analyse détaillée, argumentée, avec éléments observés.", deliverables: ["Tableau de résultats et constats vérifiables."], risks: ["Risque identifié."], assumptions: ["Hypothèse de départ."], next_steps: ["Recommandation d'action."], task_results: [{ taskId: "t1", status: "done", progressPercent: 100, deliverable: "Livrable de tâche détaillé et vérifiable.", summary: "Tâche accomplie." }] },
+  input_context: { acceptanceCriteria: ["Analyse et livrables détaillés de la mission"], cooTasks: [{ id: "t1", title: "Tâche 1" }] },
+  result: { summary: "Synthèse substantielle et vérifiable.", analysis: "Analyse détaillée, argumentée, avec éléments observés.", deliverables: ["Analyse et livrables détaillés de la mission : tableau de résultats et constats vérifiables."], risks: ["Risque identifié."], assumptions: ["Hypothèse de départ."], next_steps: ["Recommandation d'action."], task_results: [{ taskId: "t1", status: "done", progressPercent: 100, deliverable: "Livrable de tâche détaillé et vérifiable.", summary: "Tâche accomplie." }] },
   ...extra
 });
 const taskRows = [{ id: "t1", title: "Tâche 1", status: "done", progress_percent: 100, updated_at: "2026-11-30T10:00:00Z" }];
