@@ -170,10 +170,8 @@ async function recordFailure(claim:Claim,error:unknown){
   method:"PATCH",headers:{"Prefer":"return=representation"},
   body:JSON.stringify({status:terminal?"failed":"queued",failure_code:classification.code,failure_message:message,run_after:plannedRunAfter,lease_token:null,lease_expires_at:null,updated_at:new Date().toISOString()})
  });
- if(!saved.length){
-  await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:"conditional_transition_not_applied"});
-  return false;
- }
+ if(!saved.length)await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:"conditional_transition_not_applied"});
+ if(!saved.length)return false;
  await ensureRetryTransitionEvent(claim,finalEventType,{...auditPayload,transitionCommitted:true});
  return !terminal;
 }
@@ -192,10 +190,8 @@ async function recordIncompleteDeliberation(claim:Claim,deliberation:any):Promis
  const auditPayload={transitionId,coverage,missing:coverage.missing??[],attempt,maxAttempts,terminal,retryable:!terminal,failureCode:"DELIBERATION_INCOMPLETE",next_delay_seconds:terminal?null:delay,plannedStatus:terminal?"failed":"queued",plannedRunAfter,finalEventType};
  await ensureRetryTransitionEvent(claim,"mission.retry_transition_intent",auditPayload);
  const saved=await db<any[]>("afe_agent_missions?id=eq."+encodeURIComponent(claim.mission_id)+"&workspace_id=eq."+encodeURIComponent(claim.workspace_id)+"&lease_token=eq."+encodeURIComponent(claim.lease_token)+"&status=eq.running&lease_expires_at=gt."+encodeURIComponent(new Date().toISOString()),{method:"PATCH",headers:{"Prefer":"return=representation"},body:JSON.stringify({status:terminal?"failed":"queued",failure_code:"DELIBERATION_INCOMPLETE",failure_message:message,run_after:plannedRunAfter,lease_token:null,lease_expires_at:null,updated_at:new Date().toISOString()})});
- if(!saved.length){
-  await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:"conditional_transition_not_applied"});
-  return false;
- }
+ if(!saved.length)await ensureRetryTransitionEvent(claim,"mission.retry_transition_aborted",{...auditPayload,abortReason:"conditional_transition_not_applied"});
+ if(!saved.length)return false;
  await ensureRetryTransitionEvent(claim,finalEventType,{...auditPayload,transitionCommitted:true});
  return !terminal;
 }
