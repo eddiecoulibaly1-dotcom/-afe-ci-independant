@@ -96,7 +96,7 @@ async function recordMissionReview(claim:Claim,mission:any,output:MissionResult,
   executorProvider, objective:String(mission.objective??""),
   acceptanceCriteria:Array.isArray(mission.input_context?.acceptanceCriteria)?mission.input_context.acceptanceCriteria:[],
   expectedTaskIds,
-  result:{summary:output.summary,analysis:output.analysis,deliverables:output.deliverables,task_results:output.task_results}
+  result:{summary:output.summary,analysis:output.analysis,deliverables:output.deliverables,task_results:output.task_results,quantitative_checks:output.quantitative_checks}
  }, callModelExact);
  const verdict = report.verdict === "rejected" || semanticReview.verdict === "rejected" ? "rejected" :
   report.verdict === "revision_required" || semanticReview.verdict === "revision_required" ? "revision_required" : "accepted";
