@@ -142,7 +142,7 @@ test("E13.82 CSV rejects duplicate pending decision rows",()=>{
 });
 test("E13.82 CSV allows one empty evidence row for missing-both but rejects repeated empty rows",()=>{
  const p=payload();p.inventoryStatus="inconsistent";p.totalEventEvidence=0;p.totalAuditEvidence=0;p.decisions[0].evidenceStatus="missing_both";p.decisions[0].evidence=[];
- const row=emptyEvidenceDecisionRow();
+ const row=emptyEvidenceDecisionRow();row[3]="inconsistent";
  const single=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText([row]));
  assert.equal(single.valid,true,single.errors.join("; "));
  const repeated=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText([row,[...row]]));
