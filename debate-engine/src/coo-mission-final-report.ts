@@ -95,7 +95,7 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
   });
   const quality = evaluateCooMissionReportQuality({
     summary: text(result.summary), analysis: text(result.analysis), deliverables, risks, assumptions, recommendations,
-    taskResults, expectedTaskIds: expectedIds, operationalTasks: tasks.map(task => ({ id: task.id, status: task.status })),
+    taskResults, expectedTaskIds: expectedIds, operationalTasks: tasks.map(task => ({ id: task.id, status: task.status ?? undefined })),
     complianceComplete: compliance.complete, submissionEventPresent: Boolean(submitted)
   });
   const closureVerified = missionCompleted && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted && compliance.complete && quality.blockingCount === 0;
