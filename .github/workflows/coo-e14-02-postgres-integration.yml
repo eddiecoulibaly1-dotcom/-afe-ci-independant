@@ -23,6 +23,7 @@ on:
       - test/coo-retry-audit-workspace-dedupe-e14-21
       - test/coo-retry-audit-malformed-evidence-e14-22
       - test/coo-retry-audit-row-validation-e14-23
+      - test/coo-retry-audit-query-scope-e14-24
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -44,6 +45,7 @@ on:
       - test/coo-retry-audit-row-cap-boundaries-e14-20
       - test/coo-retry-audit-workspace-dedupe-e14-21
       - test/coo-retry-audit-malformed-evidence-e14-22
+      - test/coo-retry-audit-row-validation-e14-23
   workflow_dispatch:
 
 permissions:

@@ -38,9 +38,9 @@ function fakeFetcher(rows: {
   intents: any[];
   related_events: any[];
   missions: any[];
-}, onCall?: (source: string, offset: number, limit: number) => void): RetryAuditPageFetcher {
+}, onCall?: (source: string, offset: number, limit: number, path: string) => void): RetryAuditPageFetcher {
   return async (_path, offset, limit, source) => {
-    onCall?.(source, offset, limit);
+    onCall?.(source, offset, limit, _path);
     return rows[source].slice(offset, offset + limit);
   };
 }
@@ -341,4 +341,53 @@ test("E14.23: contradictory duplicate mission-state rows fail closed", async () 
   assert.deepEqual(result.sources, ["missions"]);
   assert.equal(result.failureCode, "invalid_evidence");
   assert.equal(result.findings.length, 0);
+});
+
+
+test("E14.24: scanner requests remain workspace and mission scoped with minimal selected fields", async () => {
+  const secondIntent = {
+    ...makeIntent("transition-scope-2"),
+    mission_id: "mission-test-2",
+  };
+  const secondMission = {
+    ...missionState[0],
+    id: "mission-test-2",
+  };
+  const paths: Record<string, string[]> = { intents: [], related_events: [], missions: [] };
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher(
+      { intents: [makeIntent("transition-scope-1"), secondIntent], related_events: [], missions: [missionState[0], secondMission] },
+      (source, _offset, _limit, path) => paths[source].push(path),
+    ),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 2);
+  assert.equal(paths.intents.length, 1);
+  assert.equal(paths.related_events.length, 1);
+  assert.equal(paths.missions.length, 1);
+
+  const intentPath = paths.intents[0];
+  assert.match(intentPath, /workspace_id/);
+  assert.match(intentPath, /mission_id/);
+  assert.match(intentPath, /created_at=gte/);
+  assert.match(intentPath, /created_at=lte/);
+  assert.match(intentPath, /order=created_at\.desc,id\.desc/);
+  assert.match(intentPath, /select=id,workspace_id,mission_id,created_at,payload/);
+  assert.doesNotMatch(intentPath, /lease_token|failure_message|secret/);
+
+  const relatedPath = paths.related_events[0];
+  assert.match(relatedPath, /mission_id=in\.\(mission-test,mission-test-2\)/);
+  assert.match(relatedPath, /workspace_id=in\.\(workspace-test\)/);
+  assert.match(relatedPath, /created_at=lte/);
+  assert.match(relatedPath, /order=created_at\.asc,id\.asc/);
+  assert.match(relatedPath, /select=id,workspace_id,mission_id,event_type,payload/);
+  assert.doesNotMatch(relatedPath, /lease_token|failure_message|secret/);
+
+  const missionPath = paths.missions[0];
+  assert.match(missionPath, /id=in\.\(mission-test,mission-test-2\)/);
+  assert.match(missionPath, /workspace_id=in\.\(workspace-test\)/);
+  assert.match(missionPath, /order=id\.asc/);
+  assert.match(missionPath, /select=id,workspace_id,status,attempt_count,failure_code,run_after/);
+  assert.doesNotMatch(missionPath, /lease_token|failure_message|secret/);
 });
