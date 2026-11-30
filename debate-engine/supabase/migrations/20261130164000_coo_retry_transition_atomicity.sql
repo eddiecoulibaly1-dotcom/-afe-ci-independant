@@ -58,7 +58,7 @@ BEGIN
     RETURN jsonb_build_object('committed',false,'reason','lease_or_attempt_mismatch','status',m.status);
   END IF;
   IF p_next_status='queued' AND p_attempt>=m.max_attempts THEN RAISE EXCEPTION 'retry attempts exhausted'; END IF;
-  IF p_next_status='failed' AND p_event_payload->>'maxAttempts' IS DISTINCT FROM m.max_attempts::text THEN RAISE EXCEPTION 'max attempts mismatch'; END IF;
+  IF p_event_payload->>'maxAttempts' IS DISTINCT FROM m.max_attempts::text THEN RAISE EXCEPTION 'max attempts mismatch'; END IF;
 
   UPDATE public.afe_agent_missions SET
     status=p_next_status,failure_code=p_failure_code,failure_message=left(p_failure_message,4000),
