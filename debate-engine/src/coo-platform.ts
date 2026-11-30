@@ -644,7 +644,7 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
     });
     report = { ...report, status: "sent" };
   }
-  return { report, created, reconciliation: { portfolioMissionCount: dataQuality.missionCount, periodMissionCount: periodActivity.missionsCreated, assignedMissionCount: dataQuality.assignedMissionCount, unassignedMissionCount: dataQuality.unassignedMissionCount, completedVerifiedMissionCount: completedVerifiedMissionCount, completedUnverifiedMissionCount: completedWithoutTasks.length + completedWithIncompleteTasks.length, taskCount: dataQuality.taskCount, assignedTaskCount: dataQuality.assignedTaskCount, unassignedTaskCount: dataQuality.unassignedTaskCount, completedUnverifiedMissionCount: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length, periodActivity } };
+  return { report, created, reconciliation: { portfolioMissionCount: dataQuality.missionCount, periodMissionCount: periodActivity.missionsCreated, assignedMissionCount: dataQuality.assignedMissionCount, unassignedMissionCount: dataQuality.unassignedMissionCount, completedVerifiedMissionCount: completedVerifiedMissionCount, taskCount: dataQuality.taskCount, assignedTaskCount: dataQuality.assignedTaskCount, unassignedTaskCount: dataQuality.unassignedTaskCount, completedUnverifiedMissionCount: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length, periodActivity } };
 }
 async function listReports(workspaceId: string) {
   return db<any[]>("afe_coo_reports?workspace_id=eq." + enc(workspaceId) + "&order=created_at.desc&limit=100");
