@@ -1,4 +1,5 @@
 import { buildCooRequirementCompliance } from "./coo-requirement-compliance.js";
+import { evaluateCooMissionReportQuality } from "./coo-mission-report-quality.js";
 
 export type CooFinalReportMission = {
   id: string;
@@ -92,7 +93,12 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     taskCriteria: expectedTasks.map(task => ({ taskId: String(task.id), taskTitle: task.title, acceptanceCriteria: task.acceptanceCriteria })),
     deliverables, taskResults, analysis: text(result.analysis), summary: text(result.summary)
   });
-  const closureVerified = missionCompleted && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted && compliance.complete;
+  const quality = evaluateCooMissionReportQuality({
+    summary: text(result.summary), analysis: text(result.analysis), deliverables, risks, assumptions, recommendations,
+    taskResults, expectedTaskIds: expectedIds, operationalTasks: tasks.map(task => ({ id: task.id, status: task.status ?? undefined })),
+    complianceComplete: compliance.complete, submissionEventPresent: Boolean(submitted)
+  });
+  const closureVerified = missionCompleted && allExpectedResultsDone && allOperationalTasksDone && deliverables.length > 0 && reviewAccepted && humanDecisionAccepted && compliance.complete && quality.blockingCount === 0;
   const completeness = {
     hasSummary: text(result.summary).trim().length >= 20,
     hasAnalysis: text(result.analysis).trim().length >= 40,
@@ -111,12 +117,15 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     humanDecisionAccepted,
     mandatoryRequirementsSatisfied: compliance.complete,
     mandatoryRequirementCount: compliance.mandatoryCount,
+    qualityReadyForReview: quality.readyForReview,
+    qualityBlockingCount: quality.blockingCount,
+    qualityWarningCount: quality.warningCount,
     missingMandatoryRequirementIds: compliance.missingMandatoryIds,
     partialMandatoryRequirementIds: compliance.partialMandatoryIds,
     closureVerified
   };
   const reportContentPresent = text(result.summary).trim().length >= 20 && text(result.analysis).trim().length >= 40 && deliverables.length > 0;
-  const reportCoverageIncomplete = (expectedIds.length > 0 && !allExpectedResultsDone) || (tasks.length > 0 && !allOperationalTasksDone) || !compliance.complete;
+  const reportCoverageIncomplete = (expectedIds.length > 0 && !allExpectedResultsDone) || (tasks.length > 0 && !allOperationalTasksDone) || !compliance.complete || quality.blockingCount > 0;
   const noReportContent = !text(result.summary).trim() && !text(result.analysis).trim() && deliverables.length === 0;
   const status = closureVerified ? "verified" :
     missionCompleted ? "incomplete" :
@@ -140,6 +149,7 @@ export function buildCooMissionFinalReport(input: CooFinalReportInput) {
     deliverables,
     taskResults,
     compliance,
+    quality,
     risks, assumptions, recommendations,
     independentReview: { verdict: reviewVerdict, findings: objectArray(input.independentReview?.findings), qualityScore: input.independentReview?.qualityScore ?? null },
     humanDecision: input.humanDecision ?? null,
