@@ -34,11 +34,71 @@ export type RetryAuditScanResult = {
 
 const DEFAULT_PAGE_SIZES = { intents: 50, relatedEvents: 100, missions: 100 };
 const DEFAULT_MAX_ROWS = { intents: 250, relatedEvents: 1000, missions: 500 };
+const FINAL_EVENT_TYPES = new Set([
+  "mission.retry_scheduled",
+  "mission.failed",
+  "mission.deliberation_incomplete",
+]);
 
 function chunkValues(values: string[], size: number): string[][] {
   const chunks: string[][] = [];
   for (let i = 0; i < values.length; i += size) chunks.push(values.slice(i, i + size));
   return chunks;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function validateRetryIntentEvidence(
+  row: any,
+  scanStartedAt: Date,
+): boolean {
+  if (!isRecord(row) || typeof row.id !== "string" || !row.id.trim()) return false;
+  if (typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at))) return false;
+  if (typeof row.workspace_id !== "string" || !row.workspace_id.trim()) return false;
+  if (typeof row.mission_id !== "string" || !row.mission_id.trim()) return false;
+  if (!isRecord(row.payload)) return false;
+
+  const payload = row.payload;
+  if (typeof payload.transitionId !== "string" || payload.transitionId.length < 8) return false;
+  if (typeof payload.attempt !== "number" || !Number.isInteger(payload.attempt) || payload.attempt < 1) return false;
+  if (typeof payload.maxAttempts !== "number" || !Number.isInteger(payload.maxAttempts) || payload.maxAttempts < 1) return false;
+  if ((payload.attempt as number) > (payload.maxAttempts as number)) return false;
+  if (payload.plannedStatus !== "queued" && payload.plannedStatus !== "failed") return false;
+  if (typeof payload.plannedRunAfter !== "string" || !Number.isFinite(Date.parse(payload.plannedRunAfter))) return false;
+  if (typeof payload.failureCode !== "string" || !payload.failureCode.trim()) return false;
+  if (typeof payload.finalEventType !== "string" || !FINAL_EVENT_TYPES.has(payload.finalEventType)) return false;
+  if (typeof payload.retryable !== "boolean") return false;
+
+  const runAfter = Date.parse(payload.plannedRunAfter);
+  const intentCreatedAt = Date.parse(row.created_at);
+  if (intentCreatedAt > scanStartedAt.getTime()) return false;
+  if (payload.plannedStatus === "queued") {
+    return payload.retryable === true &&
+      (payload.finalEventType === "mission.retry_scheduled" || payload.finalEventType === "mission.deliberation_incomplete") &&
+      (payload.attempt as number) < (payload.maxAttempts as number) &&
+      runAfter > intentCreatedAt;
+  }
+  return payload.finalEventType === "mission.failed" &&
+    runAfter <= intentCreatedAt &&
+    (payload.retryable === false || (payload.attempt as number) >= (payload.maxAttempts as number));
+}
+
+function retryIntentSignature(row: any): string {
+  const payload = row.payload;
+  return JSON.stringify([
+    row.workspace_id,
+    row.mission_id,
+    payload.transitionId,
+    payload.attempt,
+    payload.maxAttempts,
+    payload.plannedStatus,
+    payload.plannedRunAfter,
+    payload.failureCode,
+    payload.finalEventType,
+    payload.retryable,
+  ]);
 }
 
 export async function scanRetryTransitionAuditGaps(
@@ -76,7 +136,7 @@ export async function scanRetryTransitionAuditGaps(
   const intentsPath =
     "afe_agent_events?event_type=eq.mission.retry_transition_intent&created_at=gte." +
     encodeURIComponent(cutoff) + "&created_at=lte." + upperBound +
-    "&order=created_at.desc,id.desc&select=id,workspace_id,mission_id,payload";
+    "&order=created_at.desc,id.desc&select=id,workspace_id,mission_id,created_at,payload";
   let intentScan;
   try {
     intentScan = await fetchSourcePages(intentsPath, "intents", pageSizes.intents, maxRows.intents);
@@ -93,9 +153,20 @@ export async function scanRetryTransitionAuditGaps(
     queryStats: budget.snapshot(), durationMs: Math.max(0, Date.now() - startedAt),
   };
 
-  const missionIds = Array.from(new Set(intents.map(x => String(x.mission_id)).filter(Boolean)));
-  const workspaceIds = Array.from(new Set(intents.map(x => String(x.workspace_id)).filter(Boolean)));
-  if (!missionIds.length || !workspaceIds.length) return incomplete("intents", "invalid_scope");
+  // Treat malformed or contradictory evidence as an incomplete scan. Do not
+  // silently skip it or emit findings from a partially trustworthy input set.
+  const signaturesByTransition = new Map<string, string>();
+  for (const row of intents) {
+    if (!validateRetryIntentEvidence(row, scanStartedAt)) return incomplete("intents", "invalid_evidence");
+    const transitionId = row.payload.transitionId as string;
+    const signature = retryIntentSignature(row);
+    const previous = signaturesByTransition.get(transitionId);
+    if (previous !== undefined && previous !== signature) return incomplete("intents", "invalid_evidence");
+    signaturesByTransition.set(transitionId, signature);
+  }
+
+  const missionIds = Array.from(new Set(intents.map(x => x.mission_id)));
+  const workspaceIds = Array.from(new Set(intents.map(x => x.workspace_id)));
   const inList = (values: string[]) => "in.(" + values.map(encodeURIComponent).join(",") + ")";
   const missionChunks = chunkValues(missionIds, 50);
   const workspaceChunks = chunkValues(workspaceIds, 50);
