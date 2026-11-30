@@ -202,6 +202,7 @@ DECLARE
   retry_mission uuid := '22222222-2222-2222-2222-222222222228';
   terminal_mission uuid := '22222222-2222-2222-2222-222222222229';
   reaped integer;
+  expired_before integer;
   retry_state public.afe_agent_missions%ROWTYPE;
   terminal_state public.afe_agent_missions%ROWTYPE;
   retry_event_count integer;
@@ -211,8 +212,11 @@ BEGIN
   VALUES
     (retry_mission,w,agent,'running','33333333-3333-3333-3333-333333333340',now()-interval '1 minute',1,3,now()),
     (terminal_mission,w,agent,'running','33333333-3333-3333-3333-333333333341',now()-interval '1 minute',3,3,now());
+  SELECT count(*) INTO expired_before FROM public.afe_agent_missions WHERE workspace_id=w AND status='running' AND lease_expires_at<now();
+  PERFORM pg_temp.assert_true(expired_before=2,'fixture contains two expired running missions before reaper');
   reaped:=public.reap_expired_afe_agent_mission_leases(w,50);
-  PERFORM pg_temp.assert_true(reaped=2,'lease reaper processed both expired rows');
+  RAISE NOTICE 'E14.00 reaper diagnostic: expired_before=%, reaped=%, remaining_running_expired=%', expired_before, reaped, (SELECT count(*) FROM public.afe_agent_missions WHERE workspace_id=w AND status='running' AND lease_expires_at<now());
+  PERFORM pg_temp.assert_true(reaped=expired_before,'lease reaper returned the expected processed count');
   SELECT * INTO retry_state FROM public.afe_agent_missions WHERE id=retry_mission;
   SELECT * INTO terminal_state FROM public.afe_agent_missions WHERE id=terminal_mission;
   PERFORM pg_temp.assert_true(retry_state.status='queued' AND retry_state.run_after>now() AND retry_state.run_after<=now()+interval '15 minutes','expired lease below ceiling is queued with bounded backoff');
