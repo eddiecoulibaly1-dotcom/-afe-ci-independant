@@ -630,7 +630,7 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
   const dataQuality = buildCooDataQuality(fullData.missions, fullData.tasks, dashboard.departmentPerformance);
   const { completedVerifiedMissionCount, completedWithoutTasks, completedWithIncompleteTasks, completedWithoutEvidence } = dataQuality;
   const reportContent = {
-    schemaVersion: 3,
+    schemaVersion: 4,
     scopeDescription: "Les indicateurs décrivent le portefeuille au moment de la génération. Les volumes de création décrivent l'activité comprise dans la période.",
     title: reportType === "daily" ? "Rapport opérationnel quotidien" : reportType === "weekly" ? "Revue opérationnelle hebdomadaire" : "Rapport opérationnel",
     generatedAt: nowIso(), period: { start: periodStart, end: periodEnd }, periodActivity, indicators: {
