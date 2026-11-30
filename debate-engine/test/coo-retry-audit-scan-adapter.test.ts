@@ -500,3 +500,51 @@ test("E14.25: mission fan-out is chunked within one workspace without cross-scop
   assert.deepEqual(parseInFilter(paths.missions[0], "id"), missionIds.slice(0, 50));
   assert.deepEqual(parseInFilter(paths.missions[1], "id"), missionIds.slice(50));
 });
+
+
+test("E14.26: worst-case workspace fan-out fits a deterministic 24-query budget", async () => {
+  const workspaces = Array.from({ length: 249 }, (_, i) => "workspace-budget-" + String(i).padStart(3, "0"));
+  const missionIds = Array.from({ length: 249 }, (_, i) => "mission-budget-" + String(i).padStart(3, "0"));
+  const intents = workspaces.map((workspace, i) => ({
+    ...makeIntent("transition-budget-matrix-" + i),
+    id: "intent-budget-matrix-" + i,
+    workspace_id: workspace,
+    mission_id: missionIds[i],
+  }));
+  const missions = workspaces.map((workspace, i) => ({
+    ...missionState[0],
+    workspace_id: workspace,
+    id: missionIds[i],
+  }));
+  const relatedEvents = workspaces.flatMap((workspace, i) =>
+    Array.from({ length: 4 }, (_, eventIndex) => ({
+      id: "event-budget-" + i + "-" + eventIndex,
+      workspace_id: workspace,
+      mission_id: missionIds[i],
+      event_type: "mission.retry_scheduled",
+      payload: { transitionId: "transition-budget-matrix-" + i },
+    })),
+  );
+  const rows: Record<string, any[]> = { intents, related_events: relatedEvents, missions };
+  const fetcher: RetryAuditPageFetcher = async (path, offset, limit, source) => {
+    let scoped = rows[source];
+    if (source !== "intents") {
+      const workspaceFilter = parseInFilter(path, "workspace_id");
+      const missionFilter = parseInFilter(path, source === "related_events" ? "mission_id" : "id");
+      scoped = scoped.filter(row =>
+        (!workspaceFilter || workspaceFilter.includes(row.workspace_id)) &&
+        (!missionFilter || missionFilter.includes(source === "related_events" ? row.mission_id : row.id)),
+      );
+    }
+    return scoped.slice(offset, offset + limit);
+  };
+  const result = await scanRetryTransitionAuditGaps(fetcher, {
+    now: new Date("2026-11-30T15:00:00.000Z"),
+    queryBudgetLimit: 24,
+  });
+  assert.equal(result.incomplete, false);
+  assert.equal(result.failureCode, null);
+  assert.equal(result.findings.length, 0);
+  assert.deepEqual(result.queryStats.bySource, { intents: 5, related_events: 14, missions: 5 });
+  assert.equal(result.queryStats.total, 24);
+});
