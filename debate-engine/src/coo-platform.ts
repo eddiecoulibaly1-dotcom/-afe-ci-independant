@@ -9,6 +9,7 @@ import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
 import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
+import { detectStaleCooWorkerHeartbeat } from "./coo-worker-heartbeat.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -248,10 +249,19 @@ async function upsertAlert(workspaceId: string, alert: { key: string; type: stri
       })
     });
     await appendAlertEvent(workspaceId, found[0].id, null, "condition_reappeared", { alert_type: alert.type, message: "La condition déclenchante est réapparue après clôture." });
+  } else {
+    const refreshedAt = nowIso();
+    await db("afe_coo_alerts?id=eq." + enc(found[0].id) + "&workspace_id=eq." + enc(workspaceId), {
+      method: "PATCH", headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ severity: alert.severity, title: alert.title, description: alert.description, updated_at: refreshedAt })
+    });
   }
 }
 async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[]) {
   const now = Date.now();
+  const environment = process.env.VERCEL_ENV ?? "unknown";
+  const workerTicks = environment === "preview" || environment === "development" ? await db<any[]>("afe_coo_worker_ticks?environment=eq." + enc(environment) + "&worker_key=eq.agent-worker-cron&order=started_at.desc&limit=5") : [];
+  const workerHeartbeatFinding = detectStaleCooWorkerHeartbeat(workerTicks, now, { environment });
   for (const m of missions) {
     if (m.due_at && new Date(m.due_at).getTime() < now && !["completed", "failed", "cancelled"].includes(m.status)) {
       await upsertAlert(workspaceId, { key: "mission-overdue:" + m.id, type: "mission_overdue", severity: m.priority <= 2 ? "critical" : "warning", title: "Mission en retard : " + m.title, description: "Échéance dépassée. Statut actuel : " + m.status + ". Le COO doit obtenir un plan de rattrapage.", missionId: m.id });
@@ -274,12 +284,16 @@ async function refreshAlerts(workspaceId: string, missions: any[], tasks: any[])
       await upsertAlert(workspaceId, { key: "task-blocked:" + t.id, type: "task_blocked", severity: "warning", title: "Tâche bloquée : " + t.title, description: clean(t.blocked_reason, 1200) || "Un blocage doit être qualifié et escaladé.", taskId: t.id, missionId: t.mission_id ?? undefined });
     }
   }
+  if (workerHeartbeatFinding) {
+    await upsertAlert(workspaceId, { key: "worker-heartbeat-stale:" + workerHeartbeatFinding.environment + ":" + workerHeartbeatFinding.workerKey, type: "worker_heartbeat_stale", severity: workerHeartbeatFinding.severity, title: workerHeartbeatFinding.title, description: workerHeartbeatFinding.description });
+  }
   const missionById = new Map(missions.map(m => [m.id, m]));
   const taskById = new Map(tasks.map(t => [t.id, t]));
   const existing = await db<any[]>("afe_coo_alerts?workspace_id=eq." + enc(workspaceId) + "&status=in.(open,acknowledged)&limit=500");
   for (const alert of existing) {
     let known = false, active = true;
-    if (alert.alert_type?.startsWith("task_") && alert.task_id && taskById.has(alert.task_id)) {
+    if (alert.alert_type === "worker_heartbeat_stale") { known = true; active = Boolean(workerHeartbeatFinding); }
+    else if (alert.alert_type?.startsWith("task_") && alert.task_id && taskById.has(alert.task_id)) {
       known = true;
       const t = taskById.get(alert.task_id)!;
       if (alert.alert_type === "task_overdue") active = Boolean(t.due_at && new Date(t.due_at).getTime() < now && !["done", "cancelled"].includes(t.status));
