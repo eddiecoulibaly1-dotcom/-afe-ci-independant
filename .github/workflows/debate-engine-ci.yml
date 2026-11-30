@@ -8,6 +8,7 @@ on:
       - audit/hardening-v2-finalization
       - feature/autonomous-organization-v1
       - feature/e12-strategic-autonomy
+      - fix/coo-quantitative-integrity-e13-94 # temporary push CI to run this COO-only test batch
   pull_request:
     branches:
       - main
