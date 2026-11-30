@@ -12,6 +12,11 @@ const baseMission = (extra: Record<string, unknown> = {}) => ({
 const taskRows = [{ id: "t1", title: "Tâche 1", status: "done", progress_percent: 100, updated_at: "2026-11-30T10:00:00Z" }];
 const acceptedReview = { verdict: "accepted", qualityScore: 92, findings: [] };
 const acceptedDecision = { status: "accepted", decidedBy: "dg", decidedAt: "2026-11-30T10:00:00Z" };
+const submissionEventFor = (result:any) => ({ id: "submit-1", event_type: "mission.deliverables.submitted", created_at: "2026-11-30T10:00:00Z", payload: {
+ summary: result.summary, analysis: result.analysis, deliverables: result.deliverables,
+ taskDeliverables: (result.task_results??[]).map((item:any)=>({taskId:item.taskId,status:item.status,deliverable:item.deliverable,summary:item.summary})),
+ risks: result.risks??[], assumptions: result.assumptions??[]
+} });
 
 test("mission final report has a distinct contract and is not a portfolio summary", () => {
   const report = buildCooMissionFinalReport({ mission: baseMission(), tasks: taskRows, events: [], independentReview: acceptedReview, humanDecision: acceptedDecision, traceId: "trace-1" });
@@ -49,10 +54,12 @@ test("completed mission without accepted review or DG decision cannot be verifie
   assert.equal(report.status, "incomplete");
   assert.equal(report.completeness.closureVerified, false);
 });
-test("verified status requires completed mission, all expected tasks done, deliverables, review and DG decision", () => {
-  const report = buildCooMissionFinalReport({ mission: baseMission({ status: "completed" }), tasks: taskRows, events: [], independentReview: acceptedReview, humanDecision: acceptedDecision });
+test("verified status requires completed mission, all expected tasks done, deliverables, review, DG decision and consistent submission provenance", () => {
+  const result=baseMission({status:"completed"}).result;
+  const report = buildCooMissionFinalReport({ mission: baseMission({ status: "completed" }), tasks: taskRows, events: [submissionEventFor(result)], independentReview: acceptedReview, humanDecision: acceptedDecision });
   assert.equal(report.status, "verified");
   assert.equal(report.completeness.closureVerified, true);
+  assert.equal(report.provenance.verified,true);
 });
 test("task blocked or partial prevents verified status", () => {
   const tasks = [{ ...taskRows[0], status: "blocked", progress_percent: 40, blocked_reason: "Attente" }];
@@ -99,4 +106,29 @@ test("objective fallback requirement can be satisfied by matching concrete deliv
   const report = buildCooMissionFinalReport({ mission: { ...mission, result }, tasks: taskRows, events: [], independentReview: acceptedReview, humanDecision: acceptedDecision });
   assert.equal(report.compliance.status, "complete");
   assert.equal(report.completeness.mandatoryRequirementsSatisfied, true);
+});
+
+test("completed mission with accepted review and DG decision still blocks without submission event",()=>{
+ const report=buildCooMissionFinalReport({mission:baseMission({status:"completed"}),tasks:taskRows,events:[],independentReview:acceptedReview,humanDecision:acceptedDecision});
+ assert.equal(report.completeness.closureVerified,false);
+ assert.ok(report.quality.blockingIssues.some((issue:any)=>issue.code==="submission_provenance_missing"));
+ assert.equal(report.provenance.verified,false);
+});
+test("completed mission blocks when submitted payload differs from stored result",()=>{
+ const result=baseMission({status:"completed"}).result;
+ const event=submissionEventFor(result);
+ event.payload.deliverables=["Un autre livrable transmis, différent du rapport enregistré."];
+ event.payload.taskDeliverables[0].deliverable="Un livrable de tâche divergent et non identique.";
+ const report=buildCooMissionFinalReport({mission:baseMission({status:"completed"}),tasks:taskRows,events:[event],independentReview:acceptedReview,humanDecision:acceptedDecision});
+ assert.equal(report.completeness.closureVerified,false);
+ assert.deepEqual(report.completeness.submissionConsistencyIssues,["deliverables","task_results"]);
+ assert.ok(report.quality.blockingIssues.some((issue:any)=>issue.code==="submission_payload_mismatch"));
+});
+test("submitted event fallback remains supported when stored result omits deliverables",()=>{
+ const mission=baseMission({status:"completed",result:{summary:"Synthèse substantielle.",analysis:"Analyse détaillée et argumentée.",deliverables:[],task_results:[]}});
+ const event={id:"e1",event_type:"mission.deliverables.submitted",created_at:"2026-11-30T10:00:00Z",payload:{summary:mission.result.summary,analysis:mission.result.analysis,deliverables:["Livrable de mission concret et vérifiable."],taskDeliverables:[{taskId:"t1",status:"done",deliverable:"Livrable de tâche concret et vérifiable.",summary:"Tâche accomplie."}],risks:["Risque"],assumptions:["Hypothèse"]}};
+ const report=buildCooMissionFinalReport({mission,tasks:taskRows,events:[event],independentReview:acceptedReview,humanDecision:acceptedDecision});
+ assert.equal(report.provenance.consistencyStatus,"consistent");
+ assert.equal(report.provenance.verified,true);
+ assert.equal(report.completeness.closureVerified,true);
 });
