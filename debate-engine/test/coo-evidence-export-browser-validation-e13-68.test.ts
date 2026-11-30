@@ -42,7 +42,7 @@ test("E13.77 CSV parser rejects quotes in unquoted cells, trailing data after qu
  const p=payload();
  const base=csvText([csvRow(ref),csvRow(audit)]);
  const malformed=[
-  {input:base.replace("Decision one","Decision \\"one"),error:"csv:quote-position"},
+  {input:base.replace("Decision one",'Decision "one'),error:"csv:quote-position"},
   {input:base.replace("Decision one",'"Decision one"x'),error:"csv:after-quote"},
   {input:base.replace("Decision one",'"Decision one'),error:"csv:unterminated-quote"},
   {input:base.replace("Decision one",'"Decision one" '),error:"csv:after-quote"},
