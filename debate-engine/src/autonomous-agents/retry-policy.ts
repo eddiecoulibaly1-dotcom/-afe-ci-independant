@@ -2,10 +2,10 @@ export type RetryFailureClassification = { retryable: boolean; code: string; rea
 
 function retryAfterFrom(error: unknown, now: number): number | undefined {
   const message = error instanceof Error ? error.message : String(error ?? "");
-  const match = message.match(/retry[- ]after\s*[:=]?\s*([^\\r\\n]+)/i);
+  const match = message.match(/retry[- ]after\s*[:=]?\s*([^\r\n]+)/i);
   if (!match) return undefined;
   const raw = match[1].trim();
-  const delta = raw.match(/^(\\d+(?:\\.\\d+)?)(?:\\s|$)/);
+  const delta = raw.match(/^(\d+(?:\.\d+)?)(?:\s|$)/);
   if (delta) {
     const value = Number(delta[1]);
     return Number.isFinite(value) ? Math.max(0, Math.min(3600, Math.ceil(value))) : undefined;
