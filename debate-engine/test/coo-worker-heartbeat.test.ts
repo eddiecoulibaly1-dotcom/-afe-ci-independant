@@ -46,5 +46,5 @@ test("worker heartbeat alert is wired into COO alert lifecycle", async () => {
   assert.match(source, /type:\s*"worker_heartbeat_stale"/);
   assert.match(source, /alert\.alert_type\s*===\s*"worker_heartbeat_stale"/);
   assert.match(source, /condition_cleared_pending_verification/);
-  assert.match(source, /found\\[0\\]\\.severity !== alert\\.severity/);
+  assert.match(source, /found\[0\]\.severity !== alert\.severity/);
 });
