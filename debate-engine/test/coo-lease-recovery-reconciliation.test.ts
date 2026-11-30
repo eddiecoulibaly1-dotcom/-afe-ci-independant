@@ -44,7 +44,7 @@ test("E14.07: detects a recent lease-recovered mission without audit evidence", 
 });
 
 test("E14.07: avoids current-state false positives after a mission has progressed", () => {
-  const progressed = mission({ status: "running", updated_at: "2026-11-30T17:58:00.000Z", failure_code: null });
+  const progressed = mission({ status: "running", updated_at: "2026-11-30T17:50:00.000Z", failure_code: null });
   const laterEvent = event({ created_at: "2026-11-30T17:59:58.000Z" });
   const found = reconcileLeaseRecoveryEvidence([progressed], [laterEvent], { now });
   assert.equal(found.filter((item) => item.code === "recovery_event_state_diverged").length, 0);
