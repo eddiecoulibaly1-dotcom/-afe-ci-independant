@@ -52,3 +52,19 @@ test("E13.77 CSV parser rejects quotes in unquoted cells, trailing data after qu
   assert.ok(result.errors.includes(item.error),`expected ${item.error}; got ${result.errors.join("; ")}`);
  }
 });
+
+test("E13.78 CSV accepts a leading BOM and CRLF, LF, or CR record separators",()=>{
+ const p=payload(),rows=[csvRow(ref),csvRow(audit)];rows[1][8]=rows[0][8];
+ const m=manifest("csv",p),base=csvText(rows);
+ const variants=[
+  {name:"BOM + CRLF + final newline",content:"\\uFEFF"+base},
+  {name:"LF without final newline",content:base.replace(/\\r\\n/g,"\\n").replace(/\\n$/,"")},
+  {name:"CR-only separators",content:base.replace(/\\r\\n/g,"\\r")},
+ ];
+ for(const variant of variants){const result=validateCooEvidenceExportBrowserStructure("report.csv",m,variant.content);assert.equal(result.valid,true,variant.name+": "+result.errors.join("; "));}
+});
+test("E13.78 BOM inside a data cell remains rejected instead of being stripped",()=>{
+ const p=payload(),rows=[csvRow(ref),csvRow(audit)];rows.forEach(r=>r[8]="\\uFEFFDecision one");
+ const result=validateCooEvidenceExportBrowserStructure("report.csv",manifest("csv",p),csvText(rows));
+ assert.ok(result.errors.some(e=>e.includes("formula-risk")),result.errors.join("; "));
+});
