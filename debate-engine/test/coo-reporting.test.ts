@@ -556,3 +556,28 @@ test("E14.38: completed mission certification reports blocked, failed, cancelled
   assert.ok(result.findings.some(message => message.includes("tâches en échec")));
   assert.ok(result.findings.some(message => message.includes("tâches annulées")));
 });
+
+
+test("E14.39: certification matrix reconciliation validates totals, reason counts and verified mission list", () => {
+  const mission = {
+    id: "mission-e14-39", status: "completed",
+    result: { task_results: [{ taskId: "task-e14-39", status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] },
+  };
+  const result = buildCooDataQuality(
+    [mission],
+    [{ id: "task-e14-39", mission_id: mission.id, status: "done" }],
+    []
+  );
+  assert.equal(result.completedCertificationReasonCountTotal, 1);
+  assert.deepEqual(result.completedCertificationReconciliation, {
+    matrixMatchesCompletedCount: true,
+    reasonCountsMatch: true,
+    verifiedCountMatches: true,
+    unverifiedCountMatches: true,
+    verifiedListMatches: true,
+    isConsistent: true,
+  });
+  assert.equal(result.completedCertificationSummary.completedMissionCount, 1);
+  assert.equal(result.completedCertificationSummary.verifiedMissionCount, 1);
+  assert.equal(result.completedCertificationSummary.unverifiedMissionCount, 0);
+});
