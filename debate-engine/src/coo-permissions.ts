@@ -12,3 +12,9 @@ export function cooReportCapabilities(role: CooWorkspaceRole | null, designatedC
     generateReports: recognizedRole && (role === "owner" || role === "admin" || (role === "editor" && designatedCoo)),
   };
 }
+export function resolveCooWorkspaceRole(ownerId: string | null | undefined, userId: string, membershipRole: unknown): CooWorkspaceRole | null {
+  if (ownerId && ownerId === userId) return "owner";
+  return membershipRole === "owner" || membershipRole === "admin" || membershipRole === "editor" || membershipRole === "viewer"
+    ? membershipRole
+    : null;
+}

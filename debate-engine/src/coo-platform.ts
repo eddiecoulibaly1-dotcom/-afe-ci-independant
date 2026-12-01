@@ -4,7 +4,7 @@ import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
 import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel, reconcileCooCertificationReportSnapshot } from "./coo-reporting.js";
-import { cooReportCapabilities } from "./coo-permissions.js";
+import { cooReportCapabilities, resolveCooWorkspaceRole } from "./coo-permissions.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
@@ -122,10 +122,11 @@ type WorkspaceAccess = { workspace: any; role: Role };
 async function access(workspaceId: string, userId: string): Promise<WorkspaceAccess | null> {
   const ws = await db<any[]>("debate_workspaces?id=eq." + enc(workspaceId) + "&limit=1");
   if (!ws[0]) return null;
-  if (ws[0].owner_id === userId) return { workspace: ws[0], role: "owner" };
+  const ownerRole = resolveCooWorkspaceRole(ws[0].owner_id, userId, null);
+  if (ownerRole) return { workspace: ws[0], role: ownerRole };
   const members = await db<any[]>("debate_workspace_members?workspace_id=eq." + enc(workspaceId) + "&user_id=eq." + enc(userId) + "&limit=1");
-  const role = members[0]?.role as Role | undefined;
-  return role && Object.prototype.hasOwnProperty.call(rank, role) ? { workspace: ws[0], role } : null;
+  const role = resolveCooWorkspaceRole(ws[0].owner_id, userId, members[0]?.role);
+  return role ? { workspace: ws[0], role } : null;
 }
 async function requireAccess(workspaceId: string, user: AuthUser, min: Role = "viewer") {
   const a = await access(workspaceId, user.id);

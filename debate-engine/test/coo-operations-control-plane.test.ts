@@ -96,6 +96,8 @@ test("COO foreign keys have dedicated covering indexes", async () => {
 test("only the designated COO or workspace governance can operate and resolve alerts", async () => {
   const source = await readFile(platformUrl, "utf8");
   assert.match(source, /cooReportCapabilities\(a\.role, s\.coo_user_id === user\.id\)\.generateReports/);
+  assert.match(source, /resolveCooWorkspaceRole\(ws\[0\]\.owner_id, userId, members\[0\]\?\.role\)/);
+  assert.match(source, /debate_workspace_members\?workspace_id=eq\./);
   assert.match(await readFile(new URL("../src/coo-permissions.ts", import.meta.url), "utf8"), /recognizedRole/);
   assert.match(source, /cooReportCapabilities\(reportAccess\.role\)\.readReports/);
   assert.match(source, /afe_coo_reports\?workspace_id=eq\./);
