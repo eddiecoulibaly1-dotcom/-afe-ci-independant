@@ -29,6 +29,24 @@ test("E13.4 empty task result IDs are rejected",()=>{
  assert.throws(()=>validateUniqueCooTaskResults([{taskId:""}]),/empty taskId/);
 });
 
+test("E13.4 task result IDs must be strings, not coerced",()=>{
+ assert.throws(()=>validateUniqueCooTaskResults([{taskId:42}]),/taskId must be a string/);
+ assert.throws(()=>validateUniqueCooTaskResults([{taskId:null}]),/taskId must be a string/);
+});
+
+test("E13.4 task result IDs reject boundary whitespace instead of silently normalizing",()=>{
+ assert.throws(()=>validateUniqueCooTaskResults([{taskId:" t1"}]),/boundary whitespace/);
+ assert.throws(()=>validateUniqueCooTaskResults([{taskId:"t1 "}]),/boundary whitespace/);
+ assert.throws(()=>validateUniqueCooTaskResults([{taskId:"  "}]),/empty taskId/);
+});
+
+test("E13.4 idempotency-key components reject boundary whitespace and non-string values",()=>{
+ const base={workspaceId:"w1",missionId:"m1",operation:"event.review"};
+ assert.throws(()=>cooIdempotencyKey({...base,missionId:" m1"}),/boundary whitespace/);
+ assert.throws(()=>cooIdempotencyKey({...base,operation:" "}),/boundary whitespace/);
+ assert.throws(()=>cooIdempotencyKey({...base,workspaceId:42} as unknown as typeof base),/boundary whitespace/);
+});
+
 test("E13.4 valid task result IDs are preserved",()=>{
  assert.deepEqual(validateUniqueCooTaskResults([{taskId:"t1"},{taskId:"t2"}]),["t1","t2"]);
 });
