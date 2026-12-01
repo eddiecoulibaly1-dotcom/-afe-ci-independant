@@ -4,7 +4,7 @@ import type { AuthUser } from "../auth.js";
 import { AGENT_DEPARTMENT_TEMPLATES } from "./types.js";
 import { runAgentWorkerForWorkspace } from "./worker.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "../mission-coordination.js";
-import { cooGovernanceCapabilities, canPerformIndependentCooReview } from "../coo-permissions.js";
+import { cooGovernanceCapabilities, canPerformIndependentCooReview, resolveCooWorkspaceRole } from "../coo-permissions.js";
 
 type Role="owner"|"admin"|"editor"|"viewer";
 const rank:Record<Role,number>={owner:4,admin:3,editor:2,viewer:1};
@@ -15,7 +15,7 @@ async function body(req:IncomingMessage){let s="";for await(const c of req){s+=c
 function send(res:ServerResponse,status:number,data:unknown){res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));}
 const fail=(message:string,status=400)=>Object.assign(new Error(message),{status});
 const clean=(v:unknown,max:number)=>typeof v==="string"?v.trim().slice(0,max):"";
-async function access(wid:string,uid:string){const w=await db<any[]>("debate_workspaces?id=eq."+enc(wid)+"&limit=1");if(!w[0])return null;if(w[0].owner_id===uid)return{workspace:w[0],role:"owner" as Role};const m=await db<any[]>("debate_workspace_members?workspace_id=eq."+enc(wid)+"&user_id=eq."+enc(uid)+"&limit=1");return m[0]&&rank[m[0].role as Role]?{workspace:w[0],role:m[0].role as Role}:null;}
+async function access(wid:string,uid:string){const w=await db<any[]>("debate_workspaces?id=eq."+enc(wid)+"&limit=1");if(!w[0])return null;if(w[0].owner_id===uid)return{workspace:w[0],role:"owner" as Role};const m=await db<any[]>("debate_workspace_members?workspace_id=eq."+enc(wid)+"&user_id=eq."+enc(uid)+"&limit=1");const role=resolveCooWorkspaceRole(w[0].owner_id,uid,m[0]?.role);return role?{workspace:w[0],role}:null;}
 async function requireRole(wid:string,user:AuthUser,min:Role="viewer"){const a=await access(wid,user.id);if(!a||rank[a.role]<rank[min])throw fail("Accès refusé à cet espace.",403);return a;}
 async function requireAgentManagement(wid:string,user:AuthUser){const a=await requireRole(wid,user);if(!cooGovernanceCapabilities(a.role).manageAgents)throw fail("Gestion des agents réservée aux rôles Owner/Admin.",403);return a;}
 async function requireAgentApproval(wid:string,user:AuthUser){const a=await requireRole(wid,user);if(!cooGovernanceCapabilities(a.role).approveAgentActions)throw fail("Approbation des actions d’agents réservée à la Direction générale.",403);return a;}
