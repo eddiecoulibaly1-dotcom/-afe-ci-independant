@@ -1724,6 +1724,16 @@ function reportText(report){
  if(missionCount!==departmentMissionCount+Number(quality.unassignedMissionCount||0))findings.push("Le total des missions ("+missionCount+") ne se réconcilie pas avec les missions ventilées ("+departmentMissionCount+") et non affectées ("+Number(quality.unassignedMissionCount||0)+").");
  if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null))findings.push("Certaines directions n'ont pas de volume d'activité permettant de calculer un taux de performance. Une valeur non calculable ne doit pas être interprétée comme 0 %.");
  lines.push("","6. QUALITÉ ET LIMITES DES DONNÉES");if(findings.length)findings.forEach(x=>lines.push("POINT DE VIGILANCE — "+x));else lines.push("Aucune incohérence évidente détectée dans les contrôles automatiques disponibles. Cela ne constitue pas une validation indépendante.");
+ const certification=quality.completedCertificationSummary||{},matrix=arr(quality.completedCertificationMatrix);
+ const certificationReasonLabels={verified:"Mission certifiée",mission_id_ambiguous:"Identifiant mission dupliqué",mission_id_missing:"Identifiant mission absent",task_id_ambiguous:"Identifiant tâche dupliqué/absent",no_tasks:"Aucune tâche associée",tasks_incomplete:"Tâches non terminées",task_evidence_incomplete:"Preuves de tâches incomplètes"};
+ if(Number.isFinite(certification.completedMissionCount)){
+   lines.push("Certification : "+fmt(certification.completedMissionCount)+" mission(s) terminée(s), "+fmt(certification.verifiedMissionCount)+" vérifiée(s), "+fmt(certification.unverifiedMissionCount)+" non vérifiée(s).");
+   Object.entries(certification.reasonCounts||{}).forEach(([reason,count])=>lines.push("- Motif "+(certificationReasonLabels[reason]||reason)+": "+fmt(count)));
+ }
+ if(matrix.length){
+   lines.push("Matrice de certification — statut et motif par mission :");
+   matrix.forEach(row=>lines.push("- "+(row.status==="verified"?"VÉRIFIÉE":"NON VÉRIFIÉE")+" · "+(row.title||"Mission non nommée")+" · ID : "+(row.id||"absent")+" · Direction : "+(row.department||"non renseignée")+" · Motif : "+(certificationReasonLabels[row.reasonCode]||row.reasonCode||"non renseigné")));
+ }else lines.push("Matrice de certification : non disponible dans cette version du rapport archivé.");
  const ds=c.decisionSections||{},evidence=arr(ds.analysisPerformed),projectionEvidence=arr(ds.projections),cashEvidence=arr(ds.cashflow),risk=ds.riskZones||{},readiness=ds.decisionReadiness||{};
  lines.push("","7. ANALYSE EFFECTIVEMENT RÉALISÉE");
  if(!evidence.length)lines.push("Aucun livrable de tâche structuré n'est disponible pour détailler l'analyse réellement réalisée. Les statuts et volumes du portefeuille ne remplacent pas les livrables.");
