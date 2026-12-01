@@ -513,7 +513,7 @@ test("E14.37: completed-mission certification matrix partitions every completed 
     verified: 1,
     no_tasks: 1,
     tasks_incomplete: 1,
-    task_evidence_incomplete: 1,
+    task_evidence_missing_or_mismatched: 1,
     mission_id_ambiguous: 2,
     mission_id_missing: 1,
     task_id_ambiguous: 1,
