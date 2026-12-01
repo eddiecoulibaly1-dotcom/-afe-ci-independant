@@ -787,7 +787,6 @@ test("E14.45: full completed-mission reason-code matrix partitions every certifi
     { id: "task-ambiguous", mission_id: "mission-ambiguous", status: "done" },
     { id: "", mission_id: "mission-task-identity", status: "done" },
     { id: "task-identity", mission_id: "mission-task-identity", status: "done" },
-    { id: "task-no-tasks", mission_id: "mission-no-tasks", status: "done" },
     { id: "task-invalid-status", mission_id: "mission-invalid-task-status", status: "mystery" },
     { id: "task-invalid-result", mission_id: "mission-invalid-result-status", status: "done" },
     { id: "task-status-mismatch", mission_id: "mission-status-mismatch", status: "done" },
