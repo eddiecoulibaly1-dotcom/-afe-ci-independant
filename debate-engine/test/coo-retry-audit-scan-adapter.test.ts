@@ -783,3 +783,41 @@ test("E14.30: exact duplicate intent rows deduplicate to one finding", async () 
   assert.equal(result.findings[0].transitionId, intent.payload.transitionId);
   assert.equal(result.findings[0].state, "committed");
 });
+
+
+test("E14.31: final and abort audit evidence must reconcile with persisted mission state", async () => {
+  const transitionId = "transition-e14-31-state";
+  const intent = makeIntent(transitionId);
+  const event = (id: string, eventType: string) => ({
+    id, workspace_id: workspaceId, mission_id: missionId, event_type: eventType,
+    payload: { transitionId },
+  });
+  const committed = { ...missionState[0] };
+  const notCommitted = {
+    ...missionState[0], status: "running", failure_code: null, run_after: null,
+  };
+  const diverged = { ...missionState[0], attempt_count: 4 };
+  const cases = [
+    { name: "matching final event and committed state", events: [event("final-ok", "mission.retry_scheduled")], missions: [committed], incomplete: false },
+    { name: "final event but mission still running", events: [event("final-running", "mission.retry_scheduled")], missions: [notCommitted], incomplete: true },
+    { name: "abort event and unchanged running state", events: [event("abort-running", "mission.retry_transition_aborted")], missions: [notCommitted], incomplete: false },
+    { name: "abort event but committed state", events: [event("abort-committed", "mission.retry_transition_aborted")], missions: [committed], incomplete: true },
+    { name: "abort event but divergent state", events: [event("abort-diverged", "mission.retry_transition_aborted")], missions: [diverged], incomplete: true },
+    { name: "abort event but mission is missing", events: [event("abort-missing", "mission.retry_transition_aborted")], missions: [], incomplete: true },
+  ];
+  for (const scenario of cases) {
+    const result = await scanRetryTransitionAuditGaps(
+      fakeFetcher({ intents: [intent], related_events: scenario.events, missions: scenario.missions }),
+      { now: new Date("2026-11-30T15:00:00.000Z") },
+    );
+    assert.equal(result.incomplete, scenario.incomplete, scenario.name);
+    if (scenario.incomplete) {
+      assert.deepEqual(result.sources, ["missions"], scenario.name);
+      assert.equal(result.failureCode, "invalid_evidence", scenario.name);
+      assert.deepEqual(result.findings, [], scenario.name);
+    } else {
+      assert.equal(result.failureCode, null, scenario.name);
+      assert.deepEqual(result.findings, [], scenario.name);
+    }
+  }
+});
