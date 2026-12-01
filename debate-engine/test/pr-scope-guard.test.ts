@@ -17,6 +17,24 @@ test("Debate Engine PR scope guard rejects COO source, tests, migration, docs an
   assert.ok(changed.every(isCooOwnedPath));
 });
 
+test("scope guard blocks nested COO and organization paths plus expanded migration/workflow names", () => {
+  const changed = [
+    "debate-engine/src/coo/dispatch.ts",
+    "debate-engine/test/coo/recovery.test.ts",
+    "debate-engine/src/organization/mission-runner.ts",
+    "debate-engine/test/organization/mission-runner.test.ts",
+    "debate-engine/src/autonomous-organization/runtime.ts",
+    "debate-engine/test/autonomous-organization/runtime.test.ts",
+    "debate-engine/src/mission-dispatch/recovery.ts",
+    "debate-engine/test/mission-dependency/graph.test.ts",
+    ".github/workflows/coo-runtime-checks.yml",
+    "debate-engine/supabase/migrations/20261201090000_autonomous_organization_audit.sql",
+    "supabase/migrations/20261201100000_mission_coordination_recovery.sql"
+  ];
+  assert.deepEqual(findForbiddenDebateEnginePaths("feature/debate-engine-v2-1", changed), changed);
+  assert.ok(changed.every(isCooOwnedPath));
+});
+
 test("Debate Engine files remain allowed in its reference branch PRs", () => {
   const changed = [
     "debate-engine/src/execution-lease.ts",
