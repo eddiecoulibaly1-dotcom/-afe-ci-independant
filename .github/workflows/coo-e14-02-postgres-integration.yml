@@ -34,6 +34,7 @@ on:
       - test/coo-retry-audit-telemetry-summary-e14-32
       - test/coo-report-duplicate-record-integrity-e14-33
       - test/coo-report-task-evidence-cardinality-e14-34
+      - test/coo-report-duplicate-mission-certification-e14-35
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -67,6 +68,7 @@ on:
       - test/coo-retry-audit-telemetry-summary-e14-32
       - test/coo-report-duplicate-record-integrity-e14-33
       - test/coo-report-task-evidence-cardinality-e14-34
+      - test/coo-report-duplicate-mission-certification-e14-35
   workflow_dispatch:
 
 permissions:
