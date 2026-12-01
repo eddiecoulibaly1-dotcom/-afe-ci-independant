@@ -664,6 +664,7 @@ test("E14.42: completed task evidence gaps are classified by cardinality, progre
   ];
   const tasks = [
     { id: "task-e14-42-a", mission_id: "mission-e14-42-cardinality", status: "done" },
+    { id: "task-e14-42-a2", mission_id: "mission-e14-42-cardinality", status: "done" },
     { id: "task-e14-42-b", mission_id: "mission-e14-42-duplicate", status: "done" },
     { id: "task-e14-42-c", mission_id: "mission-e14-42-progress", status: "done" },
     { id: "task-e14-42-d", mission_id: "mission-e14-42-deliverable", status: "done" },
