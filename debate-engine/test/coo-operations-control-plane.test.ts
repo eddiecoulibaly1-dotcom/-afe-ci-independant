@@ -271,7 +271,9 @@ test("COO reports reconcile mission totals and flag completed missions without t
   assert.match(source, /completedCertificationMatrix/);
   assert.match(source, /Matrice de certification — statut et motif par mission/);
   assert.match(source, /completedCertificationSummary/);
-  assert.match(source, /certificationReasonLabels/);
+  assert.match(source, /getCooCertificationReasonLabel\(reason\)/);
+  assert.match(source, /getCooCertificationReasonLabel\(row\.reasonCode\)/);
+  assert.match(reporting, /COO_CERTIFICATION_REASON_LABELS/);
   assert.match(reporting, /const tasksByMission = new Map<string, ReportingTask\[\]>\(\)/);
   assert.match(reporting, /completedWithoutTasks = certifiableCompleted\.filter/);
   assert.match(reporting, /unassignedMissionCount: unassignedMissions\.length/);

@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId } from "./coo-reporting.js";
+import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel } from "./coo-reporting.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
@@ -1738,15 +1738,14 @@ function reportText(report){
  if(missionCount!==departmentMissionCount+Number(quality.unassignedMissionCount||0))findings.push("Le total des missions ("+missionCount+") ne se réconcilie pas avec les missions ventilées ("+departmentMissionCount+") et non affectées ("+Number(quality.unassignedMissionCount||0)+").");
  if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null))findings.push("Certaines directions n'ont pas de volume d'activité permettant de calculer un taux de performance. Une valeur non calculable ne doit pas être interprétée comme 0 %.");
  lines.push("","6. QUALITÉ ET LIMITES DES DONNÉES");if(findings.length)findings.forEach(x=>lines.push("POINT DE VIGILANCE — "+x));else lines.push("Aucune incohérence évidente détectée dans les contrôles automatiques disponibles. Cela ne constitue pas une validation indépendante.");
- const certificationReasonLabels={verified:"Mission certifiée",mission_id_ambiguous:"Identifiant mission dupliqué",mission_id_missing:"Identifiant mission absent",task_id_ambiguous:"Identifiant tâche dupliqué/absent",no_tasks:"Aucune tâche associée",tasks_status_invalid:"Statut de tâche enregistré inconnu/malformé",task_result_status_invalid:"Statut de preuve de tâche inconnu/malformé",tasks_status_mismatch:"Contradiction statut tâche/preuve",tasks_blocked:"Tâches bloquées",tasks_failed:"Tâches en échec",tasks_cancelled:"Tâches annulées",tasks_incomplete:"Tâches non terminées",task_evidence_missing_or_mismatched:"Jeu de preuves manquant/mal apparié",task_evidence_progress_incomplete:"Progression de preuve inférieure à 100%",task_evidence_deliverable_incomplete:"Livrable de tâche absent ou trop court",task_evidence_incomplete:"Preuves de tâches incomplètes"};
  if(Number.isFinite(certification.completedMissionCount)){
    lines.push("Certification : "+fmt(certification.completedMissionCount)+" mission(s) terminée(s), "+fmt(certification.verifiedMissionCount)+" vérifiée(s), "+fmt(certification.unverifiedMissionCount)+" non vérifiée(s).");
    lines.push("Réconciliation de certification : "+(certReconciliation.isConsistent!==false&&certificationMismatches.length===0?"COHÉRENTE":"INCOHÉRENTE"));
-   Object.entries(certification.reasonCounts||{}).forEach(([reason,count])=>lines.push("- Motif "+(certificationReasonLabels[reason]||reason)+": "+fmt(count)));
+   Object.entries(certification.reasonCounts||{}).forEach(([reason,count])=>lines.push("- Motif "+getCooCertificationReasonLabel(reason)+": "+fmt(count)));
  }
  if(matrix.length){
    lines.push("Matrice de certification — statut et motif par mission :");
-   matrix.forEach(row=>lines.push("- "+(row.status==="verified"?"VÉRIFIÉE":"NON VÉRIFIÉE")+" · "+(row.title||"Mission non nommée")+" · ID : "+(row.id||"absent")+" · Direction : "+(row.department||"non renseignée")+" · Motif : "+(certificationReasonLabels[row.reasonCode]||row.reasonCode||"non renseigné")));
+   matrix.forEach(row=>lines.push("- "+(row.status==="verified"?"VÉRIFIÉE":"NON VÉRIFIÉE")+" · "+(row.title||"Mission non nommée")+" · ID : "+(row.id||"absent")+" · Direction : "+(row.department||"non renseignée")+" · Motif : "+getCooCertificationReasonLabel(row.reasonCode)));
  }else lines.push("Matrice de certification : non disponible dans cette version du rapport archivé.");
  const ds=c.decisionSections||{},evidence=arr(ds.analysisPerformed),projectionEvidence=arr(ds.projections),cashEvidence=arr(ds.cashflow),risk=ds.riskZones||{},readiness=ds.decisionReadiness||{};
  lines.push("","7. ANALYSE EFFECTIVEMENT RÉALISÉE");

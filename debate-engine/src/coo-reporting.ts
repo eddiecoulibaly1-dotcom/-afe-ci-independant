@@ -476,3 +476,29 @@ export function buildCooDataQuality(
     findings
   };
 }
+
+
+export const COO_CERTIFICATION_REASON_LABELS = {
+  verified: "Mission certifiée",
+  mission_id_ambiguous: "Identifiant mission dupliqué",
+  mission_id_missing: "Identifiant mission absent",
+  task_id_ambiguous: "Identifiant tâche dupliqué/absent",
+  no_tasks: "Aucune tâche associée",
+  tasks_status_invalid: "Statut de tâche enregistré inconnu/malformé",
+  task_result_status_invalid: "Statut de preuve de tâche inconnu/malformé",
+  tasks_status_mismatch: "Contradiction statut tâche/preuve",
+  tasks_blocked: "Tâches bloquées",
+  tasks_failed: "Tâches en échec",
+  tasks_cancelled: "Tâches annulées",
+  tasks_incomplete: "Tâches non terminées",
+  task_evidence_missing_or_mismatched: "Jeu de preuves manquant/mal apparié",
+  task_evidence_progress_incomplete: "Progression de preuve inférieure à 100%",
+  task_evidence_deliverable_incomplete: "Livrable de tâche absent ou trop court",
+  task_evidence_incomplete: "Preuves de tâches incomplètes",
+} as const;
+
+export function getCooCertificationReasonLabel(reasonCode: unknown): string {
+  const code = typeof reasonCode === "string" ? reasonCode.trim() : "";
+  if (!code) return "Motif non renseigné";
+  return COO_CERTIFICATION_REASON_LABELS[code as keyof typeof COO_CERTIFICATION_REASON_LABELS] ?? "Motif de certification non reconnu";
+}
