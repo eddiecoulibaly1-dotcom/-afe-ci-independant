@@ -339,7 +339,14 @@ test("E14.34: completed mission verification requires exact task evidence cardin
     };
     const result = buildCooDataQuality([mission], tasks, []);
     assert.equal(result.completedVerifiedMissionCount, scenario.verified, scenario.name);
-    assert.equal(result.completedWithoutEvidenceCount, scenario.verified ? 0 : 1, scenario.name);
+    if (scenario.name === "task result status is not done") {
+      assert.equal(result.completedTaskStatusMismatchCount, 1, scenario.name);
+      assert.equal(result.completedWithoutEvidenceCount, 0, scenario.name);
+    } else {
+      assert.equal(result.completedTaskStatusMismatchCount, 0, scenario.name);
+      assert.equal(result.completedWithoutEvidenceCount, scenario.verified ? 0 : 1, scenario.name);
+    }
+    assert.equal(result.completedUnverifiedMissionCount, scenario.verified ? 0 : 1, scenario.name);
   }
 });
 
