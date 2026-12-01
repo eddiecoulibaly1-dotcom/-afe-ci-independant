@@ -123,7 +123,11 @@ test("E14.62: every core COO mutation guard is bound to its route branch or an i
       );
     }
     for (const capability of route.capabilities ?? []) {
-      assert.ok(compact(sourceText).includes("." + capability), route.id + " does not reference its declared capability in the source module: " + capability);
+      const directPolicyUse = compact(sourceText).includes("." + capability);
+      const independentReviewDelegation = capability === "independentReview"
+        && compact(sourceText).includes("canPerformIndependentCooReview")
+        && compact(await source("debate-engine/src/coo-permissions.ts")).includes(".independentReview");
+      assert.ok(directPolicyUse || independentReviewDelegation, route.id + " does not reference its declared capability in the source module or shared reviewer helper: " + capability);
     }
   }
 });
