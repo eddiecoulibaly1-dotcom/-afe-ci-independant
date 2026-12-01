@@ -9,26 +9,54 @@ export type DebateStepJournalRecord = {
 export type DebateExecutionSelection = { round: number; role: DebateAgentRole };
 
 const ROLES: readonly DebateAgentRole[] = ["architect", "red_team", "judge"];
+const ROLE_ORDER = new Map<DebateAgentRole, number>(ROLES.map((role, index) => [role, index]));
+const DEBATE_STATUSES = new Set(["running", "converged", "provisional", "unresolved"]);
+
+function isDebateAgentRole(value: string): value is DebateAgentRole {
+  return ROLE_ORDER.has(value as DebateAgentRole);
+}
+
+function isRecoverableDebateSnapshot(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const snapshot = value as Record<string, unknown>;
+  if (typeof snapshot.id !== "string" || !snapshot.id.trim()) return false;
+  if (typeof snapshot.question !== "string" || !snapshot.question.trim()) return false;
+  if (typeof snapshot.status !== "string" || !DEBATE_STATUSES.has(snapshot.status)) return false;
+  if (!Array.isArray(snapshot.rounds)) return false;
+  if (snapshot.config !== undefined) {
+    if (!snapshot.config || typeof snapshot.config !== "object" || Array.isArray(snapshot.config)) return false;
+    const config = snapshot.config as Record<string, unknown>;
+    if (!Number.isInteger(config.maxRounds) || Number(config.maxRounds) < 1 || Number(config.maxRounds) > 100) return false;
+  }
+  return true;
+}
+
+type RecoverableStep = DebateStepJournalRecord & { created_at: string; role: DebateAgentRole; snapshot: Record<string, unknown>; timestamp: number };
+
+function toRecoverableStep(step: DebateStepJournalRecord): RecoverableStep | null {
+  if (!Number.isInteger(step.round_number) || step.round_number < 1) return null;
+  if (!isDebateAgentRole(step.agent_role) || step.status !== "completed") return null;
+  const timestamp = Date.parse(step.created_at ?? "");
+  if (!Number.isFinite(timestamp)) return null;
+  const snapshot = step.output_payload?.debate;
+  if (!isRecoverableDebateSnapshot(snapshot)) return null;
+  return { ...step, role: step.agent_role, created_at: step.created_at!, snapshot, timestamp };
+}
 
 export function restoreDebateSnapshotFromStepJournal<T>(
   initial: T,
   steps: readonly DebateStepJournalRecord[]
 ): T {
+  const ordered = steps
+    .map(toRecoverableStep)
+    .filter((step): step is RecoverableStep => step !== null)
+    .sort((a, b) =>
+      a.round_number - b.round_number
+      || a.timestamp - b.timestamp
+      || ROLE_ORDER.get(a.role)! - ROLE_ORDER.get(b.role)!
+    );
   let recovered = initial;
-  const ordered = [...steps].sort((a, b) => {
-    const roundDelta = a.round_number - b.round_number;
-    if (roundDelta !== 0) return roundDelta;
-    const aTime = Date.parse(a.created_at ?? "");
-    const bTime = Date.parse(b.created_at ?? "");
-    if (!Number.isFinite(aTime) || !Number.isFinite(bTime)) return 0;
-    return aTime - bTime;
-  });
-  for (const step of ordered) {
-    const snapshot = step.output_payload?.debate;
-    if (step.status === "completed" && snapshot && typeof snapshot === "object") {
-      recovered = snapshot as T;
-    }
-  }
+  for (const step of ordered) recovered = step.snapshot as T;
   return recovered;
 }
 
@@ -36,7 +64,7 @@ export function selectNextDebateExecutionStep(
   steps: readonly Pick<DebateStepJournalRecord, "round_number" | "agent_role" | "status">[],
   maxRounds: number
 ): DebateExecutionSelection | null {
-  const rounds = Number.isFinite(maxRounds) ? Math.max(0, Math.floor(maxRounds)) : 0;
+  const rounds = Number.isFinite(maxRounds) ? Math.min(100, Math.max(0, Math.floor(maxRounds))) : 0;
   for (let round = 1; round <= rounds; round++) {
     for (const role of ROLES) {
       const completed = steps.some(step => step.round_number === round && step.agent_role === role && step.status === "completed");
