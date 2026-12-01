@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const teamPlatformUrl = new URL("../src/team-platform.ts", import.meta.url);
-import { canManageWorkspace } from "../src/team-platform.js";
+import { canManageWorkspace, handleTeamRequest } from "../src/team-platform.js";
 test("owner can manage non-owner roles but cannot replace owner via role editing",()=>{assert.equal(canManageWorkspace("owner","admin","editor"),true);assert.equal(canManageWorkspace("owner","owner","admin"),false);assert.equal(canManageWorkspace("owner","viewer","owner"),false);});
 test("admin can manage only editor and viewer members",()=>{assert.equal(canManageWorkspace("admin","editor","viewer"),true);assert.equal(canManageWorkspace("admin","viewer","editor"),true);assert.equal(canManageWorkspace("admin","admin","viewer"),false);assert.equal(canManageWorkspace("admin","owner","viewer"),false);});
 test("editor and viewer cannot manage membership",()=>{for(const role of ["editor","viewer"] as const){assert.equal(canManageWorkspace(role,"viewer","editor"),false);assert.equal(canManageWorkspace(role,"editor"),false);}});
@@ -55,9 +55,81 @@ test("E14.61: team-platform membership access rejects a forged owner role", () =
   }
 });
 
-test("E14.61: team-platform access and workspace listing are wired to the fail-closed resolver", async () => {
+test("E14.61/E14.69: team-platform access and workspace listing use fail-closed role resolution", async () => {
   const source = await readFile(teamPlatformUrl, "utf8");
-  const compact = source.replace(/\s+/g, "")
+  const compact = source.replace(/\s+/g, "");
   assert.ok(compact.includes("resolveCooWorkspaceRole(w[0].owner_id,uid,m[0]?.role)"), "workspace access must resolve membership role against owner_id and user id");
-  assert.ok(compact.includes("role:resolveCooWorkspaceRole(w.owner_id,a.id,ms.find(m=>m.workspace_id===w.id)?.role)??\"viewer\""), "workspace listing must not expose forged owner membership as owner");
+  assert.ok(compact.includes("resolveCooWorkspaceRole(w.owner_id,a.id,ms.find(m=>m.workspace_id===w.id)?.role)"), "workspace listing must resolve every membership role against owner_id");
+  assert.ok(compact.includes("returnws.flatMap(w=>"), "invalid membership roles must be excluded from workspace listing");
+  assert.ok(!compact.includes("role:resolveCooWorkspaceRole(w.owner_id,a.id,ms.find(m=>m.workspace_id===w.id)?.role)??\"viewer\""), "listing must not fallback to Viewer for an invalid membership");
+});
+
+async function withTeamEnv(run: () => Promise<void>) {
+  const previousUrl = process.env.SUPABASE_URL;
+  const previousKey = process.env.SUPABASE_SECRET_KEY;
+  process.env.SUPABASE_URL = "https://db.example.test";
+  process.env.SUPABASE_SECRET_KEY = "test-secret";
+  try { await run(); }
+  finally {
+    if (previousUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = previousUrl;
+    if (previousKey === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = previousKey;
+  }
+}
+async function withTeamFetch(mock: typeof fetch, run: () => Promise<void>) {
+  const previous = globalThis.fetch; globalThis.fetch = mock;
+  try { await run(); } finally { globalThis.fetch = previous; }
+}
+function teamJson(value: unknown) { return new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } }); }
+function teamResponse() { return { status: 0, body: "", writeHead(status: number) { this.status = status; }, end(body?: string) { this.body = body ?? ""; } } as unknown as import("node:http").ServerResponse; }
+
+test("E14.69: forged Owner membership is omitted from team workspace list", async () => {
+  await withTeamEnv(async () => {
+    await withTeamFetch((async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces") && url.search.includes("owner_id=")) return teamJson([]);
+      if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ workspace_id: "ws-1", role: "owner" }]);
+      if (url.pathname.endsWith("/debate_workspaces") && url.search.includes("id=in.")) return teamJson([{ id: "ws-1", name: "COO", owner_id: "real-owner" }]);
+      if (url.pathname.endsWith("/debate_workspace_settings")) return teamJson([]);
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      assert.equal(await handleTeamRequest({ method: "GET" } as never, res, "/team/api/workspaces", { id: "member-1" }), true);
+      assert.equal(res.status, 200);
+      assert.deepEqual(JSON.parse((res as any).body), []);
+    });
+  });
+});
+
+test("E14.69: valid Admin membership remains listed and real Owner role has precedence", async () => {
+  await withTeamEnv(async () => {
+    await withTeamFetch((async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces") && url.search.includes("owner_id=")) return teamJson([]);
+      if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ workspace_id: "ws-1", role: "admin" }]);
+      if (url.pathname.endsWith("/debate_workspaces") && url.search.includes("id=in.")) return teamJson([{ id: "ws-1", name: "COO", owner_id: "real-owner" }]);
+      if (url.pathname.endsWith("/debate_workspace_settings")) return teamJson([]);
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      assert.equal(await handleTeamRequest({ method: "GET" } as never, res, "/team/api/workspaces", { id: "admin-1" }), true);
+      assert.deepEqual(JSON.parse((res as any).body).map((w: any) => w.role), ["admin"]);
+    });
+  });
+});
+
+test("E14.69: actual workspace owner remains Owner even with lower membership row", async () => {
+  await withTeamEnv(async () => {
+    await withTeamFetch((async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces") && url.search.includes("owner_id=")) return teamJson([{ id: "ws-1", name: "COO", owner_id: "real-owner" }]);
+      if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ workspace_id: "ws-1", role: "viewer" }]);
+      if (url.pathname.endsWith("/debate_workspaces") && url.search.includes("id=in.")) return teamJson([{ id: "ws-1", name: "COO", owner_id: "real-owner" }]);
+      if (url.pathname.endsWith("/debate_workspace_settings")) return teamJson([]);
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      assert.equal(await handleTeamRequest({ method: "GET" } as never, res, "/team/api/workspaces", { id: "real-owner" }), true);
+      assert.deepEqual(JSON.parse((res as any).body).map((w: any) => w.role), ["owner"]);
+    });
+  });
 });
