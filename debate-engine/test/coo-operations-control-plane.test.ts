@@ -7,6 +7,7 @@ const alertWorkflowUrl = new URL("../supabase/migrations/20261109081327_coo_aler
 const alertWorkflowIndexesUrl = new URL("../supabase/migrations/20261109081603_coo_alert_workflow_fk_indexes.sql", import.meta.url);
 const platformUrl = new URL("../src/coo-platform.ts", import.meta.url);
 const autonomousAgentsPlatformUrl = new URL("../src/autonomous-agents/platform.ts", import.meta.url);
+const agentChecksWorkflowUrl = new URL("../../.github/workflows/afe-ci-agent-checks.yml", import.meta.url);
 const reportingUrl = new URL("../src/coo-reporting.ts", import.meta.url);
 const indexesUrl = new URL("../supabase/migrations/20261107200000_afe_ci_coo_foreign_key_indexes.sql", import.meta.url);
 const headsUrl = new URL("../supabase/migrations/20261107210000_afe_ci_coo_department_heads.sql", import.meta.url);
@@ -641,4 +642,6 @@ test("E14.58: autonomous-agent administration uses the shared manageAgents capab
   assert.match(source, /p\\[4\\]==="missions"&&p\\[5\\]&&p\\[6\\]==="review"[\\s\\S]*?canPerformIndependentCooReview/);
   assert.match(source, /p\\[4\\]==="approvals"[\\s\\S]*?action==="request"[\\s\\S]*?requireRole\\(wid,user,"editor"\\)[\\s\\S]*?requireAgentApproval/);
   assert.match(source, /p\\[4\\]==="deliberations"&&p\\[5\\]&&p\\[6\\]==="approval"[\\s\\S]*?requireAgentApproval/);
+  const workflow = await readFile(agentChecksWorkflowUrl, "utf8");
+  assert.ok(workflow.includes("test/coo-agent-governance-capability-wiring-e14-58"), "E14.58 push CI branch must be registered");
 });
