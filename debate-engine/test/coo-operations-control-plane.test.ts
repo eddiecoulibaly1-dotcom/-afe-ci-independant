@@ -273,6 +273,7 @@ test("COO reports reconcile mission totals and flag completed missions without t
   assert.match(source, /completedCertificationSummary/);
   assert.match(source, /reconcileCooCertificationReportSnapshot/);
   assert.match(source, /verifiedMissions: quality\.completedVerifiedMissions/);
+  assert.match(source, /reportedReasonCountTotal: quality\.completedCertificationReasonCountTotal/);
   assert.match(reporting, /export function reconcileCooCertificationReportSnapshot/);
   assert.match(source, /getCooCertificationReasonLabel\(reason\)/);
   assert.match(source, /getCooCertificationReasonLabel\(row\.reasonCode\)/);
