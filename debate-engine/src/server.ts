@@ -9,6 +9,7 @@ import { fetchConfiguredMarketFeed } from "./market-sources.js";
 import { correctMarketPrice, getMarketPriceHistory, importMarketCsv, listMarketPrices, marketPriceStorageEnabled } from "./market-price-store.js";
 import { getDebate, listDebates, saveDebate } from "./store.js";
 import { assertSupabaseSchemaReady, supabasePersistenceEnabled, claimDebateExecutionStep, completeDebateExecutionStep, failDebateExecutionStep, listDebateExecutionSteps } from "./supabase-store.js";
+import { restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "./execution-recovery.js";
 import { LAB_HTML, LAB_MANIFEST, LAB_SW, LAB_ICON } from "./lab-v106.js";
 import { authenticateRequest, publicAuthConfig } from "./auth.js";
 import { addWorkspaceMember, createWorkspace, getMe, getWorkspace, listDebateShares, listWorkspaces, removeDebateShare, removeWorkspaceMember, setDebateWorkspace, shareDebate, updateProfile, updateWorkspaceMember } from "./workspace-store.js";
@@ -113,18 +114,12 @@ if(advanceMatch&&req.method==="POST"){
  if(!debate){send(res,404,{error:"Débat introuvable"});return;}
  if(debate.status!=="running"){send(res,200,{debate,complete:true,steps:await listDebateExecutionSteps(id)});return;}
  const steps=await listDebateExecutionSteps(id);
- // Recover a completed step's snapshot if the process stopped after journal commit but before debate save.
- let state=debate;
- for(const s of [...steps].sort((a,b)=>a.round_number-b.round_number||new Date(a.created_at).getTime()-new Date(b.created_at).getTime())){const snap=s.output_payload?.debate;if(s.status==="completed"&&snap&&typeof snap==="object")state=snap as typeof debate;}
- const roles=["architect","red_team","judge"] as const;
- let round=1,role:typeof roles[number]="architect";
- outer: for(let r=1;r<=(state.config?.maxRounds??3);r++){
-   for(const candidate of roles){
-     const found=steps.find(s=>s.round_number===r&&s.agent_role===candidate&&s.status==="completed");
-     if(!found){round=r;role=candidate;break outer;}
-   }
- }
+ // Recover the most recent completed snapshot before choosing the next durable journal step.
+ const state=restoreDebateSnapshotFromStepJournal(debate,steps);
+ const nextStep=selectNextDebateExecutionStep(steps,state.config?.maxRounds??3);
  if(state.status!=="running"){send(res,200,{debate:state,complete:true,steps});return;}
+ if(!nextStep){send(res,409,{error:"Le journal durable indique que toutes les étapes configurées sont terminées alors que le débat reste en cours. Une réconciliation est nécessaire avant toute reprise.",code:"JOURNAL_STATE_INCONSISTENCY",steps});return;}
+ const {round,role}=nextStep;
  const claimed=await claimDebateExecutionStep({debateId:id,roundNumber:round,agentRole:role,inputSnapshot:{question:state.question,round,role},leaseSeconds:STEP_LEASE_SECONDS});
  if(!claimed){send(res,202,{debate:state,complete:false,busy:true,steps:await listDebateExecutionSteps(id)});return;}
  try{
