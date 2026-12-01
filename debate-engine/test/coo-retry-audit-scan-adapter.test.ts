@@ -634,3 +634,95 @@ test("E14.27: deterministic multi-workspace scope matrix preserves pairing acros
     assert.deepEqual(parseInFilter(paths.missions[i], "id"), expected.mission);
   }
 });
+
+function makeScopeFailureFixture() {
+  const workspaces = Array.from({ length: 101 }, (_, i) => "workspace-failure-" + String(i).padStart(3, "0"));
+  const intents: any[] = [];
+  const related_events: any[] = [];
+  const missions: any[] = [];
+  for (let i = 0; i < workspaces.length; i++) {
+    const mission = "mission-failure-" + String(i).padStart(3, "0");
+    const transition = "transition-failure-" + String(i).padStart(3, "0");
+    intents.push({
+      ...makeIntent(transition),
+      id: "intent-failure-" + String(i).padStart(3, "0"),
+      workspace_id: workspaces[i],
+      mission_id: mission,
+    });
+    if (i < 20) related_events.push({
+      id: "event-failure-" + String(i).padStart(3, "0"),
+      workspace_id: workspaces[i],
+      mission_id: mission,
+      event_type: "mission.retry_scheduled",
+      payload: { transitionId: transition },
+    });
+    missions.push({
+      id: mission,
+      workspace_id: workspaces[i],
+      status: "queued",
+      attempt_count: 3,
+      failure_code: "TIMEOUT",
+      run_after: plannedRunAfter,
+    });
+  }
+  return { intents, related_events, missions };
+}
+
+test("E14.28: related-event source failure in later workspace chunk suppresses all partial findings", async () => {
+  const rows = makeScopeFailureFixture();
+  const calls: Record<string, number> = { intents: 0, related_events: 0, missions: 0 };
+  const fetcher: RetryAuditPageFetcher = async (path, offset, limit, source) => {
+    calls[source]++;
+    if (source === "related_events" && calls[source] === 2) throw new Error("controlled upstream failure");
+    let scoped = rows[source];
+    if (source !== "intents") {
+      const workspaceFilter = parseInFilter(path, "workspace_id");
+      const missionFilter = parseInFilter(path, source === "related_events" ? "mission_id" : "id");
+      scoped = scoped.filter(row =>
+        (!workspaceFilter || workspaceFilter.includes(row.workspace_id)) &&
+        (!missionFilter || missionFilter.includes(source === "related_events" ? row.mission_id : row.id)),
+      );
+    }
+    return scoped.slice(offset, offset + limit);
+  };
+  const result = await scanRetryTransitionAuditGaps(fetcher, {
+    now: new Date("2026-11-30T15:00:00.000Z"),
+    queryBudgetLimit: 10,
+  });
+  assert.equal(result.incomplete, true);
+  assert.equal(result.failureCode, "query_failed");
+  assert.deepEqual(result.sources, ["related_events"]);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.queryStats.bySource, { intents: 3, related_events: 2, missions: 0 });
+  assert.equal(result.queryStats.total, 5);
+  assert.equal(calls.missions, 0);
+});
+
+test("E14.28: mission-state failure after complete event scan suppresses all partial findings", async () => {
+  const rows = makeScopeFailureFixture();
+  const calls: Record<string, number> = { intents: 0, related_events: 0, missions: 0 };
+  const fetcher: RetryAuditPageFetcher = async (path, offset, limit, source) => {
+    calls[source]++;
+    if (source === "missions" && calls[source] === 2) throw new Error("controlled upstream failure");
+    let scoped = rows[source];
+    if (source !== "intents") {
+      const workspaceFilter = parseInFilter(path, "workspace_id");
+      const missionFilter = parseInFilter(path, source === "related_events" ? "mission_id" : "id");
+      scoped = scoped.filter(row =>
+        (!workspaceFilter || workspaceFilter.includes(row.workspace_id)) &&
+        (!missionFilter || missionFilter.includes(source === "related_events" ? row.mission_id : row.id)),
+      );
+    }
+    return scoped.slice(offset, offset + limit);
+  };
+  const result = await scanRetryTransitionAuditGaps(fetcher, {
+    now: new Date("2026-11-30T15:00:00.000Z"),
+    queryBudgetLimit: 10,
+  });
+  assert.equal(result.incomplete, true);
+  assert.equal(result.failureCode, "query_failed");
+  assert.deepEqual(result.sources, ["missions"]);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.queryStats.bySource, { intents: 3, related_events: 3, missions: 2 });
+  assert.equal(result.queryStats.total, 8);
+});
