@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runDebateAgentStep } from "../src/engine.js";
-import type { Debate, DebateConfig, Proposal, Critique, JudgeDecision } from "../src/types.js";
+import type { Debate, DebateConfig, DebateRound, Proposal, Critique, JudgeDecision } from "../src/types.js";
 import type { callModel } from "../src/providers.js";
 import { proposalSchema, critiqueSchema, judgeSchema } from "../src/schema.js";
 
@@ -41,6 +41,37 @@ test("durable orchestration executes architect, red team and judge as resumable 
   assert.ok(afterJudge.finalDecision?.decision);
 });
 
+
+test("Red Team and Judge receive complete prior-round context in durable orchestration", async () => {
+  const historyRound: DebateRound = {
+    round: 1,
+    architect: { ...architect, position: "HISTORIQUE_ARCHITECT_SENTINEL" },
+    redTeam: { ...emptyCritique, unresolvedQuestions: ["HISTORIQUE_RED_TEAM_SENTINEL"] },
+    redTeamCompleted: true,
+    judge: { ...judge, decision: "HISTORIQUE_JUDGE_SENTINEL" },
+    evidenceAudit: { records: [], unsupportedCriticalClaims: [], unsupportedHighImpactClaims: [], confidence: 1, blocking: false, nextTests: ["HISTORIQUE_EVIDENCE_SENTINEL"] },
+    quantitativeAudit: { applicable: false, status: "not_applicable", options: [], comparison: null, instructions: [] },
+    createdAt: "2026-12-01T00:00:00.000Z"
+  };
+  const twoRoundConfig: DebateConfig = { ...config, maxRounds: 2 };
+  const twoRoundDebate: Debate = { ...debate, id: "history-context-test", config: twoRoundConfig, rounds: [historyRound] };
+  const captured = new Map<string, string>();
+  const historyCaller: typeof callModel = async <T>(args: Parameters<typeof callModel>[0]): Promise<T> => {
+    captured.set(args.schemaName, args.prompt);
+    assert.ok(responses[args.schemaName], "Schéma inattendu : " + args.schemaName);
+    return responses[args.schemaName] as T;
+  };
+
+  const afterArchitect = await runDebateAgentStep(twoRoundDebate, "architect", 2, historyCaller);
+  const afterRedTeam = await runDebateAgentStep(afterArchitect, "red_team", 2, historyCaller);
+  const afterJudge = await runDebateAgentStep(afterRedTeam, "judge", 2, historyCaller);
+
+  assert.ok(captured.get("red_team_critique")?.includes("HISTORIQUE_ARCHITECT_SENTINEL"));
+  assert.ok(captured.get("red_team_critique")?.includes("HISTORIQUE_RED_TEAM_SENTINEL"));
+  assert.ok(captured.get("judge_decision")?.includes("HISTORIQUE_ARCHITECT_SENTINEL"));
+  assert.ok(captured.get("judge_decision")?.includes("HISTORIQUE_JUDGE_SENTINEL"));
+  assert.equal(afterJudge.rounds.find(r => r.round === 1)?.architect.position, "HISTORIQUE_ARCHITECT_SENTINEL");
+});
 
 test("all provider JSON schemas satisfy strict required-property rules recursively", () => {
   const visit = (schema: any, path: string) => {
