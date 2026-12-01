@@ -244,6 +244,7 @@ export function buildCooDataQuality(
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.every(t => t.status === "done") && !hasCompleteTaskEvidence(m, linked);
   });
+  const completedVerifiedMissionCount = completedVerified.length;
   const completedUnverifiedMissionCount = completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length + completedAmbiguous.length + completedUnidentified.length + completedTaskIdentityIssues.length;
   const completedCertificationMatrix = completed.map(m => {
     const id = m.id.trim();
