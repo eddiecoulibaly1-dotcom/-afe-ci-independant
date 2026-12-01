@@ -36,6 +36,8 @@ test("E14.55: governance capability matrix follows least privilege", () => {
     manageMembers: true,
     manageAgents: true,
     manageWorkspaceRoles: false,
+    manageCooMaturity: true,
+    manageDecisionPacks: true,
     approveAgentActions: false,
     requestMissionRevision: false,
     acceptMissionClosure: false,
@@ -53,6 +55,8 @@ test("E14.55: governance capability matrix follows least privilege", () => {
     manageMembers: false,
     manageAgents: false,
     manageWorkspaceRoles: false,
+    manageCooMaturity: true,
+    manageDecisionPacks: true,
     approveAgentActions: false,
     requestMissionRevision: false,
     acceptMissionClosure: false,
@@ -102,4 +106,19 @@ test("E14.58: agent-action approval is reserved for the workspace Owner", () => 
   for (const role of ["admin", "editor", "viewer", null]) {
     assert.equal(cooGovernanceCapabilities(role as CooWorkspaceRole).approveAgentActions, false);
   }
+});
+
+
+test("E14.59: maturity and decision-pack editing capabilities are Editor+, final decisions remain Owner-only", () => {
+  for (const role of ["owner", "admin", "editor"] as const) {
+    assert.equal(cooGovernanceCapabilities(role).manageCooMaturity, true);
+    assert.equal(cooGovernanceCapabilities(role).manageDecisionPacks, true);
+  }
+  for (const role of ["viewer", null] as const) {
+    assert.equal(cooGovernanceCapabilities(role).manageCooMaturity, false);
+    assert.equal(cooGovernanceCapabilities(role).manageDecisionPacks, false);
+  }
+  assert.equal(cooGovernanceCapabilities("owner").approveFinalDecision, true);
+  assert.equal(cooGovernanceCapabilities("admin").approveFinalDecision, false);
+  assert.equal(cooGovernanceCapabilities("editor").approveFinalDecision, false);
 });

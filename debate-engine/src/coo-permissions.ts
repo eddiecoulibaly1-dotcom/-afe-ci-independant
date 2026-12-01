@@ -24,6 +24,8 @@ export type CooGovernanceCapabilities = {
   manageMembers: boolean;
   manageAgents: boolean;
   manageWorkspaceRoles: boolean;
+  manageCooMaturity: boolean;
+  manageDecisionPacks: boolean;
   approveAgentActions: boolean;
   requestMissionRevision: boolean;
   acceptMissionClosure: boolean;
@@ -45,6 +47,8 @@ export function cooGovernanceCapabilities(role: CooWorkspaceRole | null): CooGov
     manageMembers: owner || admin,
     manageAgents: owner || admin,
     manageWorkspaceRoles: owner,
+    manageCooMaturity: reviewer,
+    manageDecisionPacks: reviewer,
     approveAgentActions: owner,
     requestMissionRevision: owner,
     acceptMissionClosure: owner,

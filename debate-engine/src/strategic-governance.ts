@@ -1,6 +1,6 @@
 export type PlanItem={id:string;title:string;description?:string;owner:string;deliverable:string;metric?:string;dueAt?:string;dependsOn?:string[];stopCondition?:string;fallback?:string};
 export type DecisionStatus="draft"|"submitted"|"approved"|"rejected"|"returned-for-revision"|"execution-authorized"|"evaluating"|"closed";
-export type DecisionActor={id:string;role:"DG"|"owner"|"editor"|"agent";};
+export type DecisionActor={id:string;role:"DG"|"owner"|"editor"|"agent"|"viewer";};
 export type DecisionEvent={at:string;actorId:string;action:string;from:DecisionStatus;to:DecisionStatus;rationale:string};
 export type GovernedDecision={id:string;status:DecisionStatus;executingAgentId?:string|null;reviewerId?:string|null;events:DecisionEvent[];approvedAt?:string|null;executionAuthorizedAt?:string|null;immutableApprovedRecord?:any};
 export function buildIntegratedPlan(items:PlanItem[]){
@@ -87,6 +87,7 @@ export function transitionDecision(decision:GovernedDecision,action:"submit"|"ap
  const to=map[action];if(!transitions[decision.status].includes(to))throw new Error("Transition non autorisée: "+decision.status+" → "+to);
  if(action==="approve"||action==="reject"||action==="return"){if(actor.role!=="DG")throw new Error("Arbitrage réservé au DG");if(decision.executingAgentId&&actor.id===decision.executingAgentId)throw new Error("Séparation des fonctions: agent exécutant ne peut arbitrer sa propre décision");}
  if(action==="authorize-execution"&&actor.role!=="DG")throw new Error("Autorisation d'exécution réservée au DG");
+ if(["submit","revise","start-evaluation","close"].includes(action)&&!["DG","owner","editor"].includes(actor.role))throw new Error("Decision pack editing role required");
  if(action==="start-evaluation"&&decision.status!=="execution-authorized")throw new Error("Exécution explicitement autorisée requise");
  const event={at,actorId:actor.id,action,from:decision.status,to,rationale};const next={...decision,status:to,events:[...decision.events,event]};
  if(action==="approve")next.approvedAt=at;

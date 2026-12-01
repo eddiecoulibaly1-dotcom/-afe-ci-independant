@@ -14,3 +14,13 @@ test("E12.6 bridge rejects missing DG authorization, approval snapshot, plan and
  const base={decision:{id:"p",status:"execution-authorized",approvedAt:"at",executionAuthorizedAt:"at",immutableApprovedRecord:{decisionId:"p",approvedAt:"at",approvedStatus:"approved",approvedBy:"dg",events:[{action:"approve",to:"approved",actorId:"dg",rationale:"approved"}]},events:[{action:"authorize-execution",from:"approved",to:"execution-authorized",actorId:"dg",rationale:"ok"}]},integratedPlan:{items:[{id:"a",title:"A",owner:"O",deliverable:"D"}]}};
  assert.throws(()=>buildE10BridgeProposals("p",{...base,decision:{...base.decision,status:"approved"}},"editor"),/authorization required/);assert.throws(()=>buildE10BridgeProposals("p",{...base,decision:{...base.decision,immutableApprovedRecord:null}},"editor"),/approval.*snapshot/);assert.throws(()=>buildE10BridgeProposals("p",{...base,integratedPlan:{items:[]}},"editor"),/plan is empty/i);assert.throws(()=>buildE10BridgeProposals("p",{...base,integratedPlan:{items:[{id:"a",title:"A",owner:"O",deliverable:"D",dependsOn:["missing"]}]}},"editor"),/Dépendance inconnue/);
 });
+
+
+test("E14.59: viewers and autonomous agents cannot submit or close strategic decision packs",()=>{
+ const draft={id:"pack-viewer",status:"draft" as const,events:[]};
+ for(const role of ["viewer","agent"] as const){
+  assert.throws(()=>transitionDecision(draft,"submit",{id:"restricted",role},"submit"),/Decision pack editing role required/);
+  const evaluating={id:"pack-viewer",status:"evaluating" as const,events:[]};
+  assert.throws(()=>transitionDecision(evaluating,"close",{id:"restricted",role},"close"),/Decision pack editing role required/);
+ }
+});
