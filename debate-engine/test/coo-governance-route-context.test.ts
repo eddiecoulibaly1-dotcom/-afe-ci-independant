@@ -32,7 +32,7 @@ function conditionSignature(signature: string): string | null {
   }
   const brace = value.indexOf("{");
   const candidate = brace >= 0 ? value.slice(0, brace) : value;
-  if (/^[\w.$]+\s*\(/.test(candidate) && !/[=!<>]|&&|\|\|/.test(candidate) && !candidate.includes(".includes")) return null;
+  if (/^(?:await\s+)?[\w.$]+\s*\(/.test(candidate) && !/[=!<>]|&&|\|\|/.test(candidate) && !candidate.includes(".includes")) return null;
   return candidate;
 }
 
