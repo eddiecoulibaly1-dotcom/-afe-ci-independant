@@ -236,6 +236,13 @@ export function buildCooDataQuality(
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.some(t => t.status !== "done");
   });
+  const completedWithBlockedTasks = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "blocked"));
+  const completedWithFailedTasks = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "failed"));
+  const completedWithCancelledTasks = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "cancelled" || t.status === "canceled"));
+  const completedWithOtherIncompleteTasks = taskIdentitySafeCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
+    return linked.some(t => t.status !== "done") && !linked.some(t => t.status === "blocked" || t.status === "failed" || t.status === "cancelled" || t.status === "canceled");
+  });
   const completedVerified = taskIdentitySafeCompleted.filter(m => {
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.every(t => t.status === "done") && hasCompleteTaskEvidence(m, linked);
@@ -254,6 +261,9 @@ export function buildCooDataQuality(
     else if (!id) reasonCode = "mission_id_missing";
     else if (taskIdentityIssueMissionIds.has(id)) reasonCode = "task_id_ambiguous";
     else if (!linked.length) reasonCode = "no_tasks";
+    else if (linked.some(task => task.status === "blocked")) reasonCode = "tasks_blocked";
+    else if (linked.some(task => task.status === "failed")) reasonCode = "tasks_failed";
+    else if (linked.some(task => task.status === "cancelled" || task.status === "canceled")) reasonCode = "tasks_cancelled";
     else if (linked.some(task => task.status !== "done")) reasonCode = "tasks_incomplete";
     else if (!hasCompleteTaskEvidence(m, linked)) reasonCode = "task_evidence_incomplete";
     else reasonCode = "verified";
@@ -310,7 +320,10 @@ export function buildCooDataQuality(
   if (duplicateTaskIdCount) findings.push(duplicateTaskIdCount + " ligne(s) tâche dupliquée(s); la complétude des livrables doit être revue.");
   if (duplicateDepartmentIdCount) findings.push(duplicateDepartmentIdCount + " ligne(s) direction dupliquée(s) dans le référentiel/performance; les totaux par direction peuvent être biaisés.");
   if (completedWithoutTasks.length) findings.push(completedWithoutTasks.length + " mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée par le registre des tâches.");
-  if (completedWithIncompleteTasks.length) findings.push(completedWithIncompleteTasks.length + " mission(s) terminée(s) possèdent des tâches non terminées : clôture incohérente.");
+  if (completedWithBlockedTasks.length) findings.push(completedWithBlockedTasks.length + " mission(s) terminée(s) ont des tâches bloquées; certification suspendue.");
+  if (completedWithFailedTasks.length) findings.push(completedWithFailedTasks.length + " mission(s) terminée(s) ont des tâches en échec; certification suspendue.");
+  if (completedWithCancelledTasks.length) findings.push(completedWithCancelledTasks.length + " mission(s) terminée(s) ont des tâches annulées; certification suspendue.");
+  if (completedWithOtherIncompleteTasks.length) findings.push(completedWithOtherIncompleteTasks.length + " mission(s) terminée(s) possèdent des tâches non terminées : clôture incohérente.");
   if (completedWithoutEvidence.length) findings.push(completedWithoutEvidence.length + " mission(s) terminée(s) ont toutes leurs tâches marquées terminées, mais les livrables de tâches ne sont pas entièrement enregistrés ou vérifiables.");
   if (orphanMissionTasks.length) findings.push(orphanMissionTasks.length + " tâche(s) référencent une mission absente du portefeuille.");
   if (unassignedMissions.length) findings.push(unassignedMissions.length + " mission(s) sans direction identifiable après rapprochement avec le responsable IA.");
@@ -348,6 +361,9 @@ export function buildCooDataQuality(
     completedAmbiguousMissions: completedAmbiguous.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedUnidentifiedMissions: completedUnidentified.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedTaskIdentityIssues: completedTaskIdentityIssues.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedWithBlockedTasks: completedWithBlockedTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedWithFailedTasks: completedWithFailedTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedWithCancelledTasks: completedWithCancelledTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithoutTasks: completedWithoutTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithIncompleteTasks: completedWithIncompleteTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithoutEvidence: completedWithoutEvidence.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
