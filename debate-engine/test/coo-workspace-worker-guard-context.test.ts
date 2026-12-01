@@ -10,7 +10,7 @@ async function source(file: string): Promise<string> {
   if (!cache.has(file)) cache.set(file, readFile(sourceUrl(file), "utf8"));
   return cache.get(file)!;
 }
-const compact = (s: string) => s.replaceAll(" ", "").replaceAll("\\n", "").replaceAll("\\t", "").replaceAll("\\r", "");
+const compact = (s: string) => s.replace(/\s+/g, "");
 function parsed(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
