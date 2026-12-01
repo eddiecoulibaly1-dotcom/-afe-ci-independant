@@ -343,3 +343,57 @@ test("E14.71: invite acceptance rejects an email mismatch", async () => {
     });
   });
 });
+test("E14.72: duplicate pending invitation is rejected before new invite or Auth mail", async () => {
+  await withTeamEnv(async () => {
+    const paths: string[] = [];
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input)); paths.push(url.pathname + " " + (init?.method ?? "GET"));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_invites")) return teamJson([{ id: "existing", email: "duplicate@example.test", role: "viewer", expires_at: new Date(Date.now()+3600000).toISOString() }]);
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST", { email: " DUPLICATE@example.test ", role: "viewer" }) as never, res, "/team/api/workspaces/ws-1/invitations", { id: "owner-1" });
+      assert.equal(res.status, 409);
+      assert.ok(!paths.some(p => p.includes("debate_workspace_invites POST") || p.includes("/auth/v1/admin/invite")), "duplicate must not persist or resend invite");
+    });
+  });
+});
+
+test("E14.72: invitation revocation is workspace-scoped and audited", async () => {
+  await withTeamEnv(async () => {
+    let revokeQuery = ""; const calls: string[] = []; const paths: string[] = [];
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input)); paths.push(url.pathname + url.search);
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]);
+      if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "PATCH") { revokeQuery = url.search; calls.push("revoke"); return teamJson([]); }
+      if (url.pathname.endsWith("/debate_workspace_audit")) { calls.push("audit"); return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/workspaces/ws-1/invitations/revoke/invite-1", { id: "admin-1" });
+      assert.equal(res.status, 200, JSON.stringify({ paths, body: (res as any).body }));
+      assert.ok(revokeQuery.includes("id=eq.invite-1") && revokeQuery.includes("workspace_id=eq.ws-1"), "revoke must scope invitation by id and workspace");
+      assert.deepEqual(calls, ["revoke", "audit"]);
+    });
+  });
+});
+
+test("E14.72: revoked invitations cannot be accepted and cannot create membership", async () => {
+  await withTeamEnv(async () => {
+    let membershipWrites = 0; let inviteQuery = "";
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspace_invites")) { inviteQuery = url.search; return teamJson([]); }
+      if (url.pathname.endsWith("/debate_workspace_members")) { membershipWrites++; return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/invitations/invite-1/accept", { id: "user-1", email: "user@example.test" });
+      assert.equal(res.status, 404);
+      assert.ok(inviteQuery.includes("revoked_at=is.null"));
+      assert.equal(membershipWrites, 0);
+    });
+  });
+});
