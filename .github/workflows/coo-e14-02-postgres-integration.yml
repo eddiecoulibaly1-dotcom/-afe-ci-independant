@@ -40,6 +40,7 @@ on:
       - test/coo-report-task-failure-reason-codes-e14-38
       - test/coo-certification-report-reconciliation-e14-39
       - test/coo-report-invalid-task-status-e14-40
+      - test/coo-report-task-status-mismatch-e14-41
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -79,6 +80,7 @@ on:
       - test/coo-report-task-failure-reason-codes-e14-38
       - test/coo-certification-report-reconciliation-e14-39
       - test/coo-report-invalid-task-status-e14-40
+      - test/coo-report-task-status-mismatch-e14-41
   workflow_dispatch:
 
 permissions:
