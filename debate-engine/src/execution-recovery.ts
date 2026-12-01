@@ -26,7 +26,7 @@ function isRecoverableDebateSnapshot(value: unknown): value is Record<string, un
   if (snapshot.config !== undefined) {
     if (!snapshot.config || typeof snapshot.config !== "object" || Array.isArray(snapshot.config)) return false;
     const config = snapshot.config as Record<string, unknown>;
-    if (!Number.isInteger(config.maxRounds) || Number(config.maxRounds) < 1 || Number(config.maxRounds) > 100) return false;
+    if (typeof config.maxRounds !== "number" || !Number.isInteger(config.maxRounds) || config.maxRounds < 1 || config.maxRounds > 100) return false;
   }
   return true;
 }
