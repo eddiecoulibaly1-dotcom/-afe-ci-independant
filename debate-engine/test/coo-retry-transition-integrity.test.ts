@@ -107,8 +107,8 @@ test("E14.15: retry audit gap runtime logs expose aggregate counts only", async 
   const gapLog = worker.slice(gapStart, gapEnd);
   assert.ok(gapStart >= 0 && gapEnd > gapStart);
   assert.match(gapLog, /summarizeRetryAuditGapFindings/);
-  assert.match(gapLog, /JSON\\.stringify\\(summarizeRetryAuditGapFindings\\(auditGaps\\)\\)/);
-  assert.doesNotMatch(gapLog, /JSON\\.stringify\\(auditGaps\\)|auditGaps\\.filter/);
+  assert.match(gapLog, /JSON\.stringify\(summarizeRetryAuditGapFindings\(auditGaps\)\)/);
+  assert.doesNotMatch(gapLog, /JSON\.stringify\(auditGaps\)|auditGaps\.filter/);
   const telemetry = await readFile(new URL("../src/autonomous-agents/retry-audit-scan-telemetry.ts", import.meta.url), "utf8");
   assert.match(telemetry, /count:findings.length/);
   assert.match(telemetry, /missingMissionCount/);
