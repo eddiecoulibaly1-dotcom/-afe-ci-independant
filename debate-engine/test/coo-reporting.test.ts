@@ -312,3 +312,33 @@ test("E14.33: duplicate counts ignore blank IDs and clean datasets report zero d
   assert.equal(result.duplicateTaskIdCount, 0);
   assert.equal(result.duplicateDepartmentIdCount, 0);
 });
+
+
+test("E14.34: completed mission verification requires exact task evidence cardinality and quality", () => {
+  const tasks = [
+    { id: "task-e14-34-a", mission_id: "mission-e14-34", status: "done", effective_department_id: null },
+    { id: "task-e14-34-b", mission_id: "mission-e14-34", status: "done", effective_department_id: null },
+  ];
+  const evidence = (taskId: string, deliverable = "Livrable concret, détaillé et vérifiable de plus de vingt caractères.") => ({
+    taskId, status: "done", progressPercent: 100, deliverable,
+  });
+  const validEvidence = [evidence("task-e14-34-a"), evidence("task-e14-34-b")];
+  const cases = [
+    { name: "exact task-result set", taskResults: validEvidence, verified: 1 },
+    { name: "missing task-result row", taskResults: [validEvidence[0]], verified: 0 },
+    { name: "extra unknown task-result id", taskResults: [validEvidence[0], evidence("task-extra")], verified: 0 },
+    { name: "duplicate task-result id", taskResults: [validEvidence[0], evidence("task-e14-34-a")], verified: 0 },
+    { name: "progress below 100", taskResults: [validEvidence[0], { ...validEvidence[1], progressPercent: 99 }], verified: 0 },
+    { name: "short deliverable", taskResults: [validEvidence[0], evidence("task-e14-34-b", "Too short")], verified: 0 },
+    { name: "task result status is not done", taskResults: [validEvidence[0], { ...validEvidence[1], status: "in_progress" }], verified: 0 },
+  ];
+  for (const scenario of cases) {
+    const mission = {
+      id: "mission-e14-34", status: "completed", effective_department_id: null,
+      result: { summary: "Mission report", analysis: "Analysis", deliverables: [], task_results: scenario.taskResults },
+    };
+    const result = buildCooDataQuality([mission], tasks, []);
+    assert.equal(result.completedVerifiedMissionCount, scenario.verified, scenario.name);
+    assert.equal(result.completedWithoutEvidenceCount, scenario.verified ? 0 : 1, scenario.name);
+  }
+});
