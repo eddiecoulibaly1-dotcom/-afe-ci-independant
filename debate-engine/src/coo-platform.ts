@@ -1715,19 +1715,33 @@ function reportText(report){
  const verificationAvailable=Number.isFinite(i.completedVerifiedMissions)&&Number.isFinite(i.completedUnverifiedMissions);
  lines.push(verificationAvailable?"Missions terminées vérifiées : "+fmt(i.completedVerifiedMissions)+", non vérifiées : "+fmt(i.completedUnverifiedMissions):"Vérification des missions terminées : non disponible dans cette version du rapport archivé.");
  const missionCount=Number(i.totalMissions||0),departmentMissionCount=depts.reduce((n,d)=>n+Number(d.missionCount||0),0),findings=[];
- const quality=c.dataQuality||{};
+ const quality=c.dataQuality||{},certification=quality.completedCertificationSummary||{},matrix=arr(quality.completedCertificationMatrix),certReconciliation=quality.completedCertificationReconciliation||{};
+ const certificationMismatches=[];
+ if(Number.isFinite(certification.completedMissionCount)){
+   const reasonTotal=Object.values(certification.reasonCounts||{}).reduce((sum,count)=>sum+Number(count||0),0);
+   const matrixVerified=matrix.filter(row=>row.status==="verified").length;
+   if(certification.completedMissionCount!==Number(i.completedMissions||0))certificationMismatches.push("Le nombre de missions terminées du tableau de bord ne correspond pas au total de certification.");
+   if(matrix.length!==certification.completedMissionCount)certificationMismatches.push("La matrice de certification ne contient pas exactement toutes les missions terminées.");
+   if(reasonTotal!==certification.completedMissionCount)certificationMismatches.push("Les motifs de certification ne se réconcilient pas avec le total des missions terminées.");
+   if(matrixVerified!==certification.verifiedMissionCount)certificationMismatches.push("Le nombre de lignes vérifiées ne correspond pas au compteur de certification.");
+   if(certification.verifiedMissionCount+certification.unverifiedMissionCount!==certification.completedMissionCount)certificationMismatches.push("Les totaux vérifiés/non vérifiés ne se réconcilient pas.");
+   if(Number.isFinite(i.completedVerifiedMissions)&&i.completedVerifiedMissions!==certification.verifiedMissionCount)certificationMismatches.push("Le compteur de missions vérifiées du tableau de bord ne correspond pas au rapport de certification.");
+   if(Number.isFinite(i.completedUnverifiedMissions)&&i.completedUnverifiedMissions!==certification.unverifiedMissionCount)certificationMismatches.push("Le compteur de missions non vérifiées du tableau de bord ne correspond pas au rapport de certification.");
+   if(certReconciliation.isConsistent===false)certificationMismatches.push("Le contrôle interne de cohérence de la matrice de certification a échoué.");
+ }
+ certificationMismatches.forEach(x=>findings.push(x));
  if(arr(quality.completedWithoutTasks).length&&!arr(quality.findings).some((x)=>/mission\(s\).*sans tâche opérationnelle associée/i.test(x)))findings.push(arr(quality.completedWithoutTasks).length+" mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée.");
- if(arr(quality.completedWithIncompleteTasks).length)findings.push(arr(quality.completedWithIncompleteTasks).length+" mission(s) terminée(s) avec des tâches non achevées : clôture incohérente.");
+ if(arr(quality.completedWithIncompleteTasks).length&&!arr(quality.findings).some((x)=>/tâches bloquées|tâches en échec|tâches annulées|tâches non terminées/i.test(x)))findings.push(arr(quality.completedWithIncompleteTasks).length+" mission(s) terminée(s) avec des tâches non achevées : clôture incohérente.");
  if(Number(quality.unassignedMissionCount||0)>0)findings.push(Number(quality.unassignedMissionCount)+" mission(s) sans direction identifiable après rapprochement avec le responsable IA.");
  arr(quality.findings).filter((x)=>!findings.includes(x)).forEach((x)=>findings.push(x));
  if(Number(i.completedMissions||0)>0&&Number(i.totalTasks||0)===0)findings.push("Des missions sont déclarées terminées alors qu'aucune tâche n'est recensée. Leur exécution ne peut pas être confirmée par les données de tâches.");
  if(missionCount!==departmentMissionCount+Number(quality.unassignedMissionCount||0))findings.push("Le total des missions ("+missionCount+") ne se réconcilie pas avec les missions ventilées ("+departmentMissionCount+") et non affectées ("+Number(quality.unassignedMissionCount||0)+").");
  if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null))findings.push("Certaines directions n'ont pas de volume d'activité permettant de calculer un taux de performance. Une valeur non calculable ne doit pas être interprétée comme 0 %.");
  lines.push("","6. QUALITÉ ET LIMITES DES DONNÉES");if(findings.length)findings.forEach(x=>lines.push("POINT DE VIGILANCE — "+x));else lines.push("Aucune incohérence évidente détectée dans les contrôles automatiques disponibles. Cela ne constitue pas une validation indépendante.");
- const certification=quality.completedCertificationSummary||{},matrix=arr(quality.completedCertificationMatrix);
- const certificationReasonLabels={verified:"Mission certifiée",mission_id_ambiguous:"Identifiant mission dupliqué",mission_id_missing:"Identifiant mission absent",task_id_ambiguous:"Identifiant tâche dupliqué/absent",no_tasks:"Aucune tâche associée",tasks_incomplete:"Tâches non terminées",task_evidence_incomplete:"Preuves de tâches incomplètes"};
+ const certificationReasonLabels={verified:"Mission certifiée",mission_id_ambiguous:"Identifiant mission dupliqué",mission_id_missing:"Identifiant mission absent",task_id_ambiguous:"Identifiant tâche dupliqué/absent",no_tasks:"Aucune tâche associée",tasks_blocked:"Tâches bloquées",tasks_failed:"Tâches en échec",tasks_cancelled:"Tâches annulées",tasks_incomplete:"Tâches non terminées",task_evidence_incomplete:"Preuves de tâches incomplètes"};
  if(Number.isFinite(certification.completedMissionCount)){
    lines.push("Certification : "+fmt(certification.completedMissionCount)+" mission(s) terminée(s), "+fmt(certification.verifiedMissionCount)+" vérifiée(s), "+fmt(certification.unverifiedMissionCount)+" non vérifiée(s).");
+   lines.push("Réconciliation de certification : "+(certReconciliation.isConsistent!==false&&certificationMismatches.length===0?"COHÉRENTE":"INCOHÉRENTE"));
    Object.entries(certification.reasonCounts||{}).forEach(([reason,count])=>lines.push("- Motif "+(certificationReasonLabels[reason]||reason)+": "+fmt(count)));
  }
  if(matrix.length){

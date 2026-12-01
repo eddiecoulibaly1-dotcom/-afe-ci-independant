@@ -319,6 +319,10 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /const completedVerifiedMissionCount = completedVerified\.length/);
   assert.match(reporting, /completedCertificationMatrix = completed\.map/);
   assert.match(reporting, /completedCertificationSummary/);
+  assert.match(reporting, /completedCertificationReconciliation/);
+  assert.match(reporting, /completedCertificationReasonCountTotal/);
+  assert.match(source, /Réconciliation de certification/);
+  assert.match(source, /certificationMismatches/);
   assert.match(reporting, /completedVerifiedMissions/);
   assert.match(source, /dataQuality: \{ \.\.\.dataQuality \}/);
   assert.match(source, /identifiant dupliqué ou sans identifiant/);
