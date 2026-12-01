@@ -215,3 +215,46 @@ test("anonymous key fallback remains public-only when publishable key is absent"
     });
   });
 });
+
+test("auth request uses GET, rejects redirects and carries the timeout signal", async () => {
+  await withEnv(validEnv, async () => {
+    let init: RequestInit | undefined;
+    await withFetchMock((async (_input: URL | RequestInfo, requestInit?: RequestInit) => {
+      init = requestInit;
+      return new Response(JSON.stringify({ id: "user-2" }), { status: 200 });
+    }) as typeof fetch, async () => {
+      assert.equal((await authenticateRequest({ headers: { authorization: "Bearer token" } } as never))?.id, "user-2");
+      assert.equal(init?.method, "GET");
+      assert.equal(init?.redirect, "error");
+      assert.ok(init?.signal instanceof AbortSignal, "request must carry an abort timeout signal");
+    });
+  });
+});
+
+test("auth rejects redirect-related fetch failures fail-closed", async () => {
+  await withEnv(validEnv, async () => {
+    await withFetchMock((async () => { throw new TypeError("redirect mode error"); }) as typeof fetch, async () => {
+      assert.equal(await authenticateRequest({ headers: { authorization: "Bearer token" } } as never), null);
+    });
+  });
+});
+
+test("auth rejects non-string or blank user ids from Supabase", async () => {
+  await withEnv(validEnv, async () => {
+    const invalidUsers = [{ id: 42 }, { id: null }, { id: "   " }, {}];
+    for (const user of invalidUsers) {
+      await withFetchMock((async () => new Response(JSON.stringify(user), { status: 200 })) as typeof fetch, async () => {
+        assert.equal(await authenticateRequest({ headers: { authorization: "Bearer token" } } as never), null);
+      });
+    }
+  });
+});
+
+test("auth sanitizes optional response fields and returns only typed user data", async () => {
+  await withEnv(validEnv, async () => {
+    const payload = { id: " user-3 ", email: 7, role: { admin: true }, unexpected: "extra" };
+    await withFetchMock((async () => new Response(JSON.stringify(payload), { status: 200 })) as typeof fetch, async () => {
+      assert.deepEqual(await authenticateRequest({ headers: { authorization: "Bearer token" } } as never), { id: "user-3" });
+    });
+  });
+});
