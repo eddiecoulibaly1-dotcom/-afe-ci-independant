@@ -334,6 +334,12 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /completedWithInvalidTaskStatus = taskIdentitySafeCompleted\.filter/);
   assert.match(reporting, /completedWithInvalidTaskResultStatus = taskStatusValidCompleted\.filter/);
   assert.match(reporting, /completedTaskStatusMismatches = taskResultStatusValidCompleted\.filter/);
+  assert.match(reporting, /completedEvidenceCardinalityIssues = taskStatusReconciledCompleted\.filter/);
+  assert.match(reporting, /completedEvidenceProgressIssues = taskStatusReconciledCompleted\.filter/);
+  assert.match(reporting, /completedEvidenceDeliverableIssues = taskStatusReconciledCompleted\.filter/);
+  assert.match(reporting, /task_evidence_missing_or_mismatched/);
+  assert.match(reporting, /task_evidence_progress_incomplete/);
+  assert.match(reporting, /task_evidence_deliverable_incomplete/);
   assert.match(reporting, /tasks_status_mismatch/);
   assert.match(reporting, /task_result_status_invalid/);
   assert.match(reporting, /tasks_status_invalid/);
