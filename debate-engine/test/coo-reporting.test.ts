@@ -581,3 +581,26 @@ test("E14.39: certification matrix reconciliation validates totals, reason count
   assert.equal(result.completedCertificationSummary.verifiedMissionCount, 1);
   assert.equal(result.completedCertificationSummary.unverifiedMissionCount, 0);
 });
+
+
+test("E14.40: unknown and blank task statuses fail closed with a dedicated reason code", () => {
+  const missions = [
+    { id: "mission-e14-40-unknown", status: "completed", result: { task_results: [{ taskId: "task-unknown", status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] } },
+    { id: "mission-e14-40-blank", status: "completed", result: { task_results: [{ taskId: "task-blank", status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] } },
+    { id: "mission-e14-40-valid", status: "completed", result: { task_results: [{ taskId: "task-valid", status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] } },
+  ];
+  const tasks = [
+    { id: "task-unknown", mission_id: "mission-e14-40-unknown", status: "mystery" },
+    { id: "task-blank", mission_id: "mission-e14-40-blank", status: "" },
+    { id: "task-valid", mission_id: "mission-e14-40-valid", status: "done" },
+  ];
+  const result = buildCooDataQuality(missions, tasks, []);
+  assert.equal(result.completedVerifiedMissionCount, 1);
+  assert.equal(result.completedUnverifiedMissionCount, 2);
+  assert.equal(result.completedWithInvalidTaskStatus.length, 2);
+  assert.deepEqual(result.completedCertificationSummary.reasonCounts, {
+    tasks_status_invalid: 2,
+    verified: 1,
+  });
+  assert.ok(result.findings.some(message => message.includes("statut de tâche inconnu ou malformé")));
+});
