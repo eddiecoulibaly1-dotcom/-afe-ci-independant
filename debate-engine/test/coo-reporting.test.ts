@@ -363,6 +363,7 @@ test("E14.35: duplicate mission IDs block individual completed-mission certifica
   assert.equal(result.completedWithoutTasks.length, 0);
   assert.equal(result.completedWithIncompleteTasks.length, 0);
   assert.equal(result.completedAmbiguousMissions.length, 2);
+  assert.equal(result.completedUnverifiedMissionCount, 2);
   assert.ok(result.findings.some(message => message.includes("certification individuelle suspendue")));
 });
 
@@ -394,6 +395,7 @@ test("E14.35: unique mission IDs remain certifiable and missing completed IDs ar
   assert.equal(result.completedVerifiedMissionCount, 1);
   assert.equal(result.completedAmbiguousMissionCount, 0);
   assert.equal(result.completedUnidentifiedMissionCount, 1);
+  assert.equal(result.completedUnverifiedMissionCount, 1);
   assert.equal(result.completedWithoutEvidenceCount, 0);
   assert.equal(result.completedWithoutTasks.length, 0);
   assert.ok(result.findings.some(message => message.includes("sans identifiant")));
