@@ -5,12 +5,12 @@ import * as ts from "typescript";
 import { COO_MUTATION_ROUTE_INVENTORY } from "../src/coo-governance-route-inventory.js";
 
 const cache = new Map<string, Promise<string>>();
-const sourceUrl = (file: string) => new URL("../" + (file.startsWith("debate-engine/") ? file.slice(13) : file), import.meta.url);
+const sourceUrl = (file: string) => new URL("../" + (file.startsWith("debate-engine/") ? file.slice(14) : file), import.meta.url);
 async function source(file: string): Promise<string> {
   if (!cache.has(file)) cache.set(file, readFile(sourceUrl(file), "utf8"));
   return cache.get(file)!;
 }
-const compact = (s: string) => s.split(" ").join("").split("\\n").join("").split("\\t").join("");
+const compact = (s: string) => s.replaceAll(" ", "").replaceAll("\\n", "").replaceAll("\\t", "").replaceAll("\\r", "");
 function parsed(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
