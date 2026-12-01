@@ -517,3 +517,42 @@ test("E14.37: completed-mission certification matrix partitions every completed 
   assert.deepEqual(result.completedCertificationMatrix.map(row => row.id), [...result.completedCertificationMatrix.map(row => row.id)].sort((a, b) => a.localeCompare(b)));
   assert.ok(result.completedCertificationMatrix.every(row => row.status === (row.reasonCode === "verified" ? "verified" : "unverified")));
 });
+
+
+test("E14.38: completed mission certification reports blocked, failed, cancelled and other incomplete task states separately", () => {
+  const mission = (id: string, taskId: string, taskStatus: string) => ({
+    id, status: "completed",
+    result: { task_results: [{ taskId, status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] },
+  });
+  const missions = [
+    mission("mission-e14-38-blocked", "task-blocked", "blocked"),
+    mission("mission-e14-38-failed", "task-failed", "failed"),
+    mission("mission-e14-38-cancelled", "task-cancelled", "cancelled"),
+    mission("mission-e14-38-incomplete", "task-incomplete", "in_progress"),
+    mission("mission-e14-38-verified", "task-verified", "done"),
+  ];
+  const tasks = [
+    { id: "task-blocked", mission_id: "mission-e14-38-blocked", status: "blocked" },
+    { id: "task-failed", mission_id: "mission-e14-38-failed", status: "failed" },
+    { id: "task-cancelled", mission_id: "mission-e14-38-cancelled", status: "cancelled" },
+    { id: "task-incomplete", mission_id: "mission-e14-38-incomplete", status: "in_progress" },
+    { id: "task-verified", mission_id: "mission-e14-38-verified", status: "done" },
+  ];
+  const result = buildCooDataQuality(missions, tasks, []);
+  assert.equal(result.completedVerifiedMissionCount, 1);
+  assert.equal(result.completedUnverifiedMissionCount, 4);
+  assert.equal(result.completedWithBlockedTasks.length, 1);
+  assert.equal(result.completedWithFailedTasks.length, 1);
+  assert.equal(result.completedWithCancelledTasks.length, 1);
+  assert.equal(result.completedWithIncompleteTasks.length, 4);
+  assert.deepEqual(result.completedCertificationSummary.reasonCounts, {
+    verified: 1,
+    tasks_blocked: 1,
+    tasks_failed: 1,
+    tasks_cancelled: 1,
+    tasks_incomplete: 1,
+  });
+  assert.ok(result.findings.some(message => message.includes("tâches bloquées")));
+  assert.ok(result.findings.some(message => message.includes("tâches en échec")));
+  assert.ok(result.findings.some(message => message.includes("tâches annulées")));
+});
