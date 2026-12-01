@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId } from "../src/coo-reporting.js";
+import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel } from "../src/coo-reporting.js";
 
 test("a task inherits the effective department resolved for its mission", () => {
   assert.equal(resolveTaskDepartmentId({}, { effective_department_id: "dept-inferred" }), "dept-inferred");
@@ -728,4 +728,30 @@ test("E14.43: completed task evidence reason codes partition certification rows 
       id: scenario.id, status: scenario.reason === "verified" ? "verified" : "unverified", reasonCode: scenario.reason,
     })).sort((a, b) => a.id.localeCompare(b.id)),
   );
+});
+
+
+test("E14.44: certification reason label registry covers known codes and fails closed for unknown codes", () => {
+  const expected = {
+    verified: "Mission certifiée",
+    mission_id_ambiguous: "Identifiant mission dupliqué",
+    mission_id_missing: "Identifiant mission absent",
+    task_id_ambiguous: "Identifiant tâche dupliqué/absent",
+    no_tasks: "Aucune tâche associée",
+    tasks_status_invalid: "Statut de tâche enregistré inconnu/malformé",
+    task_result_status_invalid: "Statut de preuve de tâche inconnu/malformé",
+    tasks_status_mismatch: "Contradiction statut tâche/preuve",
+    tasks_blocked: "Tâches bloquées",
+    tasks_failed: "Tâches en échec",
+    tasks_cancelled: "Tâches annulées",
+    tasks_incomplete: "Tâches non terminées",
+    task_evidence_missing_or_mismatched: "Jeu de preuves manquant/mal apparié",
+    task_evidence_progress_incomplete: "Progression de preuve inférieure à 100%",
+    task_evidence_deliverable_incomplete: "Livrable de tâche absent ou trop court",
+    task_evidence_incomplete: "Preuves de tâches incomplètes",
+  };
+  for (const [code, label] of Object.entries(expected)) assert.equal(getCooCertificationReasonLabel(code), label, code);
+  assert.equal(getCooCertificationReasonLabel("future_unknown_code"), "Motif de certification non reconnu");
+  assert.equal(getCooCertificationReasonLabel(""), "Motif non renseigné");
+  assert.equal(getCooCertificationReasonLabel(null), "Motif non renseigné");
 });
