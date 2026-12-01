@@ -268,6 +268,10 @@ test("COO reports reconcile mission totals and flag completed missions without t
   const reporting = await readFile(reportingUrl, "utf8");
   assert.match(source, /buildCooDataQuality\(fullData\.missions, fullData\.tasks, dashboard\.departmentPerformance\)/);
   assert.match(source, /dataQuality: \{ \.\.\.dataQuality \}/);
+  assert.match(source, /completedCertificationMatrix/);
+  assert.match(source, /Matrice de certification — statut et motif par mission/);
+  assert.match(source, /completedCertificationSummary/);
+  assert.match(source, /certificationReasonLabels/);
   assert.match(reporting, /const tasksByMission = new Map<string, ReportingTask\[\]>\(\)/);
   assert.match(reporting, /completedWithoutTasks = certifiableCompleted\.filter/);
   assert.match(reporting, /unassignedMissionCount: unassignedMissions\.length/);
