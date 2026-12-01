@@ -131,3 +131,59 @@ test("E14.16: retry audit gap findings are suppressed whenever a bounded scan is
   assert.match(call, /auditScan\.findings/);
   assert.doesNotMatch(call, /COO_RETRY_AUDIT_GAP.*auditScan\.sources/);
 });
+
+test("E14.29: deterministic retry transition state matrix holds across 25 attempts and terminal retries", () => {
+  for (let attempt = 1; attempt <= 25; attempt++) {
+    const queuedRunAfter = new Date(Date.UTC(2026, 10, 30, 15, 1, attempt)).toISOString();
+    const queuedIntent = {
+      transitionId: "queued-property-" + attempt,
+      missionId: "mission-property-" + attempt,
+      workspaceId: "workspace-property-" + attempt,
+      attempt,
+      maxAttempts: attempt + 2,
+      plannedStatus: "queued" as const,
+      plannedRunAfter: queuedRunAfter,
+      failureCode: "TIMEOUT",
+      finalEventType: "mission.retry_scheduled" as const,
+      retryable: true,
+    };
+    const committedQueued = {
+      status: "queued",
+      attempt_count: attempt,
+      failure_code: "TIMEOUT",
+      run_after: queuedRunAfter,
+    };
+    assert.equal(classifyRetryTransitionState(queuedIntent, committedQueued), "committed");
+    assert.equal(classifyRetryTransitionState(queuedIntent, {
+      status: "running", attempt_count: attempt, failure_code: null, run_after: null,
+    }), "not_committed");
+    assert.equal(classifyRetryTransitionState(queuedIntent, null), "diverged");
+    assert.equal(classifyRetryTransitionState(queuedIntent, { ...committedQueued, status: "failed" }), "diverged");
+    assert.equal(classifyRetryTransitionState(queuedIntent, { ...committedQueued, attempt_count: attempt + 1 }), "diverged");
+    assert.equal(classifyRetryTransitionState(queuedIntent, { ...committedQueued, failure_code: "OTHER" }), "diverged");
+    assert.equal(classifyRetryTransitionState(queuedIntent, {
+      ...committedQueued, run_after: new Date(Date.parse(queuedRunAfter) + 1000).toISOString(),
+    }), "diverged");
+
+    const terminalRunAfter = "2026-11-30T15:00:00.000Z";
+    const terminalIntent = {
+      ...queuedIntent,
+      transitionId: "terminal-property-" + attempt,
+      plannedStatus: "failed" as const,
+      plannedRunAfter: terminalRunAfter,
+      maxAttempts: attempt,
+      finalEventType: "mission.failed" as const,
+      retryable: false,
+    };
+    const committedTerminal = {
+      status: "failed",
+      attempt_count: attempt,
+      failure_code: "TIMEOUT",
+      run_after: terminalRunAfter,
+    };
+    assert.equal(classifyRetryTransitionState(terminalIntent, committedTerminal), "committed");
+    assert.equal(classifyRetryTransitionState(terminalIntent, {
+      ...committedTerminal, run_after: "2026-11-30T15:01:00.000Z",
+    }), "diverged");
+  }
+});
