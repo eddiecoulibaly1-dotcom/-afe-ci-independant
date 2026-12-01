@@ -537,12 +537,12 @@ export function reconcileCooCertificationReportSnapshot(input: {
   }
   const reasonCounts = summary.reasonCounts ?? {};
   const reasonTotal = Object.values(reasonCounts).reduce<number>((sum, count) => sum + Number(count ?? 0), 0);
+  const mismatches: string[] = [];
+  const add = (message: string) => { if (!mismatches.includes(message)) mismatches.push(message); };
   if (input.reportedReasonCountTotal !== undefined && input.reportedReasonCountTotal !== null) {
     if (!Number.isFinite(input.reportedReasonCountTotal)) add("Le total de motifs archivé est invalide.");
     else if (input.reportedReasonCountTotal !== reasonTotal) add("Le total de motifs archivé ne correspond pas au résumé de certification.");
   }
-  const mismatches: string[] = [];
-  const add = (message: string) => { if (!mismatches.includes(message)) mismatches.push(message); };
 
   if (completedCount !== input.dashboardCompletedMissionCount) add("Le nombre de missions terminées du tableau de bord ne correspond pas au total de certification.");
   if (matrix.length !== completedCount) add("La matrice de certification ne contient pas exactement toutes les missions terminées.");
