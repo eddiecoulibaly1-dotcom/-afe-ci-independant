@@ -14,6 +14,19 @@ test("rejects malformed correlation IDs and generates a UUID", () => {
   assert.match(context.correlationId, /^[0-9a-f-]{36}$/i);
 });
 
+test("uses the first valid correlation header value and drops invalid workspace and future timestamp", () => {
+  const before = Date.now();
+  const context = createCooRuntimeContext({
+    requestId: ["correlation-first-123", "correlation-second-123"],
+    workspaceId: "bad workspace",
+    startedAt: before + 120_000
+  });
+  const after = Date.now();
+  assert.equal(context.correlationId, "correlation-first-123");
+  assert.equal("workspaceId" in context, false);
+  assert.ok(context.startedAt >= before && context.startedAt <= after);
+});
+
 test("structured runtime events allow bounded operational fields only", () => {
   const context = createCooRuntimeContext({ requestId: "correlation-123456", workspaceId: "workspace-12345678" });
   const event = buildCooRuntimeEvent("coo.http.request.finished", context, {

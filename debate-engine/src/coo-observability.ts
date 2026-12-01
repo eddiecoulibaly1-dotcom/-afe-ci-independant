@@ -78,10 +78,16 @@ function safeField(key: string, value: unknown): string | number | boolean | nul
 
 export function createCooRuntimeContext(input: CooRuntimeContextInput = {}): CooRuntimeContext {
   const supplied = Array.isArray(input.requestId) ? input.requestId[0] : input.requestId;
+  const workspaceId = safeId(input.workspaceId);
+  const requestedStart = Number(input.startedAt);
+  const now = Date.now();
+  const startedAt = Number.isFinite(requestedStart) && requestedStart >= 0 && requestedStart <= now + 60_000
+    ? requestedStart
+    : now;
   return {
     correlationId: safeId(supplied) ?? randomUUID(),
-    startedAt: Number.isFinite(input.startedAt) ? Number(input.startedAt) : Date.now(),
-    ...(safeId(input.workspaceId) ? { workspaceId: safeId(input.workspaceId) } : {})
+    startedAt,
+    ...(workspaceId ? { workspaceId } : {})
   };
 }
 
