@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel } from "../src/coo-reporting.js";
+import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel, reconcileCooCertificationReportSnapshot } from "../src/coo-reporting.js";
 
 test("a task inherits the effective department resolved for its mission", () => {
   assert.equal(resolveTaskDepartmentId({}, { effective_department_id: "dept-inferred" }), "dept-inferred");
@@ -887,4 +887,47 @@ test("E14.46: completed certification is invariant under mission/task input orde
   assert.equal(forward.completedTaskIdentityIssues.length, 1);
   assert.equal(forward.completedWithInvalidTaskStatus.length, 1);
   assert.equal(forward.orphanMissionTaskCount, 1);
+});
+
+test("E14.47: archived certification reconciliation detects reason distribution, row identity and status drift", () => {
+  const validMatrix = [
+    { id: "mission-verified", status: "verified", reasonCode: "verified" },
+    { id: "mission-failed", status: "unverified", reasonCode: "tasks_failed" },
+    { id: "mission-duplicate", status: "unverified", reasonCode: "mission_id_ambiguous" },
+    { id: " mission-duplicate ", status: "unverified", reasonCode: "mission_id_ambiguous" },
+    { id: "", status: "unverified", reasonCode: "mission_id_missing" },
+  ];
+  const validSummary = {
+    completedMissionCount: 5, verifiedMissionCount: 1, unverifiedMissionCount: 4,
+    reasonCounts: { verified: 1, tasks_failed: 1, mission_id_ambiguous: 2, mission_id_missing: 1 },
+  };
+  const valid = reconcileCooCertificationReportSnapshot({
+    summary: validSummary, matrix: validMatrix,
+    dashboardCompletedMissionCount: 5, dashboardVerifiedMissionCount: 1, dashboardUnverifiedMissionCount: 4,
+    internalReconciliation: { isConsistent: true },
+  });
+  assert.deepEqual(valid, []);
+
+  const wrongReasonDistribution = reconcileCooCertificationReportSnapshot({
+    summary: { ...validSummary, reasonCounts: { verified: 1, tasks_failed: 2, mission_id_ambiguous: 1, mission_id_missing: 1 } },
+    matrix: validMatrix, dashboardCompletedMissionCount: 5, dashboardVerifiedMissionCount: 1, dashboardUnverifiedMissionCount: 4,
+    internalReconciliation: { isConsistent: true },
+  });
+  assert.ok(wrongReasonDistribution.includes("Les motifs de certification ne correspondent pas à la répartition des lignes de la matrice."));
+
+  const duplicateIdVerified = reconcileCooCertificationReportSnapshot({
+    summary: { completedMissionCount: 2, verifiedMissionCount: 1, unverifiedMissionCount: 1, reasonCounts: { verified: 1, mission_id_ambiguous: 1 } },
+    matrix: [{ id: "duplicate", status: "verified", reasonCode: "verified" }, { id: " duplicate ", status: "unverified", reasonCode: "mission_id_ambiguous" }],
+    dashboardCompletedMissionCount: 2, dashboardVerifiedMissionCount: 1, dashboardUnverifiedMissionCount: 1,
+    internalReconciliation: { isConsistent: true },
+  });
+  assert.ok(duplicateIdVerified.includes("Un identifiant mission dupliqué n'est pas classé mission_id_ambiguous."));
+
+  const unknownReason = reconcileCooCertificationReportSnapshot({
+    summary: { completedMissionCount: 1, verifiedMissionCount: 0, unverifiedMissionCount: 1, reasonCounts: { future_unknown: 1 } },
+    matrix: [{ id: "mission-future", status: "unverified", reasonCode: "future_unknown" }],
+    dashboardCompletedMissionCount: 1, dashboardVerifiedMissionCount: 0, dashboardUnverifiedMissionCount: 1,
+    internalReconciliation: { isConsistent: true },
+  });
+  assert.ok(unknownReason.includes("La matrice contient un motif de certification non reconnu."));
 });

@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
-import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel } from "./coo-reporting.js";
+import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel, reconcileCooCertificationReportSnapshot } from "./coo-reporting.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
@@ -1716,19 +1716,14 @@ function reportText(report){
  lines.push(verificationAvailable?"Missions terminées vérifiées : "+fmt(i.completedVerifiedMissions)+", non vérifiées : "+fmt(i.completedUnverifiedMissions):"Vérification des missions terminées : non disponible dans cette version du rapport archivé.");
  const missionCount=Number(i.totalMissions||0),departmentMissionCount=depts.reduce((n,d)=>n+Number(d.missionCount||0),0),findings=[];
  const quality=c.dataQuality||{},certification=quality.completedCertificationSummary||{},matrix=arr(quality.completedCertificationMatrix),certReconciliation=quality.completedCertificationReconciliation||{};
- const certificationMismatches=[];
- if(Number.isFinite(certification.completedMissionCount)){
-   const reasonTotal=Object.values(certification.reasonCounts||{}).reduce((sum,count)=>sum+Number(count||0),0);
-   const matrixVerified=matrix.filter(row=>row.status==="verified").length;
-   if(certification.completedMissionCount!==Number(i.completedMissions||0))certificationMismatches.push("Le nombre de missions terminées du tableau de bord ne correspond pas au total de certification.");
-   if(matrix.length!==certification.completedMissionCount)certificationMismatches.push("La matrice de certification ne contient pas exactement toutes les missions terminées.");
-   if(reasonTotal!==certification.completedMissionCount)certificationMismatches.push("Les motifs de certification ne se réconcilient pas avec le total des missions terminées.");
-   if(matrixVerified!==certification.verifiedMissionCount)certificationMismatches.push("Le nombre de lignes vérifiées ne correspond pas au compteur de certification.");
-   if(certification.verifiedMissionCount+certification.unverifiedMissionCount!==certification.completedMissionCount)certificationMismatches.push("Les totaux vérifiés/non vérifiés ne se réconcilient pas.");
-   if(Number.isFinite(i.completedVerifiedMissions)&&i.completedVerifiedMissions!==certification.verifiedMissionCount)certificationMismatches.push("Le compteur de missions vérifiées du tableau de bord ne correspond pas au rapport de certification.");
-   if(Number.isFinite(i.completedUnverifiedMissions)&&i.completedUnverifiedMissions!==certification.unverifiedMissionCount)certificationMismatches.push("Le compteur de missions non vérifiées du tableau de bord ne correspond pas au rapport de certification.");
-   if(certReconciliation.isConsistent===false)certificationMismatches.push("Le contrôle interne de cohérence de la matrice de certification a échoué.");
- }
+ const certificationMismatches=reconcileCooCertificationReportSnapshot({
+  summary: certification,
+  matrix,
+  dashboardCompletedMissionCount: Number(i.completedMissions||0),
+  dashboardVerifiedMissionCount: i.completedVerifiedMissions,
+  dashboardUnverifiedMissionCount: i.completedUnverifiedMissions,
+  internalReconciliation: certReconciliation,
+ });
  certificationMismatches.forEach(x=>findings.push(x));
  if(arr(quality.completedWithoutTasks).length&&!arr(quality.findings).some((x)=>/mission\(s\).*sans tâche opérationnelle associée/i.test(x)))findings.push(arr(quality.completedWithoutTasks).length+" mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée.");
  if(arr(quality.completedWithIncompleteTasks).length&&!arr(quality.findings).some((x)=>/tâches bloquées|tâches en échec|tâches annulées|tâches non terminées/i.test(x)))findings.push(arr(quality.completedWithIncompleteTasks).length+" mission(s) terminée(s) avec des tâches non achevées : clôture incohérente.");
