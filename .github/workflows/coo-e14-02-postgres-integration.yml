@@ -32,6 +32,7 @@ on:
       - test/coo-retry-audit-event-consistency-e14-30
       - test/coo-retry-audit-state-reconciliation-e14-31
       - test/coo-retry-audit-telemetry-summary-e14-32
+      - test/coo-report-duplicate-record-integrity-e14-33
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -63,6 +64,7 @@ on:
       - test/coo-retry-audit-event-consistency-e14-30
       - test/coo-retry-audit-state-reconciliation-e14-31
       - test/coo-retry-audit-telemetry-summary-e14-32
+      - test/coo-report-duplicate-record-integrity-e14-33
   workflow_dispatch:
 
 permissions:
