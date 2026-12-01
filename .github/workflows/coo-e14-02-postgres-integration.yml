@@ -43,6 +43,7 @@ on:
       - test/coo-report-task-status-mismatch-e14-41
       - test/coo-report-task-evidence-reason-codes-e14-42
       - test/coo-report-evidence-reason-matrix-e14-43
+      - test/coo-certification-reason-label-registry-e14-44
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -84,6 +85,7 @@ on:
       - test/coo-report-invalid-task-status-e14-40
       - test/coo-report-task-status-mismatch-e14-41
       - test/coo-report-task-evidence-reason-codes-e14-42
+      - test/coo-report-evidence-reason-matrix-e14-43
   workflow_dispatch:
 
 permissions:
