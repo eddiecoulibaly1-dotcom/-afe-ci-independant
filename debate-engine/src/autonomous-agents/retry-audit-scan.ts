@@ -302,11 +302,21 @@ export async function scanRetryTransitionAuditGaps(
         event.mission_id === intentEvent.mission_id &&
         String(event.payload?.transitionId ?? "") === transitionId,
     );
-    if (matching.some(event => finalTypes.has(event.event_type) || event.event_type === "mission.retry_transition_aborted")) continue;
+    const finalEvidence = matching.find(event => finalTypes.has(event.event_type));
+    const abortedEvidence = matching.find(event => event.event_type === "mission.retry_transition_aborted");
     const mission = missionRows.find(
       row => row.workspace_id === intentEvent.workspace_id && row.id === intentEvent.mission_id,
     );
     const state = classifyRetryTransitionState(payload, mission);
+    // Audit evidence is not sufficient by itself: reconcile it with the persisted mission.
+    if (finalEvidence) {
+      if (state !== "committed") return incomplete("missions", "invalid_evidence");
+      continue;
+    }
+    if (abortedEvidence) {
+      if (state !== "not_committed") return incomplete("missions", "invalid_evidence");
+      continue;
+    }
     if (state === "not_committed") continue;
     findings.push({
       transitionId,
