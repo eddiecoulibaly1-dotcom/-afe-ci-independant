@@ -6,11 +6,31 @@ test("admin can manage only editor and viewer members",()=>{assert.equal(canMana
 test("editor and viewer cannot manage membership",()=>{for(const role of ["editor","viewer"] as const){assert.equal(canManageWorkspace(role,"viewer","editor"),false);assert.equal(canManageWorkspace(role,"editor"),false);}});
 
 import { isRole } from "../src/team-platform.js";
+import { resolveCooWorkspaceRole } from "../src/coo-permissions.js";
 test("unknown and malformed roles are rejected rather than treated as privileged",()=>{
   for(const role of ["custom_admin","superuser","",null,undefined,{},4]) assert.equal(isRole(role),false);
 });
 test("only the four explicit built-in roles are accepted by the baseline policy",()=>{
   for(const role of ["owner","admin","editor","viewer"]) assert.equal(isRole(role),true);
+});
+
+test("E14.61 direct integration: owner ID is authoritative and forged membership owner is rejected", () => {
+  assert.equal(resolveCooWorkspaceRole("workspace-owner", "workspace-owner", "viewer"), "owner");
+  assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "owner"), null);
+  assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "admin"), "admin");
+  assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "editor"), "editor");
+  assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "viewer"), "viewer");
+  for (const malformed of ["OWNER", "superadmin", "", null, undefined, {}, 4]) {
+    assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", malformed), null);
+  }
+});
+
+test("E14.61 direct integration: access and workspace listing use the fail-closed resolver", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/team-platform.ts", import.meta.url), "utf8");
+  const compact = source.replace(/\s+/g, "");
+  assert.ok(compact.includes("resolveCooWorkspaceRole(w[0].owner_id,uid,m[0]?.role)"));
+  assert.ok(compact.includes("role:resolveCooWorkspaceRole(w.owner_id,a.id,ms.find(m=>m.workspace_id===w.id)?.role)??\"viewer\""));
 });
 
 test("membership mutation policies are removed from direct authenticated Data API access",async()=>{
