@@ -15,6 +15,7 @@ on:
       - test/coo-certification-verified-list-reconciliation-e14-48
       - test/coo-certification-internal-flag-consistency-e14-49
       - test/coo-certification-snapshot-presence-e14-50
+      - test/coo-report-permissions-matrix-e14-51
   pull_request:
     paths:
       - "debate-engine/**"

@@ -4,6 +4,7 @@ import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
 import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel, reconcileCooCertificationReportSnapshot } from "./coo-reporting.js";
+import { cooReportCapabilities } from "./coo-permissions.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
@@ -211,7 +212,7 @@ async function notify(userId: string, type: string, title: string, message: stri
 async function canOperate(workspaceId: string, user: AuthUser) {
   const a = await requireAccess(workspaceId, user, "editor");
   const s = await settings(workspaceId, a.workspace.owner_id);
-  if (a.role !== "owner" && a.role !== "admin" && s.coo_user_id !== user.id) throw fail("Cette action est réservée au COO désigné ou à la Direction générale.", 403);
+  if (!cooReportCapabilities(a.role, s.coo_user_id === user.id).generateReports) throw fail("Cette action est réservée au COO désigné ou à la Direction générale.", 403);
   return { access: a, settings: s };}async function validateDepartment(workspaceId: string, departmentId: string, allowIndependent = false) {  const rows = await db<any[]>("afe_org_departments?id=eq." + enc(departmentId) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
   const d = rows[0];
   if (!d || !d.active) throw fail("Direction ou département indisponible.", 404);
@@ -1443,8 +1444,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       if (p[6] && method === "POST") { await canOperate(workspaceId, user); send(res, 200, await actOnAlert(workspaceId, user, p[6], await readBody(req))); return true; }
     }
     if (resource === "reports") {
-      await requireAccess(workspaceId, user);
-      if (method === "GET") { send(res, 200, { reports: await listReports(workspaceId) }); return true; }
+      const reportAccess = await requireAccess(workspaceId, user);
+      if (method === "GET") { if (!cooReportCapabilities(reportAccess.role).readReports) throw fail("Accès refusé aux rapports COO.", 403); send(res, 200, { reports: await listReports(workspaceId) }); return true; }
       if (p[6] === "generate" && method === "POST") {
         await canOperate(workspaceId, user);
         const end = new Date(), start = new Date(end.getTime() - 86400000);
