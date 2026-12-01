@@ -35,6 +35,7 @@ test("E14.55: governance capability matrix follows least privilege", () => {
     manageCooSettings: false,
     manageMembers: true,
     manageAgents: true,
+    manageWorkspaceRoles: false,
     requestMissionRevision: false,
     acceptMissionClosure: false,
     approveFinalDecision: false,
@@ -50,6 +51,7 @@ test("E14.55: governance capability matrix follows least privilege", () => {
     manageCooSettings: false,
     manageMembers: false,
     manageAgents: false,
+    manageWorkspaceRoles: false,
     requestMissionRevision: false,
     acceptMissionClosure: false,
     approveFinalDecision: false,
@@ -83,4 +85,11 @@ test("E14.55: independent review requires a distinct authorized reviewer and kno
   assert.equal(canPerformIndependentCooReview("editor", " ", subject), false);
   assert.equal(canPerformIndependentCooReview("viewer", "reviewer-1", subject), false);
   assert.equal(canPerformIndependentCooReview(null, "reviewer-1", subject), false);
+});
+
+test("E14.57: custom workspace-role administration is owner-only", () => {
+  assert.equal(cooGovernanceCapabilities("owner").manageWorkspaceRoles, true);
+  for (const role of ["admin", "editor", "viewer", null]) {
+    assert.equal(cooGovernanceCapabilities(role as CooWorkspaceRole).manageWorkspaceRoles, false);
+  }
 });

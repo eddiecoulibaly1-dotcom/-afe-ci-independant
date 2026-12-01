@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
 import { callModel } from "./providers.js";
+import { cooGovernanceCapabilities } from "./coo-permissions.js";
 import {
   escalationLevel, isEscalationIncrease, validateProposedRelation,
   type DependencyKind, type DependencyRelation, type EscalationLevel
@@ -347,7 +348,8 @@ async function listDependencies(workspaceId: string) {
 }
 
 async function decideDependency(workspaceId: string, user: AuthUser, edgeId: string, input: any) {
-  await requireRole(workspaceId, user, "owner");
+  const access = await requireRole(workspaceId, user, "viewer");
+  if (!cooGovernanceCapabilities(access.role).approveDependency) throw fail("Seule la Direction générale peut approuver ou rejeter une dépendance.", 403);
   const decision = clean(input.decision, 16);
   const note = clean(input.note, 3000);
   if (!["approve","reject"].includes(decision)) throw fail("Décision DG invalide.");
@@ -380,7 +382,8 @@ async function decideDependency(workspaceId: string, user: AuthUser, edgeId: str
 }
 
 async function decideDeliverable(workspaceId: string, user: AuthUser, deliverableId: string, input: any) {
-  await requireRole(workspaceId, user, "owner");
+  const access = await requireRole(workspaceId, user, "viewer");
+  if (!cooGovernanceCapabilities(access.role).acceptDeliverable) throw fail("Seule la Direction générale peut accepter ou rejeter un livrable.", 403);
   const decision = clean(input.decision, 16), note = clean(input.note, 4000);
   if (!["accept","reject"].includes(decision)) throw fail("Décision de livrable invalide.");
   if (decision === "reject" && note.length < 8) throw fail("Un motif d'au moins 8 caractères est requis pour rejeter le livrable.");
@@ -399,7 +402,8 @@ async function decideDeliverable(workspaceId: string, user: AuthUser, deliverabl
 }
 
 async function updatePolicy(workspaceId: string, user: AuthUser, input: any) {
-  await requireRole(workspaceId, user, "owner");
+  const access = await requireRole(workspaceId, user, "viewer");
+  if (!cooGovernanceCapabilities(access.role).manageCooSettings) throw fail("Seule la Direction générale peut modifier la politique d'escalade.", 403);
   const fields = ["warningAfterMinutes","directorAfterMinutes","dgAfterMinutes","criticalAfterMinutes","pendingReviewAfterMinutes"] as const;
   const defaults = [60,180,360,720,120];
   const values = fields.map((key, index) => input[key] === undefined ? defaults[index] : Number(input[key]));

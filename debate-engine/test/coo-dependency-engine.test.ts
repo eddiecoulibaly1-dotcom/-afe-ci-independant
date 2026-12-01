@@ -116,7 +116,9 @@ test("COO analysis counters exclude terminal tasks and analysis runs are bounded
 test("dependency API keeps proposals pending DG approval and acceptance is explicit", async () => {
   const source = await readFile(engineUrl, "utf8");
   assert.match(source, /status: "pending_dg"/);
-  assert.match(source, /requireRole\(workspaceId, user, "owner"\)/);
+  assert.match(source, /cooGovernanceCapabilities\(access\.role\)\.approveDependency/);
+  assert.match(source, /cooGovernanceCapabilities\(access\.role\)\.acceptDeliverable/);
+  assert.match(source, /cooGovernanceCapabilities\(access\.role\)\.manageCooSettings/);
   assert.match(source, /decision === "approve" \? "active" : "rejected"/);
   assert.match(source, /status: "accepted"/);
   assert.match(source, /handleCooDependencyWorker/);
@@ -137,4 +139,11 @@ test("COO console exposes the dependency and deliverables governance center", as
 test("dependency escalation worker is scheduled every five minutes", async () => {
   const config = JSON.parse(await readFile(vercelUrl, "utf8"));
   assert.ok(config.crons.some((cron: any) => cron.path === "/internal/coo-dependency-worker" && cron.schedule === "*/5 * * * *"));
+});
+
+test("E14.57: dependency, deliverable and escalation policy mutations are matrix-gated", async () => {
+  const source = await readFile(engineUrl, "utf8");
+  assert.match(source, /decideDependency[\s\S]*?cooGovernanceCapabilities\(access\.role\)\.approveDependency/);
+  assert.match(source, /decideDeliverable[\s\S]*?cooGovernanceCapabilities\(access\.role\)\.acceptDeliverable/);
+  assert.match(source, /updatePolicy[\s\S]*?cooGovernanceCapabilities\(access\.role\)\.manageCooSettings/);
 });
