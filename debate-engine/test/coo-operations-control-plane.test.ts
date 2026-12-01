@@ -611,7 +611,7 @@ test("COO alert reopening invalidates stale closure evidence so a fresh proof is
 test("E14.55/E14.56: existing COO governance mutations retain owner-only capability gates", async () => {
   const source = await readFile(platformUrl, "utf8");
   assert.match(source, /resource === "settings"[\s\S]*?if \(method === "PATCH"\)[\s\S]*?cooGovernanceCapabilities\(a\.role\)\.manageCooSettings/);
-  assert.match(source, /resource === "orchestrations" && p\[6\] && p\[7\] === "decisions"[\s\S]*?requireAccess\(workspaceId, user, "owner"\)/);
+  assert.match(source, /resource === "orchestrations" && p\[6\] && p\[7\] === "decisions"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.approveFinalDecision/);
   assert.match(source, /p\[6\] && p\[7\] === "review" && \["GET", "POST"\]\.includes\(method\)[\s\S]*?const access = await requireAccess\(workspaceId, user\);[\s\S]*?governance\.requestMissionRevision[\s\S]*?governance\.acceptMissionClosure/);
   assert.match(source, /resource === "archives" && p\[6\] && p\[7\] === "complete"[\s\S]*?requireAccess\(workspaceId, user, "owner"\)/);
   assert.match(source, /resource === "execute-next" && method === "POST"[\s\S]*?requireAccess\(workspaceId, user, "owner"\)/);
