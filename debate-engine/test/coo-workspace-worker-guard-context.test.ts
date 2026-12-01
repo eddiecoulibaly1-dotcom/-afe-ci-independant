@@ -128,8 +128,8 @@ test("E14.63: all six internal-worker methods bind path, method, secret and Prev
     assert.ok(pathPos>=0&&pathPos<secretPos,d.name+" path guard must precede authentication");
     assert.ok(secretPos>=0&&secretPos<isolationPos,d.name+" authentication must precede Preview isolation check");
     assert.ok(isolationPos>=0&&isolationPos<workPos,d.name+" isolation must precede execution");
-    if(d.name!=="handleAgentWorker") required(c,"timingsafeequal",d.name+" constant-time secret comparison");
+    if(d.name!=="handleAgentWorker") required(c,"timingSafeEqual",d.name+" constant-time secret comparison");
   }
   const agent=await source("debate-engine/src/autonomous-agents/worker.ts");
-  required(compact(agent),"functionsameSecret(a:string,b:string){constx=Buffer.from(a),y=Buffer.from(b);returnx.length===y.length&&timingsafeequal(x,y)","agent constant-time secret helper");
+  required(compact(agent),"function sameSecret(a:string,b:string){constx=Buffer.from(a),y=Buffer.from(b);returnx.length===y.length&&timingSafeEqual(x,y)","agent constant-time secret helper");
 });
