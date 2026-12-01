@@ -100,8 +100,9 @@ test("E14.60: every inventoried route branch and its guard remain present in sou
 });
 
 test("E14.60: shared workspace governance and internal worker surfaces are inventoried", () => {
-  assert.equal(COO_MUTATION_ROUTE_INVENTORY.filter(route => route.scope === "workspace-governance").length, 9);
-  assert.equal(COO_MUTATION_ROUTE_INVENTORY.filter(route => route.scope === "internal-worker").length, 3);
+  assert.equal(COO_MUTATION_ROUTE_INVENTORY.filter(route => route.scope === "workspace-governance").length, 10);
+  assert.equal(COO_MUTATION_ROUTE_INVENTORY.filter(route => route.scope === "internal-worker").length, 6);
+  assert.equal(COO_MUTATION_ROUTE_INVENTORY.length, 63);
   for (const route of COO_MUTATION_ROUTE_INVENTORY.filter(route => route.scope !== "core-route")) {
     assert.ok(route.notes.length > 10, route.id + " requires scope and guard explanation");
   }
