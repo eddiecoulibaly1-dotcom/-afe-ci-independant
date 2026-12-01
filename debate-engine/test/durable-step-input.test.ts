@@ -14,7 +14,7 @@ const round = (number: number, objective?: string) => ({
   redTeamCompleted: number < 2,
   judge: { status: "revise" as const, winner: "neither" as const, architectScore: 0, redTeamScore: 0, architectScorecard: {}, redTeamScorecard: {}, acceptedClaims: [], rejectedClaims: [], criticalDisagreements: [], decision: "", rationale: [], nextRoundObjective: objective },
   createdAt: `2026-12-01T00:0${number}:00.000Z`
-});
+}) as Debate["rounds"][number];
 
 const debate = (): Debate => ({
   id: "debate-test",
