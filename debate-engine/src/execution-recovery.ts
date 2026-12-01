@@ -9,7 +9,7 @@ export type DebateStepJournalRecord = {
 export type DebateExecutionSelection = { round: number; role: DebateAgentRole };
 
 const ROLES: readonly DebateAgentRole[] = ["architect", "red_team", "judge"];
-const ROLE_ORDER = new Map<DebateAgentRole, number>(ROLES.map((role, index) => [role, index]));
+const ROLE_ORDER = new Map<DebateAgentRole, number>(ROLES.map((role, index) => [role, index] as const));
 const DEBATE_STATUSES = new Set(["running", "converged", "provisional", "unresolved"]);
 
 function isDebateAgentRole(value: string): value is DebateAgentRole {
