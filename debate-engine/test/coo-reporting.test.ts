@@ -886,5 +886,5 @@ test("E14.46: completed certification is invariant under mission/task input orde
   assert.equal(forward.completedCertificationReasonCountTotal, 7);
   assert.equal(forward.completedTaskIdentityIssues.length, 1);
   assert.equal(forward.completedWithInvalidTaskStatus.length, 1);
-  assert.equal(forward.orphanMissionTasks.length, 1);
+  assert.equal(forward.orphanMissionTaskCount, 1);
 });
