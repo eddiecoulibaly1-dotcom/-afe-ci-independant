@@ -755,3 +755,78 @@ test("E14.44: certification reason label registry covers known codes and fails c
   assert.equal(getCooCertificationReasonLabel(""), "Motif non renseigné");
   assert.equal(getCooCertificationReasonLabel(null), "Motif non renseigné");
 });
+
+
+test("E14.45: full completed-mission reason-code matrix partitions every certification row and has a label", () => {
+  const evidence = (taskId: string, status = "done", progress = 100, deliverable = "Livrable complet, concret et vérifiable sur plus de vingt caractères.") => ({
+    taskId, status, progressPercent: progress, deliverable,
+  });
+  const mission = (id: string, taskResults?: any[]) => ({
+    id, status: "completed", result: taskResults ? { task_results: taskResults } : undefined,
+  });
+  const missions = [
+    mission("mission-verified", [evidence("task-verified")]),
+    mission("mission-ambiguous", [evidence("task-ambiguous")]),
+    mission("mission-ambiguous", [evidence("task-ambiguous")]),
+    mission("", []),
+    mission("mission-task-identity", [evidence("task-identity")]),
+    mission("mission-no-tasks"),
+    mission("mission-invalid-task-status", [evidence("task-invalid-status")]),
+    mission("mission-invalid-result-status", [evidence("task-invalid-result", "mystery")]),
+    mission("mission-status-mismatch", [evidence("task-status-mismatch", "failed")]),
+    mission("mission-blocked", [evidence("task-blocked", "blocked", 0, "")]),
+    mission("mission-failed", [evidence("task-failed", "failed", 0, "")]),
+    mission("mission-cancelled", [evidence("task-cancelled", "cancelled", 0, "")]),
+    mission("mission-incomplete", [evidence("task-incomplete", "todo", 0, "")]),
+    mission("mission-evidence-missing", []),
+    mission("mission-progress-incomplete", [evidence("task-progress", "done", 99)]),
+    mission("mission-deliverable-incomplete", [evidence("task-deliverable", "done", 100, "Court")]),
+  ];
+  const tasks = [
+    { id: "task-verified", mission_id: "mission-verified", status: "done" },
+    { id: "task-ambiguous", mission_id: "mission-ambiguous", status: "done" },
+    { id: "", mission_id: "mission-task-identity", status: "done" },
+    { id: "task-identity", mission_id: "mission-task-identity", status: "done" },
+    { id: "task-invalid-status", mission_id: "mission-invalid-task-status", status: "mystery" },
+    { id: "task-invalid-result", mission_id: "mission-invalid-result-status", status: "done" },
+    { id: "task-status-mismatch", mission_id: "mission-status-mismatch", status: "done" },
+    { id: "task-blocked", mission_id: "mission-blocked", status: "blocked" },
+    { id: "task-failed", mission_id: "mission-failed", status: "failed" },
+    { id: "task-cancelled", mission_id: "mission-cancelled", status: "cancelled" },
+    { id: "task-incomplete", mission_id: "mission-incomplete", status: "todo" },
+    { id: "task-evidence-missing", mission_id: "mission-evidence-missing", status: "done" },
+    { id: "task-progress", mission_id: "mission-progress-incomplete", status: "done" },
+    { id: "task-deliverable", mission_id: "mission-deliverable-incomplete", status: "done" },
+  ];
+  const tasksForIdentity = [
+    ...tasks,
+    { id: "task-identity", mission_id: "mission-task-identity", status: "done" },
+  ];
+  const result = buildCooDataQuality(missions, tasksForIdentity, []);
+  const expectedReasonCounts = {
+    mission_id_ambiguous: 2,
+    mission_id_missing: 1,
+    task_id_ambiguous: 1,
+    no_tasks: 1,
+    tasks_status_invalid: 1,
+    task_result_status_invalid: 1,
+    tasks_status_mismatch: 1,
+    tasks_blocked: 1,
+    tasks_failed: 1,
+    tasks_cancelled: 1,
+    tasks_incomplete: 1,
+    task_evidence_missing_or_mismatched: 1,
+    task_evidence_progress_incomplete: 1,
+    task_evidence_deliverable_incomplete: 1,
+    verified: 1,
+  };
+  assert.equal(result.completedCertificationMatrix.length, 16);
+  assert.equal(result.completedCertificationSummary.completedMissionCount, 16);
+  assert.equal(result.completedCertificationSummary.verifiedMissionCount, 1);
+  assert.equal(result.completedCertificationSummary.unverifiedMissionCount, 15);
+  assert.deepEqual(result.completedCertificationSummary.reasonCounts, expectedReasonCounts);
+  assert.equal(result.completedCertificationReasonCountTotal, 16);
+  assert.equal(result.completedCertificationReconciliation.isConsistent, true);
+  assert.equal(result.completedAmbiguousMissionCount, 2);
+  assert.ok(result.completedCertificationMatrix.every(row => getCooCertificationReasonLabel(row.reasonCode) !== "Motif de certification non reconnu"));
+});
