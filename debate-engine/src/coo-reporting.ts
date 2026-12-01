@@ -411,6 +411,8 @@ export function buildCooDataQuality(
     completedAmbiguousMissionCount: completedAmbiguous.length,
     completedUnidentifiedMissionCount: completedUnidentified.length,
     completedTaskIdentityIssueCount: completedTaskIdentityIssues.length,
+    completedInvalidTaskResultStatusCount: completedWithInvalidTaskResultStatus.length,
+    completedTaskStatusMismatchCount: completedTaskStatusMismatches.length,
     completedUnverifiedMissionCount,
     completedCertificationMatrix,
     completedVerifiedMissions,
