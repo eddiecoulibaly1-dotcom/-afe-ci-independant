@@ -67,7 +67,8 @@ test("Debate Engine RLS migration changes policies only and has a documented rol
   const rollback = await readFile(rollbackUrl, "utf8");
   const documentation = await readFile(documentationUrl, "utf8");
 
-  assert.doesNotMatch(sql, /drop table|truncate|delete from|alter table/i);
+  const executableSql = sql.replace(/^\\s*--.*$/gm, "");
+  assert.doesNotMatch(executableSql, /\\b(drop\\s+table|truncate(?:\\s+table)?|delete\\s+from|alter\\s+table)\\b/i);
   assert.match(rollback, /create policy debates_update_access/i);
   assert.match(rollback, /create policy debate_share_links_owner_update/i);
   assert.match(documentation, /ne pas appliquer/i);
