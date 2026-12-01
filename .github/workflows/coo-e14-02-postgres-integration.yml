@@ -39,6 +39,7 @@ on:
       - test/coo-report-certification-traceability-e14-37
       - test/coo-report-task-failure-reason-codes-e14-38
       - test/coo-certification-report-reconciliation-e14-39
+      - test/coo-report-invalid-task-status-e14-40
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -77,6 +78,7 @@ on:
       - test/coo-report-certification-traceability-e14-37
       - test/coo-report-task-failure-reason-codes-e14-38
       - test/coo-certification-report-reconciliation-e14-39
+      - test/coo-report-invalid-task-status-e14-40
   workflow_dispatch:
 
 permissions:
