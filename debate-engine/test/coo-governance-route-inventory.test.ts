@@ -5,8 +5,7 @@ import {
   COO_MUTATION_ROUTE_INVENTORY,
   COO_MUTATION_BRANCH_COUNTS,
   COO_CORE_MUTATION_BRANCH_TOTAL,
-  type CooGovernanceCapability,
-  type CooMutationRouteInventoryEntry
+  type CooGovernanceCapability
 } from "../src/coo-governance-route-inventory.js";
 import { cooGovernanceCapabilities } from "../src/coo-permissions.js";
 
