@@ -16,7 +16,7 @@ const completed = (round_number: number, agent_role: string, created_at: string,
 test("recovery restores the latest valid completed snapshot in journal order", () => {
   const initial = snapshot("initial");
   const first = snapshot("architect");
-  const latest = snapshot("judge", "completed");
+  const latest = snapshot("judge", "converged");
   const recovered = restoreDebateSnapshotFromStepJournal(initial, [
     completed(1, "judge", "2026-12-01T12:00:00.000Z", latest),
     completed(1, "architect", "2026-12-01T10:00:00.000Z", first),
@@ -44,7 +44,7 @@ test("same-timestamp snapshots use deterministic Architect, Red Team, Judge orde
   const initial = snapshot("initial");
   const time = "2026-12-01T10:00:00.000Z";
   const recovered = restoreDebateSnapshotFromStepJournal(initial, [
-    completed(1, "judge", time, snapshot("judge", "completed")),
+    completed(1, "judge", time, snapshot("judge", "converged")),
     completed(1, "red_team", time, snapshot("red-team")),
     completed(1, "architect", time, snapshot("architect"))
   ]);
