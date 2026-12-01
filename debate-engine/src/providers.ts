@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { GoogleGenAI } from "@google/genai";
 import type { Provider } from "./types.js";
+import { normalizeProviderTimeout } from "./execution-lease.js";
 
 type JsonSchema = { [key: string]: unknown };
 type ModelArgs = {
@@ -11,8 +12,6 @@ type ModelArgs = {
   schemaName: string;
   schema: JsonSchema;
 };
-
-import { normalizeProviderTimeout } from "./execution-lease.js";
 
 const PROVIDER_TIMEOUT_MS = normalizeProviderTimeout(process.env.PROVIDER_TIMEOUT_MS, 30_000);
 const FALLBACK_TIMEOUT_MS = normalizeProviderTimeout(process.env.FALLBACK_TIMEOUT_MS, 25_000);
