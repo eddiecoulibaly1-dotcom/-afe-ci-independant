@@ -29,3 +29,19 @@ test("E13.2 runtime: invalid expected task count is rejected before recovery", (
   assert.throws(() => validateAmbiguousCooDispatchRecovery("mission-42", "run:dept", 0, []), /Invalid expected task count/);
   assert.throws(() => validateAmbiguousCooDispatchRecovery("mission-42", "run:dept", 1.5, []), /Invalid expected task count/);
 });
+
+test("E13.2 runtime: whitespace or boundary-space stable mission keys are rejected", () => {
+  assert.throws(() => validateAmbiguousCooDispatchRecovery(null, "   ", 1, []), /Invalid stable mission key/);
+  assert.throws(() => validateAmbiguousCooDispatchRecovery(null, " run:dept", 1, []), /Invalid stable mission key/);
+  assert.throws(() => validateAmbiguousCooDispatchRecovery(null, "run:dept ", 1, []), /Invalid stable mission key/);
+});
+
+test("E13.2 runtime: mission read-back ID must be a non-empty string", () => {
+  assert.throws(() => validateAmbiguousCooDispatchRecovery("   ", "run:dept", 1, []), /Invalid mission ID/);
+  assert.throws(() => validateAmbiguousCooDispatchRecovery(42, "run:dept", 1, []), /Invalid mission ID/);
+});
+
+test("E13.2 runtime: task read-back keys must be non-empty strings", () => {
+  assert.throws(() => validateAmbiguousCooDispatchRecovery("mission-42", "run:dept", 1, [{ coo_task_key: 1 }]), /Invalid stable task key/);
+  assert.throws(() => validateAmbiguousCooDispatchRecovery("mission-42", "run:dept", 1, [{ coo_task_key: " " }]), /Invalid stable task key/);
+});
