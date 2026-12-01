@@ -367,7 +367,7 @@ test("E14.72: invitation revocation is workspace-scoped and audited", async () =
       const url = new URL(String(input)); paths.push(url.pathname + url.search);
       if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
       if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]);
-      if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "PATCH") { revokeQuery = url.search; calls.push("revoke"); return teamJson([]); }
+      if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "PATCH") { revokeQuery = url.search; calls.push("revoke"); return teamJson([{ id: "invite-1" }]); }
       if (url.pathname.endsWith("/debate_workspace_audit")) { calls.push("audit"); return teamJson([]); }
       throw new Error("Unexpected request " + url);
     }) as typeof fetch, async () => {
@@ -375,7 +375,28 @@ test("E14.72: invitation revocation is workspace-scoped and audited", async () =
       await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/workspaces/ws-1/invitations/revoke/invite-1", { id: "admin-1" });
       assert.equal(res.status, 200, JSON.stringify({ paths, body: (res as any).body }));
       assert.ok(revokeQuery.includes("id=eq.invite-1") && revokeQuery.includes("workspace_id=eq.ws-1"), "revoke must scope invitation by id and workspace");
+      assert.ok(revokeQuery.includes("accepted_at=is.null") && revokeQuery.includes("revoked_at=is.null"), "revoke must target pending invitations only");
       assert.deepEqual(calls, ["revoke", "audit"]);
+    });
+  });
+});
+
+test("E14.73: revocation rejects an accepted or already revoked invitation without audit", async () => {
+  await withTeamEnv(async () => {
+    let revokeQuery = ""; let audits = 0;
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]);
+      if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "PATCH") { revokeQuery = url.search; return teamJson([]); }
+      if (url.pathname.endsWith("/debate_workspace_audit")) { audits++; return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/workspaces/ws-1/invitations/revoke/invite-1", { id: "admin-1" });
+      assert.equal(res.status, 404);
+      assert.ok(revokeQuery.includes("accepted_at=is.null") && revokeQuery.includes("revoked_at=is.null"));
+      assert.equal(audits, 0, "failed revocation must not create a success audit event");
     });
   });
 });
