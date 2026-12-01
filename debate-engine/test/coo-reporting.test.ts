@@ -830,3 +830,61 @@ test("E14.45: full completed-mission reason-code matrix partitions every certifi
   assert.equal(result.completedAmbiguousMissionCount, 2);
   assert.ok(result.completedCertificationMatrix.every(row => getCooCertificationReasonLabel(row.reasonCode) !== "Motif de certification non reconnu"));
 });
+
+test("E14.46: completed certification is invariant under mission/task input order and canonicalizes identity whitespace", () => {
+  const evidence = (taskId: string, status = "done") => ({
+    taskId, status, progressPercent: 100,
+    deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères.",
+  });
+  const missions = [
+    { id: "mission-verified", title: "Verified", status: "completed", result: { task_results: [evidence("task-verified")] } },
+    { id: " mission-ambiguous ", title: "Ambiguous A", status: "completed", result: { task_results: [evidence("task-ambiguous-a")] } },
+    { id: "mission-ambiguous", title: "Ambiguous B", status: "completed", result: { task_results: [evidence("task-ambiguous-b")] } },
+    { id: "mission-task-identity", title: "Duplicate task identity", status: "completed", result: { task_results: [evidence("task-identity")] } },
+    { id: "mission-invalid-status", title: "Invalid task status", status: "completed", result: { task_results: [evidence("task-invalid-status")] } },
+    { id: "mission-no-tasks", title: "No tasks", status: "completed", result: { task_results: [] } },
+    { id: "", title: "Missing mission identity", status: "completed", result: { task_results: [] } },
+  ];
+  const tasks = [
+    { id: "task-verified", mission_id: "mission-verified", status: "done" },
+    { id: "task-ambiguous-a", mission_id: "mission-ambiguous", status: "done" },
+    { id: "task-ambiguous-b", mission_id: "mission-ambiguous", status: "done" },
+    { id: "task-identity", mission_id: "mission-task-identity", status: "done" },
+    { id: " task-identity ", mission_id: "mission-task-identity", status: "done" },
+    { id: "task-invalid-status", mission_id: "mission-invalid-status", status: "mystery" },
+    { id: "task-orphan", mission_id: "missing-mission", status: "todo" },
+  ];
+  const forward = buildCooDataQuality(missions, tasks, []);
+  const reversed = buildCooDataQuality([...missions].reverse(), [...tasks].reverse(), []);
+
+  const stableCertification = (result: ReturnType<typeof buildCooDataQuality>) => ({
+    matrix: result.completedCertificationMatrix,
+    summary: result.completedCertificationSummary,
+    reconciliation: result.completedCertificationReconciliation,
+    verifiedMissions: result.completedVerifiedMissions,
+    reasonTotal: result.completedCertificationReasonCountTotal,
+    ambiguousMissionIds: result.completedAmbiguousMissionCount,
+    taskIdentityIssueMissionIds: result.completedTaskIdentityIssues.map(m => m.id).sort(),
+    invalidTaskStatusMissionIds: result.completedWithInvalidTaskStatus.map(m => m.id).sort(),
+    findings: [...result.findings].sort(),
+  });
+
+  assert.deepEqual(stableCertification(forward), stableCertification(reversed));
+  assert.equal(forward.completedCertificationMatrix.length, 7);
+  assert.equal(forward.completedCertificationSummary.completedMissionCount, 7);
+  assert.equal(forward.completedCertificationSummary.verifiedMissionCount, 1);
+  assert.equal(forward.completedCertificationSummary.unverifiedMissionCount, 6);
+  assert.deepEqual(forward.completedCertificationSummary.reasonCounts, {
+    mission_id_ambiguous: 2,
+    mission_id_missing: 1,
+    task_id_ambiguous: 1,
+    tasks_status_invalid: 1,
+    no_tasks: 1,
+    verified: 1,
+  });
+  assert.equal(forward.completedCertificationReconciliation.isConsistent, true);
+  assert.equal(forward.completedCertificationReasonCountTotal, 7);
+  assert.equal(forward.completedTaskIdentityIssues.length, 1);
+  assert.equal(forward.completedWithInvalidTaskStatus.length, 1);
+  assert.equal(forward.orphanMissionTasks.length, 1);
+});
