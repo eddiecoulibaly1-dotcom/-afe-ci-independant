@@ -36,6 +36,7 @@ on:
       - test/coo-report-task-evidence-cardinality-e14-34
       - test/coo-report-duplicate-mission-certification-e14-35
       - test/coo-report-duplicate-task-certification-e14-36
+      - test/coo-report-certification-traceability-e14-37
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -71,6 +72,7 @@ on:
       - test/coo-report-task-evidence-cardinality-e14-34
       - test/coo-report-duplicate-mission-certification-e14-35
       - test/coo-report-duplicate-task-certification-e14-36
+      - test/coo-report-certification-traceability-e14-37
   workflow_dispatch:
 
 permissions:

@@ -473,3 +473,47 @@ test("E14.36: unique task IDs preserve valid completed-mission certification", (
   assert.equal(result.completedTaskIdentityIssueCount, 0);
   assert.equal(result.completedUnverifiedMissionCount, 0);
 });
+
+
+test("E14.37: completed-mission certification matrix partitions every completed row exactly once", () => {
+  const validEvidence = (taskId: string, deliverable = "Livrable concret, détaillé et vérifiable sur plus de vingt caractères.") => ({
+    taskId, status: "done", progressPercent: 100, deliverable,
+  });
+  const missions = [
+    { id: "mission-e14-37-verified", status: "completed", title: "Verified", result: { task_results: [validEvidence("task-verified")] } },
+    { id: "mission-e14-37-no-tasks", status: "completed", title: "No tasks" },
+    { id: "mission-e14-37-incomplete", status: "completed", title: "Incomplete task" },
+    { id: "mission-e14-37-no-evidence", status: "completed", title: "Missing evidence", result: { task_results: [] } },
+    { id: "mission-e14-37-ambiguous", status: "completed", title: "Ambiguous A", result: { task_results: [validEvidence("task-ambiguous")] } },
+    { id: "mission-e14-37-ambiguous", status: "completed", title: "Ambiguous B", result: { task_results: [validEvidence("task-ambiguous")] } },
+    { id: "", status: "completed", title: "Missing mission ID" },
+    { id: "mission-e14-37-task-id", status: "completed", title: "Ambiguous task ID", result: { task_results: [validEvidence("task-duplicate"), validEvidence("task-extra")] } },
+  ];
+  const tasks = [
+    { id: "task-verified", mission_id: "mission-e14-37-verified", status: "done" },
+    { id: "task-incomplete", mission_id: "mission-e14-37-incomplete", status: "in_progress" },
+    { id: "task-no-evidence", mission_id: "mission-e14-37-no-evidence", status: "done" },
+    { id: "task-ambiguous", mission_id: "mission-e14-37-ambiguous", status: "done" },
+    { id: "task-duplicate", mission_id: "mission-e14-37-task-id", status: "done" },
+    { id: "task-duplicate", mission_id: "mission-e14-37-task-id", status: "done" },
+  ];
+  const result = buildCooDataQuality(missions, tasks, []);
+  assert.equal(result.completedCertificationMatrix.length, 8);
+  assert.equal(result.completedCertificationSummary.completedMissionCount, 8);
+  assert.equal(result.completedCertificationSummary.verifiedMissionCount, 1);
+  assert.equal(result.completedCertificationSummary.unverifiedMissionCount, 7);
+  assert.deepEqual(result.completedCertificationSummary.reasonCounts, {
+    verified: 1,
+    no_tasks: 1,
+    tasks_incomplete: 1,
+    task_evidence_incomplete: 1,
+    mission_id_ambiguous: 2,
+    mission_id_missing: 1,
+    task_id_ambiguous: 1,
+  });
+  assert.equal(result.completedVerifiedMissions.length, 1);
+  assert.equal(result.completedVerifiedMissions[0].id, "mission-e14-37-verified");
+  assert.equal(result.completedVerifiedMissionCount + result.completedUnverifiedMissionCount, missions.filter(m => m.status === "completed").length);
+  assert.deepEqual(result.completedCertificationMatrix.map(row => row.id), [...result.completedCertificationMatrix.map(row => row.id)].sort((a, b) => a.localeCompare(b)));
+  assert.ok(result.completedCertificationMatrix.every(row => row.status === (row.reasonCode === "verified" ? "verified" : "unverified")));
+});

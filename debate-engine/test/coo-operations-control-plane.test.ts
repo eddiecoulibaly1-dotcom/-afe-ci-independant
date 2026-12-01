@@ -268,6 +268,10 @@ test("COO reports reconcile mission totals and flag completed missions without t
   const reporting = await readFile(reportingUrl, "utf8");
   assert.match(source, /buildCooDataQuality\(fullData\.missions, fullData\.tasks, dashboard\.departmentPerformance\)/);
   assert.match(source, /dataQuality: \{ \.\.\.dataQuality \}/);
+  assert.match(source, /completedCertificationMatrix/);
+  assert.match(source, /Matrice de certification — statut et motif par mission/);
+  assert.match(source, /completedCertificationSummary/);
+  assert.match(source, /certificationReasonLabels/);
   assert.match(reporting, /const tasksByMission = new Map<string, ReportingTask\[\]>\(\)/);
   assert.match(reporting, /completedWithoutTasks = certifiableCompleted\.filter/);
   assert.match(reporting, /unassignedMissionCount: unassignedMissions\.length/);
@@ -309,8 +313,14 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /completedAmbiguous = completed\.filter/);
   assert.match(reporting, /completedUnidentified = completed\.filter/);
   assert.match(reporting, /completedTaskIdentityIssues = certifiableCompleted\.filter/);
-  assert.match(reporting, /completedUnverifiedMissionCount: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length \+ completedWithoutEvidence\.length \+ completedAmbiguous\.length \+ completedUnidentified\.length \+ completedTaskIdentityIssues\.length/);
+  assert.match(reporting, /const completedUnverifiedMissionCount = completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length \+ completedWithoutEvidence\.length \+ completedAmbiguous\.length \+ completedUnidentified\.length \+ completedTaskIdentityIssues\.length/);
+  assert.match(reporting, /unverifiedMissionCount: completedUnverifiedMissionCount/);
   assert.match(reporting, /completedTaskIdentityIssues: completedTaskIdentityIssues\.map/);
+  assert.match(reporting, /const completedVerifiedMissionCount = completedVerified\.length/);
+  assert.match(reporting, /completedCertificationMatrix = completed\.map/);
+  assert.match(reporting, /completedCertificationSummary/);
+  assert.match(reporting, /completedVerifiedMissions/);
+  assert.match(source, /dataQuality: \{ \.\.\.dataQuality \}/);
   assert.match(source, /identifiant dupliqué ou sans identifiant/);
   assert.match(reporting, /completedWithIncompleteTasks: completedWithIncompleteTasks\.map/);
   assert.match(reporting, /ne correspond pas au nombre de missions affectées/);

@@ -631,7 +631,7 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
     dataQuality: { ...dataQuality },
     decisionSections: buildCooDecisionSections(fullData.missions, fullData.tasks, data.approvals, dashboard.priorityAlerts, dashboard.missionsAtRisk),
     decisionsRequired: { humanApprovals: data.approvals, escalations: dashboard.priorityAlerts.filter(x => x.severity === "critical") },
-    governanceNote: "Ce rapport décrit l'exécution opérationnelle. Une mission terminée est considérée vérifiée uniquement si toutes ses tâches sont terminées et si les livrables de chaque tâche sont enregistrés et vérifiables. Les missions sans tâches, avec tâches incomplètes, sans preuves complètes, avec identifiant dupliqué ou sans identifiant, ou avec identifiants de tâche dupliqués ou manquants, sont signalées et exclues de la certification. Il ne modifie aucun constat technique, arbitrage indépendant ou décision soumise à validation humaine."
+    governanceNote: "Ce rapport décrit l'exécution opérationnelle. Une mission terminée est considérée vérifiée uniquement si toutes ses tâches sont terminées et si les livrables de chaque tâche sont enregistrés et vérifiables. Les missions sans tâches, avec tâches incomplètes, sans preuves complètes, avec identifiant dupliqué ou sans identifiant, ou avec identifiants de tâche dupliqués ou manquants, sont signalées, exclues de la certification et classées dans la matrice de traçabilité du rapport. Il ne modifie aucun constat technique, arbitrage indépendant ou décision soumise à validation humaine."
   };
   const key = buildCooReportIdempotencyKey(reportType, periodStart, periodEnd);
   const existing = await db<any[]>("afe_coo_reports?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(key) + "&limit=1");
@@ -1724,6 +1724,16 @@ function reportText(report){
  if(missionCount!==departmentMissionCount+Number(quality.unassignedMissionCount||0))findings.push("Le total des missions ("+missionCount+") ne se réconcilie pas avec les missions ventilées ("+departmentMissionCount+") et non affectées ("+Number(quality.unassignedMissionCount||0)+").");
  if(depts.some(d=>d.taskCompletionRate==null||d.missionClosureRate==null))findings.push("Certaines directions n'ont pas de volume d'activité permettant de calculer un taux de performance. Une valeur non calculable ne doit pas être interprétée comme 0 %.");
  lines.push("","6. QUALITÉ ET LIMITES DES DONNÉES");if(findings.length)findings.forEach(x=>lines.push("POINT DE VIGILANCE — "+x));else lines.push("Aucune incohérence évidente détectée dans les contrôles automatiques disponibles. Cela ne constitue pas une validation indépendante.");
+ const certification=quality.completedCertificationSummary||{},matrix=arr(quality.completedCertificationMatrix);
+ const certificationReasonLabels={verified:"Mission certifiée",mission_id_ambiguous:"Identifiant mission dupliqué",mission_id_missing:"Identifiant mission absent",task_id_ambiguous:"Identifiant tâche dupliqué/absent",no_tasks:"Aucune tâche associée",tasks_incomplete:"Tâches non terminées",task_evidence_incomplete:"Preuves de tâches incomplètes"};
+ if(Number.isFinite(certification.completedMissionCount)){
+   lines.push("Certification : "+fmt(certification.completedMissionCount)+" mission(s) terminée(s), "+fmt(certification.verifiedMissionCount)+" vérifiée(s), "+fmt(certification.unverifiedMissionCount)+" non vérifiée(s).");
+   Object.entries(certification.reasonCounts||{}).forEach(([reason,count])=>lines.push("- Motif "+(certificationReasonLabels[reason]||reason)+": "+fmt(count)));
+ }
+ if(matrix.length){
+   lines.push("Matrice de certification — statut et motif par mission :");
+   matrix.forEach(row=>lines.push("- "+(row.status==="verified"?"VÉRIFIÉE":"NON VÉRIFIÉE")+" · "+(row.title||"Mission non nommée")+" · ID : "+(row.id||"absent")+" · Direction : "+(row.department||"non renseignée")+" · Motif : "+(certificationReasonLabels[row.reasonCode]||row.reasonCode||"non renseigné")));
+ }else lines.push("Matrice de certification : non disponible dans cette version du rapport archivé.");
  const ds=c.decisionSections||{},evidence=arr(ds.analysisPerformed),projectionEvidence=arr(ds.projections),cashEvidence=arr(ds.cashflow),risk=ds.riskZones||{},readiness=ds.decisionReadiness||{};
  lines.push("","7. ANALYSE EFFECTIVEMENT RÉALISÉE");
  if(!evidence.length)lines.push("Aucun livrable de tâche structuré n'est disponible pour détailler l'analyse réellement réalisée. Les statuts et volumes du portefeuille ne remplacent pas les livrables.");
