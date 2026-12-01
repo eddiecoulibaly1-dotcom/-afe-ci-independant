@@ -617,3 +617,14 @@ test("E14.55: existing COO governance mutation routes retain their owner-only ga
   assert.match(source, /resource === "execute-next" && method === "POST"[\s\S]*?requireAccess\(workspaceId, user, "owner"\)/);
   assert.match(source, /resource === "supervision" && p\[6\] === "recover" && method === "POST"[\s\S]*?requireAccess\(workspaceId, user, "owner"\)/);
 });
+
+test("E14.56: governance capability matrix is wired to COO mutation route gates", async () => {
+  const source = await readFile(platformUrl, "utf8");
+  assert.match(source, /resource === "orchestrations" && p\[6\] && p\[7\] === "decisions"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.approveFinalDecision/);
+  assert.match(source, /resource === "settings"[\s\S]*?cooGovernanceCapabilities\(a\.role\)\.manageCooSettings/);
+  assert.match(source, /p\[6\] && p\[7\] === "review"[\s\S]*?cooGovernanceCapabilities\(access\.role\)\.requestMissionRevision/);
+  assert.match(source, /p\[6\] && p\[7\] === "review"[\s\S]*?cooGovernanceCapabilities\(access\.role\)\.acceptMissionClosure/);
+  assert.match(source, /resource === "archives" && p\[6\] && p\[7\] === "complete"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.completeArchive/);
+  assert.match(source, /resource === "execute-next" && method === "POST"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.executeWorker/);
+  assert.match(source, /resource === "supervision" && p\[6\] === "recover" && method === "POST"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.recoverExpiredLeases/);
+});
