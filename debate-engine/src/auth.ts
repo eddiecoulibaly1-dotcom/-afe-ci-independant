@@ -36,8 +36,14 @@ export function publicAuthConfig() {
 export async function authenticateRequest(req: IncomingMessage): Promise<AuthUser | null> {
   const cfg = config();
   const header = req.headers.authorization;
-  if (!cfg || typeof header !== "string" || !header.startsWith("Bearer ")) return null;
-  const accessToken = header.slice("Bearer ".length).trim();
+  if (!cfg || typeof header !== "string") return null;
+
+  // RFC 9110 treats the authentication scheme case-insensitively. Keep the
+  // credential itself opaque, but reject whitespace/control separators so a
+  // malformed header cannot trigger a network request.
+  const bearer = /^Bearer[ \t]+([^\s]+)$/i.exec(header);
+  if (!bearer) return null;
+  const accessToken = bearer[1];
   if (!accessToken || accessToken.length > 8192) return null;
 
   try {
