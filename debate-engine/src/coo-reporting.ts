@@ -523,7 +523,7 @@ export function reconcileCooCertificationReportSnapshot(input: {
 
   const matrix = Array.isArray(input.matrix) ? input.matrix : [];
   const reasonCounts = summary.reasonCounts ?? {};
-  const reasonTotal = Object.values(reasonCounts).reduce((sum, count) => sum + Number(count ?? 0), 0);
+  const reasonTotal = Object.values(reasonCounts).reduce<number>((sum, count) => sum + Number(count ?? 0), 0);
   const mismatches: string[] = [];
   const add = (message: string) => { if (!mismatches.includes(message)) mismatches.push(message); };
 
