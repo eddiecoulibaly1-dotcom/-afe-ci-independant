@@ -1724,6 +1724,7 @@ function reportText(report){
   dashboardUnverifiedMissionCount: i.completedUnverifiedMissions,
   internalReconciliation: certReconciliation,
   verifiedMissions: quality.completedVerifiedMissions,
+  reportedReasonCountTotal: quality.completedCertificationReasonCountTotal,
  });
  certificationMismatches.forEach(x=>findings.push(x));
  if(arr(quality.completedWithoutTasks).length&&!arr(quality.findings).some((x)=>/mission\(s\).*sans tâche opérationnelle associée/i.test(x)))findings.push(arr(quality.completedWithoutTasks).length+" mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée.");
