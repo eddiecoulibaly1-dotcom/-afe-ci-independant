@@ -632,8 +632,9 @@ test("E14.56: governance capability matrix is wired to COO mutation route gates"
 });
 
 
-test("E14.58: autonomous-agent administration uses the shared manageAgents capability", async () => {
+test("E14.58: autonomous-agent administration uses shared capabilities and fails closed on membership owner elevation", async () => {
   const source = await readFile(autonomousAgentsPlatformUrl, "utf8");
+  assert.match(source, /async function access[\s\S]*?resolveCooWorkspaceRole\(w\[0\]\.owner_id,uid,m\[0\]\?\.role\)/);
   assert.match(source, /async function requireAgentManagement[\s\S]*?cooGovernanceCapabilities\(a\.role\)\.manageAgents/);
   assert.match(source, /agent-worker[\s\S]*?await requireAgentManagement/);
   assert.match(source, /p\[4\]==="agents"&&p\.length===5[\s\S]*?method==="POST"\)\{await requireAgentManagement/);
