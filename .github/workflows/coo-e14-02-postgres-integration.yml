@@ -30,6 +30,7 @@ on:
       - test/coo-retry-audit-failure-matrix-e14-28
       - test/coo-retry-audit-transition-property-e14-29
       - test/coo-retry-audit-event-consistency-e14-30
+      - test/coo-retry-audit-state-reconciliation-e14-31
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -59,6 +60,7 @@ on:
       - test/coo-retry-audit-failure-matrix-e14-28
       - test/coo-retry-audit-transition-property-e14-29
       - test/coo-retry-audit-event-consistency-e14-30
+      - test/coo-retry-audit-state-reconciliation-e14-31
   workflow_dispatch:
 
 permissions:
