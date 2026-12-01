@@ -21,7 +21,7 @@ Migration `20261201160000_debate_workspace_owner_authority_rls.sql`:
 
 The accompanying Node test checks all affected policy definitions and the rollback artifact. It is a static migration-contract test, not a live PostgreSQL/RLS integration test.
 
-**Do not apply this migration until the Preview/test Supabase database is explicitly confirmed isolated from Production.** The migration is committed to this development branch for review only. No remote migration has been run.
+**Ne pas appliquer cette migration tant que la base Supabase Preview/test n'est pas explicitement confirmée comme isolée de Production.** La migration est uniquement préparée dans cette branche de développement pour revue. Aucune migration distante n'a été exécutée.
 
 Before application, require:
 
