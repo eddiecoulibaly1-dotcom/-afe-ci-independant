@@ -313,7 +313,8 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /completedAmbiguous = completed\.filter/);
   assert.match(reporting, /completedUnidentified = completed\.filter/);
   assert.match(reporting, /completedTaskIdentityIssues = certifiableCompleted\.filter/);
-  assert.match(reporting, /completedUnverifiedMissionCount: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length \+ completedWithoutEvidence\.length \+ completedAmbiguous\.length \+ completedUnidentified\.length \+ completedTaskIdentityIssues\.length/);
+  assert.match(reporting, /const completedUnverifiedMissionCount = completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length \+ completedWithoutEvidence\.length \+ completedAmbiguous\.length \+ completedUnidentified\.length \+ completedTaskIdentityIssues\.length/);
+  assert.match(reporting, /unverifiedMissionCount: completedUnverifiedMissionCount/);
   assert.match(reporting, /completedTaskIdentityIssues: completedTaskIdentityIssues\.map/);
   assert.match(reporting, /completedCertificationMatrix = completed\.map/);
   assert.match(reporting, /completedCertificationSummary/);
