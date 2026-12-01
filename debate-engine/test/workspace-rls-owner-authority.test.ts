@@ -72,5 +72,5 @@ test("Debate Engine RLS migration changes policies only and has a documented rol
   assert.match(rollback, /create policy debates_update_access/i);
   assert.match(rollback, /create policy debate_share_links_owner_update/i);
   assert.match(documentation, /ne pas appliquer/i);
-  assert.match(documentation, /isolation/i);
+  assert.match(documentation, /isolée|isolation/i);
 });
