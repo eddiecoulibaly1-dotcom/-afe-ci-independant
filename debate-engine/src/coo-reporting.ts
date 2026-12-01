@@ -502,3 +502,67 @@ export function getCooCertificationReasonLabel(reasonCode: unknown): string {
   if (!code) return "Motif non renseigné";
   return COO_CERTIFICATION_REASON_LABELS[code as keyof typeof COO_CERTIFICATION_REASON_LABELS] ?? "Motif de certification non reconnu";
 }
+
+
+export function reconcileCooCertificationReportSnapshot(input: {
+  summary?: {
+    completedMissionCount?: number | null;
+    verifiedMissionCount?: number | null;
+    unverifiedMissionCount?: number | null;
+    reasonCounts?: Record<string, number | null | undefined> | null;
+  } | null;
+  matrix?: Array<{ id?: string | null; status?: string | null; reasonCode?: string | null }>;
+  dashboardCompletedMissionCount?: number | null;
+  dashboardVerifiedMissionCount?: number | null;
+  dashboardUnverifiedMissionCount?: number | null;
+  internalReconciliation?: { isConsistent?: boolean | null } | null;
+}): string[] {
+  const summary = input.summary ?? {};
+  const completedCount = summary.completedMissionCount;
+  if (!Number.isFinite(completedCount)) return [];
+
+  const matrix = Array.isArray(input.matrix) ? input.matrix : [];
+  const reasonCounts = summary.reasonCounts ?? {};
+  const reasonTotal = Object.values(reasonCounts).reduce((sum, count) => sum + Number(count ?? 0), 0);
+  const mismatches: string[] = [];
+  const add = (message: string) => { if (!mismatches.includes(message)) mismatches.push(message); };
+
+  if (completedCount !== input.dashboardCompletedMissionCount) add("Le nombre de missions terminées du tableau de bord ne correspond pas au total de certification.");
+  if (matrix.length !== completedCount) add("La matrice de certification ne contient pas exactement toutes les missions terminées.");
+  if (reasonTotal !== completedCount) add("Les motifs de certification ne se réconcilient pas avec le total des missions terminées.");
+  const matrixVerified = matrix.filter(row => row.status === "verified").length;
+  if (matrixVerified !== summary.verifiedMissionCount) add("Le nombre de lignes vérifiées ne correspond pas au compteur de certification.");
+  if (Number(summary.verifiedMissionCount) + Number(summary.unverifiedMissionCount) !== completedCount) add("Les totaux vérifiés/non vérifiés ne se réconcilient pas.");
+  if (Number.isFinite(input.dashboardVerifiedMissionCount) && input.dashboardVerifiedMissionCount !== summary.verifiedMissionCount) add("Le compteur de missions vérifiées du tableau de bord ne correspond pas au rapport de certification.");
+  if (Number.isFinite(input.dashboardUnverifiedMissionCount) && input.dashboardUnverifiedMissionCount !== summary.unverifiedMissionCount) add("Le compteur de missions non vérifiées du tableau de bord ne correspond pas au rapport de certification.");
+  if (input.internalReconciliation?.isConsistent === false) add("Le contrôle interne de cohérence de la matrice de certification a échoué.");
+
+  const matrixReasonCounts: Record<string, number> = {};
+  const missionIdCounts = new Map<string, number>();
+  for (const row of matrix) {
+    const id = typeof row.id === "string" ? row.id.trim() : "";
+    const reasonCode = typeof row.reasonCode === "string" ? row.reasonCode.trim() : "";
+    const key = reasonCode || "__missing_reason_code__";
+    matrixReasonCounts[key] = (matrixReasonCounts[key] ?? 0) + 1;
+    if (id) missionIdCounts.set(id, (missionIdCounts.get(id) ?? 0) + 1);
+    if (!reasonCode) add("La matrice contient un motif de certification absent.");
+    else if (getCooCertificationReasonLabel(reasonCode) === "Motif de certification non reconnu") add("La matrice contient un motif de certification non reconnu.");
+    if (row.status !== (reasonCode === "verified" ? "verified" : "unverified")) add("La matrice contient un statut qui ne correspond pas au motif de certification.");
+    if (!id && reasonCode !== "mission_id_missing") add("Une mission sans identifiant n'est pas classée mission_id_missing.");
+    if (id && reasonCode === "mission_id_missing") add("Une mission identifiée est classée mission_id_missing.");
+    if (reasonCode === "mission_id_ambiguous" && !id) add("Une mission classée mission_id_ambiguous n'a pas d'identifiant.");
+  }
+  for (const [id, count] of missionIdCounts) {
+    if (count > 1 && matrix.some(row => (typeof row.id === "string" ? row.id.trim() : "") === id && row.reasonCode !== "mission_id_ambiguous")) {
+      add("Un identifiant mission dupliqué n'est pas classé mission_id_ambiguous.");
+    }
+    if (count === 1 && matrix.some(row => (typeof row.id === "string" ? row.id.trim() : "") === id && row.reasonCode === "mission_id_ambiguous")) {
+      add("Une mission classée mission_id_ambiguous n'a pas d'identifiant dupliqué.");
+    }
+  }
+  const reasonKeys = new Set([...Object.keys(reasonCounts), ...Object.keys(matrixReasonCounts)]);
+  if ([...reasonKeys].some(key => Number(reasonCounts[key] ?? 0) !== Number(matrixReasonCounts[key] ?? 0))) {
+    add("Les motifs de certification ne correspondent pas à la répartition des lignes de la matrice.");
+  }
+  return mismatches;
+}
