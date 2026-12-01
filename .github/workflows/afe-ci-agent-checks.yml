@@ -18,6 +18,7 @@ on:
       - test/coo-report-permissions-matrix-e14-51
       - test/coo-report-permissions-unknown-role-e14-52
       - test/coo-workspace-role-resolution-e14-53
+      - test/coo-prevent-owner-membership-elevation-e14-54
   pull_request:
     paths:
       - "debate-engine/**"
