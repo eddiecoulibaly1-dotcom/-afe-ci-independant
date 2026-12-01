@@ -189,30 +189,48 @@ export function buildCooDataQuality(
 ) {
   const tasksByMission = new Map<string, ReportingTask[]>();
   for (const task of tasks) {
-    if (!task.mission_id) continue;
-    const linked = tasksByMission.get(task.mission_id) ?? [];
+    const missionId = typeof task.mission_id === "string" ? task.mission_id.trim() : "";
+    if (!missionId) continue;
+    const linked = tasksByMission.get(missionId) ?? [];
     linked.push(task);
-    tasksByMission.set(task.mission_id, linked);
+    tasksByMission.set(missionId, linked);
   }
   const duplicateMissionIdCount = countDuplicateIds(missions);
   const duplicateTaskIdCount = countDuplicateIds(tasks);
   const duplicateDepartmentIdCount = countDuplicateIds(departmentPerformance);
+  const missionIdCounts = new Map<string, number>();
+  for (const mission of missions) {
+    const id = typeof mission.id === "string" ? mission.id.trim() : "";
+    if (!id) continue;
+    missionIdCounts.set(id, (missionIdCounts.get(id) ?? 0) + 1);
+  }
+  const ambiguousMissionIds = new Set([...missionIdCounts].filter(([, count]) => count > 1).map(([id]) => id));
   const completed = missions.filter(m => m.status === "completed");
-  const completedWithoutTasks = completed.filter(m => !(tasksByMission.get(m.id)?.length));
-  const completedWithIncompleteTasks = completed.filter(m => {
-    const linked = tasksByMission.get(m.id) ?? [];
+  const completedAmbiguous = completed.filter(m => ambiguousMissionIds.has(m.id.trim()));
+  const completedUnidentified = completed.filter(m => !m.id.trim());
+  const certifiableCompleted = completed.filter(m => {
+    const id = m.id.trim();
+    return Boolean(id) && missionIdCounts.get(id) === 1;
+  });
+  // Identity ambiguity blocks individual certification and task-quality attribution.
+  const completedWithoutTasks = certifiableCompleted.filter(m => !(tasksByMission.get(m.id.trim())?.length));
+  const completedWithIncompleteTasks = certifiableCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.some(t => t.status !== "done");
   });
-  const completedVerified = completed.filter(m => {
-    const linked = tasksByMission.get(m.id) ?? [];
+  const completedVerified = certifiableCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.every(t => t.status === "done") && hasCompleteTaskEvidence(m, linked);
   });
-  const completedWithoutEvidence = completed.filter(m => {
-    const linked = tasksByMission.get(m.id) ?? [];
+  const completedWithoutEvidence = certifiableCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.every(t => t.status === "done") && !hasCompleteTaskEvidence(m, linked);
   });
-  const missionIds = new Set(missions.map(m => m.id));
-  const orphanMissionTasks = tasks.filter(t => Boolean(t.mission_id) && !missionIds.has(t.mission_id as string));
+  const missionIds = new Set(missions.map(m => m.id.trim()).filter(Boolean));
+  const orphanMissionTasks = tasks.filter(t => {
+    const missionId = typeof t.mission_id === "string" ? t.mission_id.trim() : "";
+    return Boolean(missionId) && !missionIds.has(missionId);
+  });
   const assignedMissionCount = missions.filter(m => Boolean(m.effective_department_id)).length;
   const unassignedMissions = missions.filter(m => !m.effective_department_id);
   const knownDepartmentIds = new Set(departmentPerformance.map(d => d.id).filter((id): id is string => typeof id === "string" && id.length > 0));
@@ -224,13 +242,20 @@ export function buildCooDataQuality(
   const assignedTaskCount = tasks.filter(t => Boolean(t.effective_department_id)).length;
   const unassignedTaskCount = tasks.length - assignedTaskCount;
   const departmentTaskCount = departmentPerformance.reduce((n, d) => n + (Number.isFinite(d.taskCount) ? Number(d.taskCount) : 0), 0);
-  const missionById = new Map(missions.map(m => [m.id, m]));
+  const missionById = new Map<string, ReportingMission>();
+  for (const mission of missions) {
+    const id = mission.id.trim();
+    if (id && missionIdCounts.get(id) === 1) missionById.set(id, mission);
+  }
   const taskDepartmentMismatches = tasks.filter(t => {
-    const mission = t.mission_id ? missionById.get(t.mission_id) : null;
+    const missionId = typeof t.mission_id === "string" ? t.mission_id.trim() : "";
+    const mission = missionId ? missionById.get(missionId) : null;
     return Boolean(mission?.effective_department_id && t.effective_department_id && mission.effective_department_id !== t.effective_department_id);
   });
   const findings: string[] = [];
   if (duplicateMissionIdCount) findings.push(duplicateMissionIdCount + " ligne(s) mission dupliquée(s) dans le portefeuille; les métriques de mission peuvent être biaisées.");
+  if (completedAmbiguous.length) findings.push(completedAmbiguous.length + " mission(s) terminée(s) ont un identifiant dupliqué; certification individuelle suspendue jusqu'à résolution de l'identité.");
+  if (completedUnidentified.length) findings.push(completedUnidentified.length + " mission(s) terminée(s) sans identifiant; certification impossible.");
   if (duplicateTaskIdCount) findings.push(duplicateTaskIdCount + " ligne(s) tâche dupliquée(s); la complétude des livrables doit être revue.");
   if (duplicateDepartmentIdCount) findings.push(duplicateDepartmentIdCount + " ligne(s) direction dupliquée(s) dans le référentiel/performance; les totaux par direction peuvent être biaisés.");
   if (completedWithoutTasks.length) findings.push(completedWithoutTasks.length + " mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée par le registre des tâches.");
@@ -260,8 +285,13 @@ export function buildCooDataQuality(
     departmentTaskCount,
     taskDepartmentMismatchCount: taskDepartmentMismatches.length,
     completedVerifiedMissionCount: completedVerified.length,
+    completedAmbiguousMissionCount: completedAmbiguous.length,
+    completedUnidentifiedMissionCount: completedUnidentified.length,
+    completedUnverifiedMissionCount: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length + completedAmbiguous.length + completedUnidentified.length,
     completedWithoutEvidenceCount: completedWithoutEvidence.length,
     orphanMissionTaskCount: orphanMissionTasks.length,
+    completedAmbiguousMissions: completedAmbiguous.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedUnidentifiedMissions: completedUnidentified.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithoutTasks: completedWithoutTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithIncompleteTasks: completedWithIncompleteTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithoutEvidence: completedWithoutEvidence.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),

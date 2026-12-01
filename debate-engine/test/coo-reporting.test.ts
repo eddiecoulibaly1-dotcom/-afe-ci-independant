@@ -342,3 +342,61 @@ test("E14.34: completed mission verification requires exact task evidence cardin
     assert.equal(result.completedWithoutEvidenceCount, scenario.verified ? 0 : 1, scenario.name);
   }
 });
+
+
+test("E14.35: duplicate mission IDs block individual completed-mission certification without false evidence gaps", () => {
+  const missionResult = {
+    summary: "Rapport de mission complet.",
+    task_results: [{ taskId: "task-e14-35", status: "done", progressPercent: 100, deliverable: "Livrable concret, détaillé et vérifiable de plus de vingt caractères." }],
+  };
+  const missions = [
+    { id: "mission-e14-35", status: "completed", title: "Mission A", effective_department_id: null, result: missionResult },
+    { id: " mission-e14-35 ", status: "completed", title: "Mission B", effective_department_id: null, result: missionResult },
+  ];
+  const tasks = [{ id: "task-e14-35", mission_id: "mission-e14-35", status: "done", effective_department_id: null }];
+  const result = buildCooDataQuality(missions, tasks, []);
+  assert.equal(result.duplicateMissionIdCount, 1);
+  assert.equal(result.completedVerifiedMissionCount, 0);
+  assert.equal(result.completedAmbiguousMissionCount, 2);
+  assert.equal(result.completedUnidentifiedMissionCount, 0);
+  assert.equal(result.completedWithoutEvidenceCount, 0);
+  assert.equal(result.completedWithoutTasks.length, 0);
+  assert.equal(result.completedWithIncompleteTasks.length, 0);
+  assert.equal(result.completedAmbiguousMissions.length, 2);
+  assert.equal(result.completedUnverifiedMissionCount, 2);
+  assert.ok(result.findings.some(message => message.includes("certification individuelle suspendue")));
+});
+
+test("E14.35: a completed row with an ID duplicated by a non-completed mission is also blocked", () => {
+  const result = buildCooDataQuality(
+    [
+      { id: "mission-shared", status: "completed", result: { task_results: [{ taskId: "t-shared", status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] } },
+      { id: "mission-shared", status: "running" },
+    ],
+    [{ id: "t-shared", mission_id: "mission-shared", status: "done" }],
+    []
+  );
+  assert.equal(result.completedVerifiedMissionCount, 0);
+  assert.equal(result.completedAmbiguousMissionCount, 1);
+  assert.equal(result.completedWithoutEvidenceCount, 0);
+  assert.equal(result.completedWithoutTasks.length, 0);
+  assert.equal(result.completedAmbiguousMissions.length, 1);
+});
+
+test("E14.35: unique mission IDs remain certifiable and missing completed IDs are separately blocked", () => {
+  const result = buildCooDataQuality(
+    [
+      { id: "mission-unique", status: "completed", result: { task_results: [{ taskId: "t-unique", status: "done", progressPercent: 100, deliverable: "Livrable unique, concret et vérifiable avec contenu détaillé." }] } },
+      { id: "", status: "completed", result: { task_results: [] } },
+    ],
+    [{ id: "t-unique", mission_id: "mission-unique", status: "done" }],
+    []
+  );
+  assert.equal(result.completedVerifiedMissionCount, 1);
+  assert.equal(result.completedAmbiguousMissionCount, 0);
+  assert.equal(result.completedUnidentifiedMissionCount, 1);
+  assert.equal(result.completedUnverifiedMissionCount, 1);
+  assert.equal(result.completedWithoutEvidenceCount, 0);
+  assert.equal(result.completedWithoutTasks.length, 0);
+  assert.ok(result.findings.some(message => message.includes("sans identifiant")));
+});

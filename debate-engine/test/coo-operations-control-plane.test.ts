@@ -269,7 +269,7 @@ test("COO reports reconcile mission totals and flag completed missions without t
   assert.match(source, /buildCooDataQuality\(fullData\.missions, fullData\.tasks, dashboard\.departmentPerformance\)/);
   assert.match(source, /dataQuality: \{ \.\.\.dataQuality \}/);
   assert.match(reporting, /const tasksByMission = new Map<string, ReportingTask\[\]>\(\)/);
-  assert.match(reporting, /completedWithoutTasks = completed\.filter/);
+  assert.match(reporting, /completedWithoutTasks = certifiableCompleted\.filter/);
   assert.match(reporting, /unassignedMissionCount: unassignedMissions\.length/);
   assert.match(source, /quality\.completedWithoutTasks/);
   assert.match(source, /quality\.unassignedMissionCount/);
@@ -300,11 +300,15 @@ test("COO reporting resolves legacy agent ownership only through an exact depart
 test("COO report reconciliation distinguishes verified, unverified and incomplete completed missions", async () => {
   const source = await readFile(platformUrl, "utf8");
   const reporting = await readFile(reportingUrl, "utf8");
-  assert.match(reporting, /completedWithoutTasks = completed\.filter/);
-  assert.match(reporting, /completedWithIncompleteTasks = completed\.filter/);
-  assert.match(reporting, /completedVerified = completed\.filter/);
+  assert.match(reporting, /completedWithoutTasks = certifiableCompleted\.filter/);
+  assert.match(reporting, /completedWithIncompleteTasks = certifiableCompleted\.filter/);
+  assert.match(reporting, /completedVerified = certifiableCompleted\.filter/);
   assert.match(source, /completedVerifiedMissions: completedVerifiedMissionCount/);
-  assert.match(source, /completedUnverifiedMissions: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length/);
+  assert.match(source, /completedUnverifiedMissions: completedUnverifiedMissionCount/);
+  assert.match(source, /completedUnverifiedMissionCount: completedUnverifiedMissionCount/);
+  assert.match(reporting, /completedAmbiguous = completed\.filter/);
+  assert.match(reporting, /completedUnidentified = completed\.filter/);
+  assert.match(source, /identifiant dupliqué ou sans identifiant/);
   assert.match(reporting, /completedWithIncompleteTasks: completedWithIncompleteTasks\.map/);
   assert.match(reporting, /ne correspond pas au nombre de missions affectées/);
 });
