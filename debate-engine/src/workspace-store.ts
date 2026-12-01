@@ -43,12 +43,22 @@ async function profile(userId:string){
   return created[0]??{user_id:userId,display_name:null,phone:null};
 }
 
+export type DebateWorkspaceRole = "owner" | "admin" | "editor" | "viewer";
+
+export function resolveDebateWorkspaceRole(ownerId:string|null|undefined,userId:string,membershipRole:unknown):DebateWorkspaceRole|null{
+  if(ownerId && ownerId===userId) return "owner";
+  return membershipRole==="admin" || membershipRole==="editor" || membershipRole==="viewer"
+    ? membershipRole
+    : null;
+}
+
 async function workspaceRole(workspaceId:string,userId:string){
   const workspace=await request<Array<{id:string;name:string;owner_id:string;created_at:string;updated_at:string}>>(`debate_workspaces?id=eq.${encodeURIComponent(workspaceId)}&limit=1`);
   if(!workspace[0]) return null;
   if(workspace[0].owner_id===userId) return {workspace:workspace[0],role:"owner" as const};
-  const members=await request<Array<{role:"owner"|"admin"|"editor"|"viewer"}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
-  return members[0]?{workspace:workspace[0],role:members[0].role}:null;
+  const members=await request<Array<{role:unknown}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(userId)}&limit=1`);
+  const role=resolveDebateWorkspaceRole(workspace[0].owner_id,userId,members[0]?.role);
+  return role?{workspace:workspace[0],role}:null;
 }
 
 export async function getMe(userId:string,email?:string){
@@ -67,13 +77,13 @@ export async function updateProfile(userId:string,input:{displayName?:string;pho
 
 export async function listWorkspaces(userId:string){
   const owned=await request<Array<{id:string;name:string;owner_id:string;created_at:string;updated_at:string}>>(`debate_workspaces?owner_id=eq.${encodeURIComponent(userId)}&order=created_at.desc`);
-  const memberships=await request<Array<{workspace_id:string;role:"owner"|"admin"|"editor"|"viewer"}>>(`debate_workspace_members?user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc`);
+  const memberships=await request<Array<{workspace_id:string;role:unknown}>>(`debate_workspace_members?user_id=eq.${encodeURIComponent(userId)}&order=created_at.desc`);
   const ids=[...new Set([...owned.map(x=>x.id),...memberships.map(x=>x.workspace_id)])];
   const all=ids.length?await request<Array<{id:string;name:string;owner_id:string;created_at:string;updated_at:string}>>(`debate_workspaces?id=in.(${ids.join(",")})&order=created_at.desc`):[];
-  return all.map(w=>({
-    ...w,
-    role:w.owner_id===userId?"owner":(memberships.find(m=>m.workspace_id===w.id)?.role??"viewer")
-  }));
+  return all.flatMap(w=>{
+    const role=resolveDebateWorkspaceRole(w.owner_id,userId,memberships.find(m=>m.workspace_id===w.id)?.role);
+    return role?[{...w,role}]:[];
+  });
 }
 
 export async function createWorkspace(userId:string,name:string){
@@ -89,10 +99,14 @@ export async function createWorkspace(userId:string,name:string){
 export async function getWorkspace(workspaceId:string,userId:string){
   const access=await workspaceRole(workspaceId,userId);
   if(!access) return null;
-  const members=await request<Array<{user_id:string;role:"owner"|"admin"|"editor"|"viewer";created_at:string}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.asc`);
+  const members=await request<Array<{user_id:string;role:unknown;created_at:string}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&order=created_at.asc`);
   const ids=members.map(m=>m.user_id);
   const profiles=ids.length?await request<Array<{user_id:string;display_name:string|null;phone:string|null}>>(`debate_profiles?user_id=in.(${ids.join(",")})`):[];
-  return {workspace:access.workspace,role:access.role,members:members.map(m=>({...m,profile:profiles.find(p=>p.user_id===m.user_id)??null}))};
+  return {workspace:access.workspace,role:access.role,members:members.map(m=>({
+    ...m,
+    role:resolveDebateWorkspaceRole(access.workspace.owner_id,m.user_id,m.role)??"viewer",
+    profile:profiles.find(p=>p.user_id===m.user_id)??null
+  }))};
 }
 
 export async function addWorkspaceMember(workspaceId:string,actorId:string,email:string,role:"admin"|"editor"|"viewer"){
