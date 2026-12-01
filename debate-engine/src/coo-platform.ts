@@ -4,7 +4,7 @@ import type { AuthUser } from "./auth.js";
 import { callModel } from "./providers.js";
 import { runAgentWorkerForWorkspace } from "./autonomous-agents/worker.js";
 import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyKey, buildCooDecisionSections, resolveTaskDepartmentId, getCooCertificationReasonLabel, reconcileCooCertificationReportSnapshot } from "./coo-reporting.js";
-import { cooReportCapabilities, resolveCooWorkspaceRole } from "./coo-permissions.js";
+import { cooReportCapabilities, resolveCooWorkspaceRole, cooGovernanceCapabilities } from "./coo-permissions.js";
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
@@ -1181,7 +1181,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       send(res, 201, { ok: true, document: docs[0], documentCount: allDocs.length }); return true;
     }
     if (resource === "archives" && p[6] && p[7] === "complete" && method === "POST" && p.length === 8) {
-      await requireAccess(workspaceId, user, "owner");
+      const governanceAccess = await requireAccess(workspaceId, user);
+      if (!cooGovernanceCapabilities(governanceAccess.role).completeArchive) throw fail("La complétude de l'archive est réservée à la Direction générale.", 403);
       const found = await db<any[]>("afe_coo_mission_archives?id=eq." + enc(p[6]) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
       if (!found[0]) throw fail("Dossier d’archive introuvable.", 404);
       const input = await readBody(req), checklist = input.checklist ?? {};
@@ -1199,7 +1200,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
     if (resource === "execute-next" && method === "POST") {
       if (process.env.VERCEL_ENV !== "preview") throw fail("Le déclenchement manuel est réservé à l'environnement Preview.", 404);
       if (!cooWorkerExecutionAllowed()) throw fail("Exécution bloquée : isolation DB Preview non confirmée (COO_PREVIEW_DB_ISOLATED=true requis).", 503);
-      await requireAccess(workspaceId, user, "owner");
+      const governanceAccess = await requireAccess(workspaceId, user);
+      if (!cooGovernanceCapabilities(governanceAccess.role).executeWorker) throw fail("Seule la Direction générale peut déclencher le worker COO.", 403);
       const cfg = await settings(workspaceId);
       if (!cfg.coo_enabled || cfg.coo_kill_switch) throw fail("Le COO IA est désactivé ou son arrêt d'urgence est activé.", 423);
       const result = await runAgentWorkerForWorkspace(workspaceId);
@@ -1214,7 +1216,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
     if (resource === "supervision" && p[6] === "recover" && method === "POST" && p.length === 7) {
       if (process.env.VERCEL_ENV !== "preview") throw fail("La reprise manuelle est réservée à l’environnement Preview.", 404);
       if (!cooWorkerExecutionAllowed()) throw fail("Reprise bloquée : isolation DB Preview non confirmée (COO_PREVIEW_DB_ISOLATED=true requis).", 503);
-      await requireAccess(workspaceId, user, "owner");
+      const governanceAccess = await requireAccess(workspaceId, user);
+      if (!cooGovernanceCapabilities(governanceAccess.role).recoverExpiredLeases) throw fail("Seule la Direction générale peut récupérer les baux expirés.", 403);
       const recovered = await db<number>("rpc/reap_expired_afe_agent_mission_leases", { method:"POST", body:JSON.stringify({p_workspace_id:workspaceId,p_batch_size:25}) });
       await audit(workspaceId,user.id,"coo.supervision.expired_leases_reaped","workspace",workspaceId,{recovered:Number(recovered)||0,batchSize:25});
       send(res,200,{ok:true,recovered:Number(recovered)||0,supervision:await handleSupervision(workspaceId,user)}); return true;
@@ -1224,7 +1227,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       send(res, 201, result); return true;
     }
     if (resource === "orchestrations" && p[6] && p[7] === "decisions" && p[8] && method === "POST" && p.length === 9) {
-      await requireAccess(workspaceId, user, "owner");
+      const governanceAccess = await requireAccess(workspaceId, user);
+      if (!cooGovernanceCapabilities(governanceAccess.role).approveFinalDecision) throw fail("Seule la Direction générale peut approuver ou rejeter les décisions réservées.", 403);
       const runRows = await db<any[]>("afe_coo_runs?id=eq." + enc(p[6]) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
       const run = runRows[0];
       if (!run) throw fail("Orchestration introuvable.", 404);
@@ -1373,7 +1377,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
         throw fail("Action de dépendance inconnue.",400);
       }
       if (p[6] && p[7] === "review" && ["GET", "POST"].includes(method)) {
-        const access = await requireAccess(workspaceId, user, method === "POST" ? "owner" : "viewer");        const missionId = p[6];
+        const access = await requireAccess(workspaceId, user); const missionId = p[6];
         const found = await db<any[]>("afe_agent_missions?id=eq." + enc(missionId) + "&workspace_id=eq." + enc(workspaceId) + "&limit=1");
         const mission = found[0];
         if (!mission) throw fail("Mission introuvable dans cet espace.", 404);
@@ -1389,6 +1393,9 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           send(res, 200, { mission, tasks, events: reviewEvents, approvals, independentReview: latestReview, humanDecision: [...reviewEvents].reverse().find(e => e.event_type === "coo.mission.human_decision")?.payload ?? null, canValidate: access.role === "owner" }); return true;
         }
         const input = await readBody(req), action = clean(input.action, 40), note = clean(input.note, 3000);
+        const governance = cooGovernanceCapabilities(access.role);
+        if (action === "request_revision" && !governance.requestMissionRevision) throw fail("Seule la Direction générale peut demander la reprise d'une mission.", 403);
+        if (action === "accept_closure" && !governance.acceptMissionClosure) throw fail("Seule la Direction générale peut accepter la clôture d'une mission.", 403);
         const events = await db<any[]>("afe_agent_events?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&event_type=in.(mission.evidence.reviewed,mission.evidence.review.invalidated)&order=created_at.desc&limit=1");
         const independentReview = events[0]?.payload ?? null;
         if (action === "request_revision") {
@@ -1460,7 +1467,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       const s = await settings(workspaceId, a.workspace.owner_id);
       if (method === "GET") { const members = await db<any[]>("debate_workspace_members?workspace_id=eq." + enc(workspaceId) + "&order=created_at.asc"); send(res, 200, { settings: s, members: members.map(x => ({ user_id: x.user_id, role: x.role })) }); return true; }
       if (method === "PATCH") {
-        if (a.role !== "owner") throw fail("Seul le propriétaire de l'espace, représentant la Direction générale, peut désigner le COO et modifier le reporting.", 403);
+        if (!cooGovernanceCapabilities(a.role).manageCooSettings) throw fail("Seul le propriétaire de l'espace, représentant la Direction générale, peut désigner le COO et modifier le reporting.", 403);
         const i = await readBody(req), patch: Record<string, unknown> = { updated_at: nowIso() };        if (i.cooAgentId !== undefined) {
           const aid = clean(i.cooAgentId, 64);
           let selected: any = null;
