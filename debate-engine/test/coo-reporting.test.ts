@@ -931,3 +931,22 @@ test("E14.47: archived certification reconciliation detects reason distribution,
   });
   assert.ok(unknownReason.includes("La matrice contient un motif de certification non reconnu."));
 });
+
+test("E14.48: archived verified-mission list must exactly match verified matrix IDs", () => {
+  const summary = { completedMissionCount: 2, verifiedMissionCount: 1, unverifiedMissionCount: 1, reasonCounts: { verified: 1, tasks_failed: 1 } };
+  const matrix = [
+    { id: "mission-verified", status: "verified", reasonCode: "verified" },
+    { id: "mission-failed", status: "unverified", reasonCode: "tasks_failed" },
+  ];
+  const base = {
+    summary, matrix,
+    dashboardCompletedMissionCount: 2, dashboardVerifiedMissionCount: 1, dashboardUnverifiedMissionCount: 1,
+    internalReconciliation: { isConsistent: true },
+  };
+  assert.deepEqual(reconcileCooCertificationReportSnapshot({ ...base, verifiedMissions: [{ id: "mission-verified" }] }), []);
+  const mismatched = reconcileCooCertificationReportSnapshot({ ...base, verifiedMissions: [{ id: "mission-failed" }] });
+  assert.ok(mismatched.includes("La liste des missions vérifiées ne correspond pas à la matrice de certification."));
+  const duplicate = reconcileCooCertificationReportSnapshot({ ...base, verifiedMissions: [{ id: "mission-verified" }, { id: "mission-verified" }] });
+  assert.ok(duplicate.includes("La liste des missions vérifiées ne correspond pas à la matrice de certification."));
+  assert.deepEqual(reconcileCooCertificationReportSnapshot(base), [], "legacy snapshot without the verified list remains readable");
+});
