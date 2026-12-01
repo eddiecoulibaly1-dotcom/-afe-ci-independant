@@ -48,6 +48,7 @@ on:
       - test/coo-certification-input-order-stability-e14-46
       - test/coo-certification-renderer-reconciliation-e14-47
       - test/coo-certification-verified-list-reconciliation-e14-48
+      - test/coo-certification-internal-flag-consistency-e14-49
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -94,6 +95,7 @@ on:
       - test/coo-certification-full-reason-matrix-e14-45
       - test/coo-certification-input-order-stability-e14-46
       - test/coo-certification-renderer-reconciliation-e14-47
+      - test/coo-certification-verified-list-reconciliation-e14-48
   workflow_dispatch:
 
 permissions:
