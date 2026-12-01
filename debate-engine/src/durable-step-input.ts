@@ -13,7 +13,7 @@ export function buildDebateStepInputSnapshot(
   const config = debate.config;
   const priorRounds = debate.rounds.filter(round => round.round < roundNumber);
   const currentRound = debate.rounds.find(round => round.round === roundNumber);
-  const agentConfig = config?.[agentRole];
+  const agentConfig = agentRole === "red_team" ? config?.redTeam : config?.[agentRole];
   const maxRounds = config?.maxRounds ?? 3;
 
   return {
