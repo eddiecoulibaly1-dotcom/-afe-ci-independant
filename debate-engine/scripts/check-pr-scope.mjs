@@ -1,7 +1,7 @@
 const COO_OWNED_PATHS = [
   /^\.github\/workflows\/(?:afe-ci-agent-checks|coo|autonomous-organization)[^/]*\.ya?ml$/i,
-  /^debate-engine\/src\/(?:coo(?:\/|[-_.].*)|organization(?:\/|$)|autonomous-organization(?:\/|[-_.].*)|mission-(?:coordination|dispatch|recovery|dependency)(?:\/|[-_.].*))$/i,
-  /^debate-engine\/test\/(?:coo(?:\/|[-_.].*)|organization(?:\/|$)|autonomous-organization(?:\/|[-_.].*)|mission-(?:coordination|dispatch|recovery|dependency)(?:\/|[-_.].*))$/i,
+  /^debate-engine\/src\/(?:coo(?:\/.*|[-_.].*)?|organization(?:\/.*|[-_.].*)?|autonomous-organization(?:\/.*|[-_.].*)?|mission-(?:coordination|dispatch|recovery|dependency)(?:\/.*|[-_.].*)?)$/i,
+  /^debate-engine\/test\/(?:coo(?:\/.*|[-_.].*)?|organization(?:\/.*|[-_.].*)?|autonomous-organization(?:\/.*|[-_.].*)?|mission-(?:coordination|dispatch|recovery|dependency)(?:\/.*|[-_.].*)?)$/i,
   /^debate-engine\/src\/coo-[^/]+\.ts$/i,
   /^debate-engine\/test\/coo-[^/]+\.test\.ts$/i,
   /^debate-engine\/supabase\/migrations\/[^/]*(?:coo|autonomous[_-]organization|mission[_-]coordination)[^/]*\.sql$/i,
