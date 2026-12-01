@@ -17,6 +17,8 @@ test("E14.51: COO report role matrix is least-privilege and workspace-scoped", (
 test("E14.53: workspace role resolution grants owner precedence and rejects unknown member roles", () => {
   assert.equal(resolveCooWorkspaceRole("workspace-owner", "workspace-owner", "viewer"), "owner");
   assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "admin"), "admin");
+  assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "owner"), null, "member-row owner must not elevate a non-owner");
+  assert.equal(resolveCooWorkspaceRole("workspace-owner", "workspace-owner", "viewer"), "owner", "workspace owner role is authoritative");
   assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "editor"), "editor");
   assert.equal(resolveCooWorkspaceRole("workspace-owner", "member", "viewer"), "viewer");
   assert.equal(resolveCooWorkspaceRole("workspace-owner", "outsider", null), null);

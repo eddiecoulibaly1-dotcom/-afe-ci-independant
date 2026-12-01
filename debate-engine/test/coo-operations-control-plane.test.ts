@@ -97,6 +97,7 @@ test("only the designated COO or workspace governance can operate and resolve al
   const source = await readFile(platformUrl, "utf8");
   assert.match(source, /cooReportCapabilities\(a\.role, s\.coo_user_id === user\.id\)\.generateReports/);
   assert.match(source, /resolveCooWorkspaceRole\(ws\[0\]\.owner_id, userId, members\[0\]\?\.role\)/);
+  assert.match(await readFile(new URL("../src/coo-permissions.ts", import.meta.url), "utf8"), /membershipRole === "admin" \|\| membershipRole === "editor" \|\| membershipRole === "viewer"/);
   assert.match(source, /debate_workspace_members\?workspace_id=eq\./);
   assert.match(await readFile(new URL("../src/coo-permissions.ts", import.meta.url), "utf8"), /recognizedRole/);
   assert.match(source, /cooReportCapabilities\(reportAccess\.role\)\.readReports/);
