@@ -18,3 +18,67 @@ export function resolveCooWorkspaceRole(ownerId: string | null | undefined, user
     ? membershipRole
     : null;
 }
+
+export type CooGovernanceCapabilities = {
+  manageCooSettings: boolean;
+  manageMembers: boolean;
+  manageAgents: boolean;
+  requestMissionRevision: boolean;
+  acceptMissionClosure: boolean;
+  approveFinalDecision: boolean;
+  approveDependency: boolean;
+  acceptDeliverable: boolean;
+  executeWorker: boolean;
+  recoverExpiredLeases: boolean;
+  completeArchive: boolean;
+  independentReview: boolean;
+};
+
+export function cooGovernanceCapabilities(role: CooWorkspaceRole | null): CooGovernanceCapabilities {
+  const owner = role === "owner";
+  const admin = role === "admin";
+  const reviewer = owner || admin || role === "editor";
+  return {
+    manageCooSettings: owner,
+    manageMembers: owner || admin,
+    manageAgents: owner || admin,
+    requestMissionRevision: owner,
+    acceptMissionClosure: owner,
+    approveFinalDecision: owner,
+    approveDependency: owner,
+    acceptDeliverable: owner,
+    executeWorker: owner,
+    recoverExpiredLeases: owner,
+    completeArchive: owner,
+    independentReview: reviewer,
+  };
+}
+
+export type CooIndependentReviewSubject = {
+  missionAuthorId: string | null | undefined;
+  operationalOwnerId?: string | null;
+  taskExecutorId?: string | null;
+  finalDecisionMakerId?: string | null;
+};
+
+function normalizedIdentity(value: string | null | undefined): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+/** Fail closed when the author is unknown; never allow a reviewer to review their own work. */
+export function canPerformIndependentCooReview(
+  role: CooWorkspaceRole | null,
+  reviewerId: string | null | undefined,
+  subject: CooIndependentReviewSubject,
+): boolean {
+  if (!cooGovernanceCapabilities(role).independentReview) return false;
+  const reviewer = normalizedIdentity(reviewerId);
+  const author = normalizedIdentity(subject.missionAuthorId);
+  if (!reviewer || !author || reviewer === author) return false;
+  const conflicted = [
+    subject.operationalOwnerId,
+    subject.taskExecutorId,
+    subject.finalDecisionMakerId,
+  ].map(normalizedIdentity).filter(Boolean);
+  return !conflicted.includes(reviewer);
+}
