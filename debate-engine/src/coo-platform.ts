@@ -1065,10 +1065,10 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
   const workspaceId = p[3];
   const resource = p[5];
   const method = req.method ?? "GET";
-  const runtimeContext = createCooRuntimeContext({ requestId: req.headers["x-correlation-id"], workspaceId, startedAt: Date.now() });
-  res.setHeader("X-Correlation-ID", runtimeContext.correlationId);
+  const runtimeContext = createCooRuntimeContext({ requestId: req.headers?.["x-correlation-id"], workspaceId, startedAt: Date.now() });
+  res.setHeader?.("X-Correlation-ID", runtimeContext.correlationId);
   logCooRuntimeEvent("coo.http.request.started", runtimeContext, { method, resource });
-  res.once("finish", () => {
+  res.once?.("finish", () => {
     const statusCode = res.statusCode;
     logCooRuntimeEvent("coo.http.request.finished", runtimeContext, { method, resource, statusCode, durationMs: Date.now() - runtimeContext.startedAt, outcome: statusCode >= 500 ? "error" : statusCode >= 400 ? "rejected" : "success" }, statusCode >= 500 ? "error" : statusCode >= 400 ? "warn" : "info");
   });
@@ -1528,10 +1528,10 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
 export async function handleCooReportWorker(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
   if (path !== "/internal/coo-report-worker") return false;
-  const runtimeContext = createCooRuntimeContext({ requestId: req.headers["x-correlation-id"], startedAt: Date.now() });
-  res.setHeader("X-Correlation-ID", runtimeContext.correlationId);
+  const runtimeContext = createCooRuntimeContext({ requestId: req.headers?.["x-correlation-id"], startedAt: Date.now() });
+  res.setHeader?.("X-Correlation-ID", runtimeContext.correlationId);
   logCooRuntimeEvent("coo.http.request.started", runtimeContext, { method: req.method ?? "GET", resource: "report-worker" });
-  res.once("finish", () => {
+  res.once?.("finish", () => {
     const statusCode = res.statusCode;
     logCooRuntimeEvent("coo.http.request.finished", runtimeContext, { method: req.method ?? "GET", resource: "report-worker", statusCode, durationMs: Date.now() - runtimeContext.startedAt, outcome: statusCode >= 500 ? "error" : statusCode >= 400 ? "rejected" : "success" }, statusCode >= 500 ? "error" : statusCode >= 400 ? "warn" : "info");
   });
