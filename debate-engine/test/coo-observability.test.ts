@@ -16,9 +16,9 @@ test("rejects malformed correlation IDs and generates a UUID", () => {
 
 test("structured runtime events allow bounded operational fields only", () => {
   const context = createCooRuntimeContext({ requestId: "correlation-123456", workspaceId: "workspace-12345678" });
-  const event = buildCooRuntimeEvent("coo.request.finished", context, {
+  const event = buildCooRuntimeEvent("coo.http.request.finished", context, {
     method: "POST", resource: "execute-next", statusCode: 503, durationMs: 42,
-    outcome: "blocked", errorCode: "PREVIEW_ISOLATION_REQUIRED",
+    outcome: "blocked", errorCode: "PREVIEW_DB_ISOLATION_REQUIRED",
     authorization: "Bearer SECRET", token: "SECRET", message: "private detail",
     prompt: "sensitive prompt", arbitrary: { nested: true }
   });
@@ -27,11 +27,30 @@ test("structured runtime events allow bounded operational fields only", () => {
   assert.equal(event.statusCode, 503);
   assert.equal(event.durationMs, 42);
   assert.equal(event.outcome, "blocked");
+  assert.equal(event.errorCode, "PREVIEW_DB_ISOLATION_REQUIRED");
   assert.equal("authorization" in event, false);
   assert.equal("token" in event, false);
   assert.equal("message" in event, false);
   assert.equal("prompt" in event, false);
   assert.equal("arbitrary" in event, false);
+  assert.equal(JSON.stringify(event).includes("SECRET"), false);
+});
+
+test("rejects unsafe field values, invalid counters and unregistered events", () => {
+  const context = createCooRuntimeContext({ requestId: "correlation-123456" });
+  const event = buildCooRuntimeEvent("coo.http.request.finished\nBearer SECRET", context, {
+    method: "Bearer SECRET", resource: "workspace-secret-token", operation: "api-key=abc",
+    outcome: "password=secret", statusCode: 999, durationMs: -1,
+    errorCode: "provider-key=secret", workerMode: "secret-mode",
+    workerExecutionAllowed: "true", runId: "SECRET token value",
+    missionId: "mission-12345678", processed: 1.5, attempt: -1, paused: false
+  });
+  assert.equal(event.event, "invalid_event");
+  assert.equal(event.missionId, "mission-12345678");
+  assert.equal(event.paused, false);
+  for (const key of ["method", "resource", "operation", "outcome", "statusCode", "durationMs", "errorCode", "workerMode", "workerExecutionAllowed", "runId", "processed", "attempt"]) {
+    assert.equal(key in event, false, `unsafe ${key} must be omitted`);
+  }
   assert.equal(JSON.stringify(event).includes("SECRET"), false);
 });
 
