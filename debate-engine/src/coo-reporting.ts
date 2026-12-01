@@ -286,6 +286,21 @@ export function buildCooDataQuality(
     unverifiedMissionCount: completedUnverifiedMissionCount,
     reasonCounts: completedCertificationReasonCounts,
   };
+  const completedCertificationReasonCountTotal = Object.values(completedCertificationReasonCounts).reduce((sum, count) => sum + count, 0);
+  const matrixVerifiedIds = completedCertificationMatrix.filter(row => row.status === "verified").map(row => row.id).sort((a, b) => a.localeCompare(b));
+  const verifiedMissionIds = completedVerifiedMissions.map(row => row.id).sort((a, b) => a.localeCompare(b));
+  const completedCertificationReconciliation = {
+    matrixMatchesCompletedCount: completedCertificationMatrix.length === completed.length,
+    reasonCountsMatch: completedCertificationReasonCountTotal === completed.length,
+    verifiedCountMatches: matrixVerifiedIds.length === completedVerifiedMissionCount,
+    unverifiedCountMatches: completedUnverifiedMissionCount === completed.length - completedVerifiedMissionCount,
+    verifiedListMatches: matrixVerifiedIds.length === verifiedMissionIds.length && matrixVerifiedIds.every((id, index) => id === verifiedMissionIds[index]),
+    isConsistent: completedCertificationMatrix.length === completed.length &&
+      completedCertificationReasonCountTotal === completed.length &&
+      matrixVerifiedIds.length === completedVerifiedMissionCount &&
+      completedUnverifiedMissionCount === completed.length - completedVerifiedMissionCount &&
+      matrixVerifiedIds.length === verifiedMissionIds.length && matrixVerifiedIds.every((id, index) => id === verifiedMissionIds[index]),
+  };
   const missionIds = new Set(missions.map(m => m.id.trim()).filter(Boolean));
   const orphanMissionTasks = tasks.filter(t => {
     const missionId = typeof t.mission_id === "string" ? t.mission_id.trim() : "";
@@ -313,6 +328,7 @@ export function buildCooDataQuality(
     return Boolean(mission?.effective_department_id && t.effective_department_id && mission.effective_department_id !== t.effective_department_id);
   });
   const findings: string[] = [];
+  if (!completedCertificationReconciliation.isConsistent) findings.push("La matrice de certification des missions terminées ne se réconcilie pas avec les totaux et listes de certification.");
   if (duplicateMissionIdCount) findings.push(duplicateMissionIdCount + " ligne(s) mission dupliquée(s) dans le portefeuille; les métriques de mission peuvent être biaisées.");
   if (completedAmbiguous.length) findings.push(completedAmbiguous.length + " mission(s) terminée(s) ont un identifiant dupliqué; certification individuelle suspendue jusqu'à résolution de l'identité.");
   if (completedUnidentified.length) findings.push(completedUnidentified.length + " mission(s) terminée(s) sans identifiant; certification impossible.");
@@ -356,6 +372,8 @@ export function buildCooDataQuality(
     completedCertificationMatrix,
     completedVerifiedMissions,
     completedCertificationSummary,
+    completedCertificationReasonCountTotal,
+    completedCertificationReconciliation,
     completedWithoutEvidenceCount: completedWithoutEvidence.length,
     orphanMissionTaskCount: orphanMissionTasks.length,
     completedAmbiguousMissions: completedAmbiguous.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
