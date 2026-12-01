@@ -14,7 +14,7 @@ export function cooReportCapabilities(role: CooWorkspaceRole | null, designatedC
 }
 export function resolveCooWorkspaceRole(ownerId: string | null | undefined, userId: string, membershipRole: unknown): CooWorkspaceRole | null {
   if (ownerId && ownerId === userId) return "owner";
-  return membershipRole === "owner" || membershipRole === "admin" || membershipRole === "editor" || membershipRole === "viewer"
+  return membershipRole === "admin" || membershipRole === "editor" || membershipRole === "viewer"
     ? membershipRole
     : null;
 }
