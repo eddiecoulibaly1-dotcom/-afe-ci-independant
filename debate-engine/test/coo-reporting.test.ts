@@ -339,7 +339,14 @@ test("E14.34: completed mission verification requires exact task evidence cardin
     };
     const result = buildCooDataQuality([mission], tasks, []);
     assert.equal(result.completedVerifiedMissionCount, scenario.verified, scenario.name);
-    assert.equal(result.completedWithoutEvidenceCount, scenario.verified ? 0 : 1, scenario.name);
+    if (scenario.name === "task result status is not done") {
+      assert.equal(result.completedTaskStatusMismatchCount, 1, scenario.name);
+      assert.equal(result.completedWithoutEvidenceCount, 0, scenario.name);
+    } else {
+      assert.equal(result.completedTaskStatusMismatchCount, 0, scenario.name);
+      assert.equal(result.completedWithoutEvidenceCount, scenario.verified ? 0 : 1, scenario.name);
+    }
+    assert.equal(result.completedUnverifiedMissionCount, scenario.verified ? 0 : 1, scenario.name);
   }
 });
 
@@ -482,7 +489,7 @@ test("E14.37: completed-mission certification matrix partitions every completed 
   const missions = [
     { id: "mission-e14-37-verified", status: "completed", title: "Verified", result: { task_results: [validEvidence("task-verified")] } },
     { id: "mission-e14-37-no-tasks", status: "completed", title: "No tasks" },
-    { id: "mission-e14-37-incomplete", status: "completed", title: "Incomplete task" },
+    { id: "mission-e14-37-incomplete", status: "completed", title: "Incomplete task", result: { task_results: [{ taskId: "task-incomplete", status: "in_progress", progressPercent: 0, deliverable: "" }] } },
     { id: "mission-e14-37-no-evidence", status: "completed", title: "Missing evidence", result: { task_results: [] } },
     { id: "mission-e14-37-ambiguous", status: "completed", title: "Ambiguous A", result: { task_results: [validEvidence("task-ambiguous")] } },
     { id: "mission-e14-37-ambiguous", status: "completed", title: "Ambiguous B", result: { task_results: [validEvidence("task-ambiguous")] } },
@@ -522,7 +529,7 @@ test("E14.37: completed-mission certification matrix partitions every completed 
 test("E14.38: completed mission certification reports blocked, failed, cancelled and other incomplete task states separately", () => {
   const mission = (id: string, taskId: string, taskStatus: string) => ({
     id, status: "completed",
-    result: { task_results: [{ taskId, status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] },
+    result: { task_results: [{ taskId, status: taskStatus, progressPercent: taskStatus === "done" ? 100 : 0, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] },
   });
   const missions = [
     mission("mission-e14-38-blocked", "task-blocked", "blocked"),
@@ -603,4 +610,43 @@ test("E14.40: unknown and blank task statuses fail closed with a dedicated reaso
     verified: 1,
   });
   assert.ok(result.findings.some(message => message.includes("statut de tâche inconnu ou malformé")));
+});
+
+
+test("E14.41: registered and task-result statuses must reconcile for completed mission certification", () => {
+  const mismatched = buildCooDataQuality(
+    [{ id: "mission-e14-41-mismatch", status: "completed", result: { task_results: [{ taskId: "task-e14-41-mismatch", status: "failed", progressPercent: 0, deliverable: "" }] } }],
+    [{ id: "task-e14-41-mismatch", mission_id: "mission-e14-41-mismatch", status: "done" }],
+    []
+  );
+  assert.equal(mismatched.completedVerifiedMissionCount, 0);
+  assert.equal(mismatched.completedTaskStatusMismatchCount, 1);
+  assert.equal(mismatched.completedUnverifiedMissionCount, 1);
+  assert.equal(mismatched.completedWithoutEvidenceCount, 0);
+  assert.equal(mismatched.completedTaskStatusMismatches.length, 1);
+  assert.equal(mismatched.completedCertificationSummary.reasonCounts.tasks_status_mismatch, 1);
+  assert.ok(mismatched.findings.some(message => message.includes("contradiction entre le statut de tâche enregistré et le statut de preuve")));
+
+  const invalidResultStatus = buildCooDataQuality(
+    [{ id: "mission-e14-41-invalid-result", status: "completed", result: { task_results: [{ taskId: "task-e14-41-invalid-result", status: "unknown", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] } }],
+    [{ id: "task-e14-41-invalid-result", mission_id: "mission-e14-41-invalid-result", status: "done" }],
+    []
+  );
+  assert.equal(invalidResultStatus.completedVerifiedMissionCount, 0);
+  assert.equal(invalidResultStatus.completedInvalidTaskResultStatusCount, 1);
+  assert.equal(invalidResultStatus.completedUnverifiedMissionCount, 1);
+  assert.equal(invalidResultStatus.completedWithInvalidTaskResultStatus.length, 1);
+  assert.equal(invalidResultStatus.completedCertificationSummary.reasonCounts.task_result_status_invalid, 1);
+});
+
+test("E14.41: consistent non-done task status remains classified as blocked rather than mismatched", () => {
+  const result = buildCooDataQuality(
+    [{ id: "mission-e14-41-blocked", status: "completed", result: { task_results: [{ taskId: "task-e14-41-blocked", status: "blocked", progressPercent: 0, deliverable: "" }] } }],
+    [{ id: "task-e14-41-blocked", mission_id: "mission-e14-41-blocked", status: "blocked" }],
+    []
+  );
+  assert.equal(result.completedTaskStatusMismatchCount, 0);
+  assert.equal(result.completedWithBlockedTasks.length, 1);
+  assert.equal(result.completedUnverifiedMissionCount, 1);
+  assert.equal(result.completedCertificationSummary.reasonCounts.tasks_blocked, 1);
 });

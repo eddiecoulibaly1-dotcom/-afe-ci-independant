@@ -232,29 +232,64 @@ export function buildCooDataQuality(
   const taskIdentityIssueMissionIds = new Set(completedTaskIdentityIssues.map(m => m.id.trim()));
   const taskIdentitySafeCompleted = certifiableCompleted.filter(m => !taskIdentityIssueMissionIds.has(m.id.trim()));
   const completedWithoutTasks = certifiableCompleted.filter(m => !(tasksByMission.get(m.id.trim())?.length));
-  const completedWithIncompleteTasks = taskIdentitySafeCompleted.filter(m => {
+  const validTaskStatuses = new Set(["todo", "in_progress", "blocked", "failed", "cancelled", "canceled", "done"]);
+  const completedWithInvalidTaskStatus = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => !validTaskStatuses.has(t.status)));
+  const taskStatusValidCompleted = taskIdentitySafeCompleted.filter(m => !completedWithInvalidTaskStatus.some(issue => issue.id.trim() === m.id.trim()));
+  const completedWithInvalidTaskResultStatus = taskStatusValidCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
+    const results = m.result?.task_results;
+    if (!linked.length || !Array.isArray(results)) return false;
+    const evidenceById = new Map<string, { status?: string }>();
+    for (const result of results) {
+      const id = typeof result?.taskId === "string" ? result.taskId.trim() : "";
+      if (!id || evidenceById.has(id)) return false;
+      evidenceById.set(id, result);
+    }
+    return linked.some(task => {
+      const evidence = evidenceById.get(task.id.trim());
+      return Boolean(evidence) && !validTaskStatuses.has(evidence?.status ?? "");
+    });
+  });
+  const invalidTaskResultStatusMissionIds = new Set(completedWithInvalidTaskResultStatus.map(m => m.id.trim()));
+  const taskResultStatusValidCompleted = taskStatusValidCompleted.filter(m => !invalidTaskResultStatusMissionIds.has(m.id.trim()));
+  const completedTaskStatusMismatches = taskResultStatusValidCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
+    const results = m.result?.task_results;
+    if (!linked.length || !Array.isArray(results)) return false;
+    const evidenceById = new Map<string, { status?: string }>();
+    for (const result of results) {
+      const id = typeof result?.taskId === "string" ? result.taskId.trim() : "";
+      if (!id || evidenceById.has(id)) return false;
+      evidenceById.set(id, result);
+    }
+    return linked.some(task => {
+      const evidence = evidenceById.get(task.id.trim());
+      return Boolean(evidence) && validTaskStatuses.has(evidence?.status ?? "") && evidence?.status !== task.status;
+    });
+  });
+  const taskStatusMismatchMissionIds = new Set(completedTaskStatusMismatches.map(m => m.id.trim()));
+  const taskStatusReconciledCompleted = taskResultStatusValidCompleted.filter(m => !taskStatusMismatchMissionIds.has(m.id.trim()));
+  const completedWithIncompleteTasks = taskStatusReconciledCompleted.filter(m => {
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.some(t => t.status !== "done");
   });
-  const validTaskStatuses = new Set(["todo", "in_progress", "blocked", "failed", "cancelled", "canceled", "done"]);
-  const completedWithInvalidTaskStatus = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => !validTaskStatuses.has(t.status)));
-  const completedWithBlockedTasks = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "blocked"));
-  const completedWithFailedTasks = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "failed"));
-  const completedWithCancelledTasks = taskIdentitySafeCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "cancelled" || t.status === "canceled"));
-  const completedWithOtherIncompleteTasks = taskIdentitySafeCompleted.filter(m => {
+  const completedWithBlockedTasks = taskStatusReconciledCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "blocked"));
+  const completedWithFailedTasks = taskStatusReconciledCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "failed"));
+  const completedWithCancelledTasks = taskStatusReconciledCompleted.filter(m => (tasksByMission.get(m.id.trim()) ?? []).some(t => t.status === "cancelled" || t.status === "canceled"));
+  const completedWithOtherIncompleteTasks = taskStatusReconciledCompleted.filter(m => {
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.some(t => t.status !== "done") && !linked.some(t => !validTaskStatuses.has(t.status)) && !linked.some(t => t.status === "blocked" || t.status === "failed" || t.status === "cancelled" || t.status === "canceled");
   });
-  const completedVerified = taskIdentitySafeCompleted.filter(m => {
+  const completedVerified = taskStatusReconciledCompleted.filter(m => {
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.every(t => t.status === "done") && hasCompleteTaskEvidence(m, linked);
   });
-  const completedWithoutEvidence = taskIdentitySafeCompleted.filter(m => {
+  const completedWithoutEvidence = taskStatusReconciledCompleted.filter(m => {
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.every(t => t.status === "done") && !hasCompleteTaskEvidence(m, linked);
   });
   const completedVerifiedMissionCount = completedVerified.length;
-  const completedUnverifiedMissionCount = completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length + completedAmbiguous.length + completedUnidentified.length + completedTaskIdentityIssues.length;
+  const completedUnverifiedMissionCount = completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length + completedAmbiguous.length + completedUnidentified.length + completedTaskIdentityIssues.length + completedWithInvalidTaskStatus.length + completedWithInvalidTaskResultStatus.length + completedTaskStatusMismatches.length;
   const completedCertificationMatrix = completed.map(m => {
     const id = m.id.trim();
     const linked = tasksByMission.get(id) ?? [];
@@ -263,7 +298,9 @@ export function buildCooDataQuality(
     else if (!id) reasonCode = "mission_id_missing";
     else if (taskIdentityIssueMissionIds.has(id)) reasonCode = "task_id_ambiguous";
     else if (!linked.length) reasonCode = "no_tasks";
-    else if (linked.some(task => !validTaskStatuses.has(task.status))) reasonCode = "tasks_status_invalid";
+    else if (completedWithInvalidTaskStatus.some(issue => issue.id.trim() === id)) reasonCode = "tasks_status_invalid";
+    else if (invalidTaskResultStatusMissionIds.has(id)) reasonCode = "task_result_status_invalid";
+    else if (taskStatusMismatchMissionIds.has(id)) reasonCode = "tasks_status_mismatch";
     else if (linked.some(task => task.status === "blocked")) reasonCode = "tasks_blocked";
     else if (linked.some(task => task.status === "failed")) reasonCode = "tasks_failed";
     else if (linked.some(task => task.status === "cancelled" || task.status === "canceled")) reasonCode = "tasks_cancelled";
@@ -340,6 +377,8 @@ export function buildCooDataQuality(
   if (duplicateDepartmentIdCount) findings.push(duplicateDepartmentIdCount + " ligne(s) direction dupliquée(s) dans le référentiel/performance; les totaux par direction peuvent être biaisés.");
   if (completedWithoutTasks.length) findings.push(completedWithoutTasks.length + " mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée par le registre des tâches.");
   if (completedWithInvalidTaskStatus.length) findings.push(completedWithInvalidTaskStatus.length + " mission(s) terminée(s) ont un statut de tâche inconnu ou malformé; certification suspendue.");
+  if (completedWithInvalidTaskResultStatus.length) findings.push(completedWithInvalidTaskResultStatus.length + " mission(s) terminée(s) ont un statut de tâche-résultat inconnu ou malformé; certification suspendue.");
+  if (completedTaskStatusMismatches.length) findings.push(completedTaskStatusMismatches.length + " mission(s) terminée(s) présentent une contradiction entre le statut de tâche enregistré et le statut de preuve; certification suspendue.");
   if (completedWithBlockedTasks.length) findings.push(completedWithBlockedTasks.length + " mission(s) terminée(s) ont des tâches bloquées; certification suspendue.");
   if (completedWithFailedTasks.length) findings.push(completedWithFailedTasks.length + " mission(s) terminée(s) ont des tâches en échec; certification suspendue.");
   if (completedWithCancelledTasks.length) findings.push(completedWithCancelledTasks.length + " mission(s) terminée(s) ont des tâches annulées; certification suspendue.");
@@ -372,6 +411,8 @@ export function buildCooDataQuality(
     completedAmbiguousMissionCount: completedAmbiguous.length,
     completedUnidentifiedMissionCount: completedUnidentified.length,
     completedTaskIdentityIssueCount: completedTaskIdentityIssues.length,
+    completedInvalidTaskResultStatusCount: completedWithInvalidTaskResultStatus.length,
+    completedTaskStatusMismatchCount: completedTaskStatusMismatches.length,
     completedUnverifiedMissionCount,
     completedCertificationMatrix,
     completedVerifiedMissions,
@@ -384,6 +425,8 @@ export function buildCooDataQuality(
     completedUnidentifiedMissions: completedUnidentified.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedTaskIdentityIssues: completedTaskIdentityIssues.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithInvalidTaskStatus: completedWithInvalidTaskStatus.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedWithInvalidTaskResultStatus: completedWithInvalidTaskResultStatus.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedTaskStatusMismatches: completedTaskStatusMismatches.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithBlockedTasks: completedWithBlockedTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithFailedTasks: completedWithFailedTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithCancelledTasks: completedWithCancelledTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
