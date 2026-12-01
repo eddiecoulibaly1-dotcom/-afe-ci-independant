@@ -311,6 +311,10 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   assert.match(reporting, /completedTaskIdentityIssues = certifiableCompleted\.filter/);
   assert.match(reporting, /completedUnverifiedMissionCount: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length \+ completedWithoutEvidence\.length \+ completedAmbiguous\.length \+ completedUnidentified\.length \+ completedTaskIdentityIssues\.length/);
   assert.match(reporting, /completedTaskIdentityIssues: completedTaskIdentityIssues\.map/);
+  assert.match(reporting, /completedCertificationMatrix = completed\.map/);
+  assert.match(reporting, /completedCertificationSummary/);
+  assert.match(reporting, /completedVerifiedMissions/);
+  assert.match(source, /dataQuality: \{ \.\.\.dataQuality \}/);
   assert.match(source, /identifiant dupliqué ou sans identifiant/);
   assert.match(reporting, /completedWithIncompleteTasks: completedWithIncompleteTasks\.map/);
   assert.match(reporting, /ne correspond pas au nombre de missions affectées/);
