@@ -513,6 +513,7 @@ export function reconcileCooCertificationReportSnapshot(input: {
   } | null;
   matrix?: Array<{ id?: string | null; status?: string | null; reasonCode?: string | null }>;
   verifiedMissions?: Array<{ id?: string | null }>;
+  reportedReasonCountTotal?: number | null;
   dashboardCompletedMissionCount?: number | null;
   dashboardVerifiedMissionCount?: number | null;
   dashboardUnverifiedMissionCount?: number | null;
@@ -526,12 +527,20 @@ export function reconcileCooCertificationReportSnapshot(input: {
   } | null;
 }): string[] {
   const summary = input.summary ?? {};
-  const completedCount = summary.completedMissionCount;
-  if (typeof completedCount !== "number" || !Number.isFinite(completedCount)) return [];
-
   const matrix = Array.isArray(input.matrix) ? input.matrix : [];
+  const completedCount = summary.completedMissionCount;
+  if (typeof completedCount !== "number" || !Number.isFinite(completedCount)) {
+    const hasCertificationSnapshot = matrix.length > 0 || input.internalReconciliation != null ||
+      (Array.isArray(input.verifiedMissions) && input.verifiedMissions.length > 0) ||
+      (typeof input.reportedReasonCountTotal === "number" && input.reportedReasonCountTotal !== 0);
+    return hasCertificationSnapshot ? ["Le snapshot de certification est incomplet : résumé absent ou invalide malgré des données de certification."] : [];
+  }
   const reasonCounts = summary.reasonCounts ?? {};
   const reasonTotal = Object.values(reasonCounts).reduce<number>((sum, count) => sum + Number(count ?? 0), 0);
+  if (input.reportedReasonCountTotal !== undefined && input.reportedReasonCountTotal !== null) {
+    if (!Number.isFinite(input.reportedReasonCountTotal)) add("Le total de motifs archivé est invalide.");
+    else if (input.reportedReasonCountTotal !== reasonTotal) add("Le total de motifs archivé ne correspond pas au résumé de certification.");
+  }
   const mismatches: string[] = [];
   const add = (message: string) => { if (!mismatches.includes(message)) mismatches.push(message); };
 
