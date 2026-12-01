@@ -512,6 +512,7 @@ export function reconcileCooCertificationReportSnapshot(input: {
     reasonCounts?: Record<string, number | null | undefined> | null;
   } | null;
   matrix?: Array<{ id?: string | null; status?: string | null; reasonCode?: string | null }>;
+  verifiedMissions?: Array<{ id?: string | null }>;
   dashboardCompletedMissionCount?: number | null;
   dashboardVerifiedMissionCount?: number | null;
   dashboardUnverifiedMissionCount?: number | null;
@@ -558,6 +559,14 @@ export function reconcileCooCertificationReportSnapshot(input: {
     }
     if (count === 1 && matrix.some(row => (typeof row.id === "string" ? row.id.trim() : "") === id && row.reasonCode === "mission_id_ambiguous")) {
       add("Une mission classée mission_id_ambiguous n'a pas d'identifiant dupliqué.");
+    }
+  }
+  if (Array.isArray(input.verifiedMissions)) {
+    const matrixVerifiedIds = matrix.filter(row => row.status === "verified").map(row => (typeof row.id === "string" ? row.id.trim() : "")).sort((a, b) => a.localeCompare(b));
+    const listedVerifiedIds = input.verifiedMissions.map(row => (typeof row.id === "string" ? row.id.trim() : "")).sort((a, b) => a.localeCompare(b));
+    if (listedVerifiedIds.some(id => !id) || new Set(listedVerifiedIds).size !== listedVerifiedIds.length ||
+      matrixVerifiedIds.length !== listedVerifiedIds.length || matrixVerifiedIds.some((id, index) => id !== listedVerifiedIds[index])) {
+      add("La liste des missions vérifiées ne correspond pas à la matrice de certification.");
     }
   }
   const reasonKeys = new Set([...Object.keys(reasonCounts), ...Object.keys(matrixReasonCounts)]);
