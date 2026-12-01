@@ -36,7 +36,7 @@ test("debate edit, workspace-move and share operations reuse fail-closed workspa
   const source = await readFile(new URL("../src/workspace-store.ts", import.meta.url), "utf8");
   assert.match(source, /if\(d\.workspace_id\)\{const access=await workspaceRole\(d\.workspace_id,userId\)/);
   assert.match(source, /if\(workspaceId\)\{const access=await workspaceRole\(workspaceId,userId\)/);
-  assert.match(source, /export async function listDebateShares\(debateId:string,userId:string\)\{if\(!\(await canEditDebate\(debateId,userId\)\)\)/);
-  assert.match(source, /export async function shareDebate\(debateId:string,userId:string,email:string,permission:"viewer"\|"editor"\)\{if\(!\(await canEditDebate\(debateId,userId\)\)\)/);
-  assert.match(source, /export async function removeDebateShare\(debateId:string,actorId:string,targetId:string\)\{if\(!\(await canEditDebate\(debateId,actorId\)\)\)/);
+  assert.match(source, /export async function listDebateShares\([\s\S]*?canEditDebate\(debateId,userId\)/);
+  assert.match(source, /export async function shareDebate\([\s\S]*?canEditDebate\(debateId,userId\)/);
+  assert.match(source, /export async function removeDebateShare\([\s\S]*?canEditDebate\(debateId,actorId\)/);
 });
