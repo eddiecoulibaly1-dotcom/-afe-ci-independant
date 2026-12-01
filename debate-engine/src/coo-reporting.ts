@@ -170,6 +170,18 @@ export function resolveTaskDepartmentId(
 ): string | null {
   return task.department_id || mission?.effective_department_id || agent?.department_id || null;
 }
+function countDuplicateIds(records: Array<{ id?: string | null }>): number {
+  const seen = new Set<string>();
+  let duplicateRows = 0;
+  for (const record of records) {
+    const id = typeof record.id === "string" ? record.id.trim() : "";
+    if (!id) continue;
+    if (seen.has(id)) duplicateRows++;
+    else seen.add(id);
+  }
+  return duplicateRows;
+}
+
 export function buildCooDataQuality(
   missions: ReportingMission[],
   tasks: ReportingTask[],
@@ -182,6 +194,9 @@ export function buildCooDataQuality(
     linked.push(task);
     tasksByMission.set(task.mission_id, linked);
   }
+  const duplicateMissionIdCount = countDuplicateIds(missions);
+  const duplicateTaskIdCount = countDuplicateIds(tasks);
+  const duplicateDepartmentIdCount = countDuplicateIds(departmentPerformance);
   const completed = missions.filter(m => m.status === "completed");
   const completedWithoutTasks = completed.filter(m => !(tasksByMission.get(m.id)?.length));
   const completedWithIncompleteTasks = completed.filter(m => {
@@ -215,6 +230,9 @@ export function buildCooDataQuality(
     return Boolean(mission?.effective_department_id && t.effective_department_id && mission.effective_department_id !== t.effective_department_id);
   });
   const findings: string[] = [];
+  if (duplicateMissionIdCount) findings.push(duplicateMissionIdCount + " ligne(s) mission dupliquée(s) dans le portefeuille; les métriques de mission peuvent être biaisées.");
+  if (duplicateTaskIdCount) findings.push(duplicateTaskIdCount + " ligne(s) tâche dupliquée(s); la complétude des livrables doit être revue.");
+  if (duplicateDepartmentIdCount) findings.push(duplicateDepartmentIdCount + " ligne(s) direction dupliquée(s) dans le référentiel/performance; les totaux par direction peuvent être biaisés.");
   if (completedWithoutTasks.length) findings.push(completedWithoutTasks.length + " mission(s) terminée(s) sans tâche opérationnelle associée : exécution non démontrée par le registre des tâches.");
   if (completedWithIncompleteTasks.length) findings.push(completedWithIncompleteTasks.length + " mission(s) terminée(s) possèdent des tâches non terminées : clôture incohérente.");
   if (completedWithoutEvidence.length) findings.push(completedWithoutEvidence.length + " mission(s) terminée(s) ont toutes leurs tâches marquées terminées, mais les livrables de tâches ne sont pas entièrement enregistrés ou vérifiables.");
@@ -228,6 +246,9 @@ export function buildCooDataQuality(
   if (taskDepartmentMismatches.length) findings.push(taskDepartmentMismatches.length + " tâche(s) sont rattachées à une direction différente de celle de leur mission.");
   return {
     missionCount: missions.length,
+    duplicateMissionIdCount,
+    duplicateTaskIdCount,
+    duplicateDepartmentIdCount,
     assignedMissionCount,
     departmentMissionCount,
     unassignedMissionCount: unassignedMissions.length,
