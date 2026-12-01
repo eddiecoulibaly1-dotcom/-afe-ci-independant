@@ -8,6 +8,11 @@ import {
   compareEconomics
 } from "../src/decision-intelligence.js";
 
+test("classifies investment and FCFA capital questions as financial", () => {
+  assert.ok(classifyDecisionIntent("Faut-il investir 50 millions FCFA dans une unité agricole ?").includes("financial"));
+  assert.ok(classifyDecisionIntent("Quel financement et quel capital prévoir ?").includes("financial"));
+});
+
 test("classifies a profitability comparison as financial and comparative", () => {
   const intents = classifyDecisionIntent("Entre les pintades et les poulets, lequel donne la meilleure rentabilité et le meilleur résultat net ?");
   assert.ok(intents.includes("financial"));
