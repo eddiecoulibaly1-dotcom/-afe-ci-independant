@@ -6,8 +6,9 @@ export type CooReportCapabilities = {
 };
 
 export function cooReportCapabilities(role: CooWorkspaceRole | null, designatedCoo = false): CooReportCapabilities {
+  const recognizedRole = role === "owner" || role === "admin" || role === "editor" || role === "viewer";
   return {
-    readReports: role !== null,
-    generateReports: role === "owner" || role === "admin" || (role === "editor" && designatedCoo),
+    readReports: recognizedRole,
+    generateReports: recognizedRole && (role === "owner" || role === "admin" || (role === "editor" && designatedCoo)),
   };
 }
