@@ -106,10 +106,14 @@ test("E14.15: retry audit gap runtime logs expose aggregate counts only", async 
   const gapEnd = worker.indexOf("const recoveryScan=await inspectLeaseRecoveryState()", gapStart);
   const gapLog = worker.slice(gapStart, gapEnd);
   assert.ok(gapStart >= 0 && gapEnd > gapStart);
-  assert.match(gapLog, /count:auditGaps.length/);
-  assert.match(gapLog, /missingMissionCount/);
-  assert.match(gapLog, /divergedCount/);
-  assert.doesNotMatch(gapLog, /JSON\\.stringify\\(auditGaps\\)/);
+  assert.match(gapLog, /summarizeRetryAuditGapFindings/);
+  assert.match(gapLog, /JSON\\.stringify\\(summarizeRetryAuditGapFindings\\(auditGaps\\)\\)/);
+  assert.doesNotMatch(gapLog, /JSON\\.stringify\\(auditGaps\\)|auditGaps\\.filter/);
+  const telemetry = await readFile(new URL("../src/autonomous-agents/retry-audit-scan-telemetry.ts", import.meta.url), "utf8");
+  assert.match(telemetry, /count:findings.length/);
+  assert.match(telemetry, /missingMissionCount/);
+  assert.match(telemetry, /divergedCount/);
+  assert.doesNotMatch(telemetry, /transitionId|missionId|workspaceId|failureCode|plannedRunAfter/);
   for (const field of ["transitionId", "missionId", "workspaceId", "failureCode", "plannedRunAfter"]) assert.equal(gapLog.includes(field), false);
   const failureStart = worker.indexOf('console.warn("COO_RETRY_AUDIT_SCAN_FAILED"');
   const failureEnd = worker.indexOf("const recoveryScan=await inspectLeaseRecoveryState()", failureStart);
