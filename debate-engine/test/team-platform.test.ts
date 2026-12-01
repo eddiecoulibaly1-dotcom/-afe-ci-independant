@@ -219,3 +219,127 @@ test("E14.70: Admin can safely demote Editor to Viewer", async () => {
     });
   });
 });
+test("E14.71: Owner may invite Admin but invitation stores only a token hash", async () => {
+  await withTeamEnv(async () => {
+    let stored: any;
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "POST") {
+        stored = JSON.parse(String(init.body));
+        return teamJson([{ id: "invite-1", email: stored.email, role: stored.role, expires_at: stored.expires_at }]);
+      }
+      if (url.pathname.endsWith("/debate_workspace_invites")) return teamJson([]);
+      if (url.pathname.endsWith("/auth/v1/admin/invite")) return teamJson({ id: "auth-user" });
+      if (url.pathname.endsWith("/debate_workspace_audit")) return teamJson([]);
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST", { email: "new@example.test", role: "admin" }) as never, res, "/team/api/workspaces/ws-1/invitations", { id: "owner-1" });
+      assert.equal(res.status, 201);
+      assert.equal(stored.role, "admin");
+      assert.match(stored.token_hash, /^[a-f0-9]{64}$/);
+      assert.equal(JSON.parse((res as any).body).role, "admin");
+      assert.equal("token" in JSON.parse((res as any).body), false);
+    });
+  });
+});
+
+test("E14.71: Owner cannot invite the reserved Owner role", async () => {
+  await withTeamEnv(async () => {
+    let calls = 0;
+    await withTeamFetch((async (input: URL | RequestInfo) => { calls++; const url = new URL(String(input)); if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]); throw new Error("Unexpected request " + url); }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST", { email: "new@example.test", role: "owner" }) as never, res, "/team/api/workspaces/ws-1/invitations", { id: "owner-1" });
+      assert.equal(res.status, 403);
+      assert.equal(calls, 1);
+    });
+  });
+});
+
+test("E14.71: Admin cannot invite another Admin", async () => {
+  await withTeamEnv(async () => {
+    let calls = 0;
+    await withTeamFetch((async (input: URL | RequestInfo) => { calls++; const url = new URL(String(input)); if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]); if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]); throw new Error("Unexpected request " + url); }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST", { email: "new@example.test", role: "admin" }) as never, res, "/team/api/workspaces/ws-1/invitations", { id: "admin-1" });
+      assert.equal(res.status, 403);
+      assert.equal(calls, 2);
+    });
+  });
+});
+
+test("E14.71: Admin may invite Editor, with server audit and invite mail", async () => {
+  await withTeamEnv(async () => {
+    const calls: string[] = [];
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]);
+      if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "POST") { calls.push("insert"); const body = JSON.parse(String(init.body)); return teamJson([{ id: "invite-2", email: body.email, role: body.role, expires_at: body.expires_at }]); }
+      if (url.pathname.endsWith("/debate_workspace_invites")) return teamJson([]);
+      if (url.pathname.endsWith("/auth/v1/admin/invite")) { calls.push("mail"); return teamJson({ id: "auth-user" }); }
+      if (url.pathname.endsWith("/debate_workspace_audit")) { calls.push("audit"); return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST", { email: "editor@example.test", role: "editor" }) as never, res, "/team/api/workspaces/ws-1/invitations", { id: "admin-1" });
+      assert.equal(res.status, 201);
+      assert.deepEqual(calls, ["insert", "mail", "audit"]);
+    });
+  });
+});
+
+test("E14.71: expired invite acceptance fails before membership mutation", async () => {
+  await withTeamEnv(async () => {
+    let writes = 0;
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspace_invites") && !init?.method) return teamJson([{ id: "invite-1", workspace_id: "ws-1", email: "user@example.test", role: "editor", expires_at: "2020-01-01T00:00:00.000Z" }]);
+      if (url.pathname.endsWith("/debate_workspace_members")) { writes++; return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/invitations/invite-1/accept", { id: "user-1", email: "user@example.test" });
+      assert.equal(res.status, 404);
+      assert.equal(writes, 0);
+    });
+  });
+});
+
+test("E14.71: invite acceptance is email-bound and writes membership only after validation", async () => {
+  await withTeamEnv(async () => {
+    const calls: string[] = [];
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspace_invites") && !init?.method) return teamJson([{ id: "invite-1", workspace_id: "ws-1", email: "user@example.test", role: "editor", expires_at: new Date(Date.now()+3600000).toISOString() }]);
+      if (url.pathname.endsWith("/debate_workspace_members") && init?.method === "POST") { calls.push("member"); assert.equal(JSON.parse(String(init.body)).role, "editor"); return teamJson([]); }
+      if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "PATCH") { calls.push("accept"); assert.equal(JSON.parse(String(init.body)).accepted_by, "user-1"); return teamJson([]); }
+      if (url.pathname.endsWith("/debate_workspace_audit")) { calls.push("audit"); return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/invitations/invite-1/accept", { id: "user-1", email: "user@example.test" });
+      assert.equal(res.status, 200);
+      assert.deepEqual(JSON.parse((res as any).body), { ok: true, workspaceId: "ws-1" });
+      assert.deepEqual(calls, ["member", "accept", "audit"]);
+    });
+  });
+});
+
+test("E14.71: invite acceptance rejects an email mismatch", async () => {
+  await withTeamEnv(async () => {
+    let writes = 0;
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspace_invites")) return teamJson([]);
+      if (url.pathname.endsWith("/debate_workspace_members")) { writes++; return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/invitations/invite-1/accept", { id: "other-user", email: "wrong@example.test" });
+      assert.equal(res.status, 404);
+      assert.equal(writes, 0);
+    });
+  });
+});
