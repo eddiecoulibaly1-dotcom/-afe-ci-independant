@@ -113,6 +113,33 @@ function validateMissionStateEvidence(rows: any[]): boolean {
   return true;
 }
 
+function validateRetryTransitionEventConsistency(intents: any[], relatedEvents: any[]): boolean {
+  const seenEventIds = new Set<string>();
+  const byTransition = new Map<string, { finalEvents: any[]; abortedEvents: any[] }>();
+  for (const event of relatedEvents) {
+    if (seenEventIds.has(event.id)) return false;
+    seenEventIds.add(event.id);
+    const transitionId = event.payload?.transitionId;
+    if (typeof transitionId !== "string" || transitionId.length < 8) continue;
+    const key = JSON.stringify([event.workspace_id, event.mission_id, transitionId]);
+    const evidence = byTransition.get(key) ?? { finalEvents: [], abortedEvents: [] };
+    if (FINAL_EVENT_TYPES.has(event.event_type)) evidence.finalEvents.push(event);
+    else if (event.event_type === "mission.retry_transition_aborted") evidence.abortedEvents.push(event);
+    byTransition.set(key, evidence);
+  }
+  for (const intent of intents) {
+    const payload = intent.payload;
+    const key = JSON.stringify([intent.workspace_id, intent.mission_id, payload.transitionId]);
+    const evidence = byTransition.get(key);
+    if (!evidence) continue;
+    if (evidence.finalEvents.length > 1 || evidence.abortedEvents.length > 1) return false;
+    if (evidence.finalEvents.length > 0 && evidence.abortedEvents.length > 0) return false;
+    const finalEvent = evidence.finalEvents[0];
+    if (finalEvent && finalEvent.event_type !== payload.finalEventType) return false;
+  }
+  return true;
+}
+
 function retryIntentSignature(row: any): string {
   const payload = row.payload;
   return JSON.stringify([
@@ -233,6 +260,7 @@ export async function scanRetryTransitionAuditGaps(
   }
 
   if (!relatedEvents.every(validateRelatedRetryEventEvidence)) return incomplete("related_events", "invalid_evidence");
+  if (!validateRetryTransitionEventConsistency(intents, relatedEvents)) return incomplete("related_events", "invalid_evidence");
 
   const missionRows: any[] = [];
   for (const group of workspaceMissionGroups) {
