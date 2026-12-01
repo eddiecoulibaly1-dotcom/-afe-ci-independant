@@ -10,6 +10,7 @@ on:
       - test/coo-report-evidence-reason-matrix-e14-43
       - test/coo-certification-reason-label-registry-e14-44
       - test/coo-certification-full-reason-matrix-e14-45
+      - test/coo-certification-input-order-stability-e14-46
   pull_request:
     paths:
       - "debate-engine/**"
