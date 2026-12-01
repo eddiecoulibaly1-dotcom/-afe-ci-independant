@@ -26,6 +26,9 @@ on:
       - test/coo-retry-audit-query-scope-e14-24
       - test/coo-retry-audit-workspace-matrix-e14-25
       - test/coo-retry-audit-fanout-budget-e14-26
+      - test/coo-retry-audit-scope-property-e14-27
+      - test/coo-retry-audit-failure-matrix-e14-28
+      - test/coo-retry-audit-failure-matrix-e14-28
   pull_request:
     branches:
       - feature/autonomous-organization-v1
