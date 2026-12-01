@@ -634,14 +634,14 @@ test("E14.56: governance capability matrix is wired to COO mutation route gates"
 
 test("E14.58: autonomous-agent administration uses the shared manageAgents capability", async () => {
   const source = await readFile(autonomousAgentsPlatformUrl, "utf8");
-  assert.match(source, /async function requireAgentManagement[\\s\\S]*?cooGovernanceCapabilities\\(a\\.role\\)\\.manageAgents/);
-  assert.match(source, /agent-worker[\\s\\S]*?await requireAgentManagement/);
-  assert.match(source, /p\\[4\\]==="agents"&&p\\.length===5[\\s\\S]*?method==="POST"\\)\\{await requireAgentManagement/);
-  assert.match(source, /p\\[4\\]==="agents"&&p\\[5\\][\\s\\S]*?method==="PATCH"\\)\\{await requireAgentManagement/);
-  assert.match(source, /p\\[4\\]==="memory"&&p\\[5\\]&&method==="POST"[\\s\\S]*?await requireAgentManagement/);
-  assert.match(source, /p\\[4\\]==="missions"&&p\\[5\\]&&p\\[6\\]==="review"[\\s\\S]*?canPerformIndependentCooReview/);
-  assert.match(source, /p\\[4\\]==="approvals"[\\s\\S]*?action==="request"[\\s\\S]*?requireRole\\(wid,user,"editor"\\)[\\s\\S]*?requireAgentApproval/);
-  assert.match(source, /p\\[4\\]==="deliberations"&&p\\[5\\]&&p\\[6\\]==="approval"[\\s\\S]*?requireAgentApproval/);
+  assert.match(source, /async function requireAgentManagement[\s\S]*?cooGovernanceCapabilities\(a\.role\)\.manageAgents/);
+  assert.match(source, /agent-worker[\s\S]*?await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="agents"&&p\.length===5[\s\S]*?method==="POST"\)\{await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="agents"&&p\[5\][\s\S]*?method==="PATCH"\)\{await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="memory"&&p\[5\]&&method==="POST"[\s\S]*?await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="missions"&&p\[5\]&&p\[6\]==="review"[\s\S]*?canPerformIndependentCooReview/);
+  assert.match(source, /p\[4\]==="approvals"[\s\S]*?action==="request"[\s\S]*?requireRole\(wid,user,"editor"\)[\s\S]*?requireAgentApproval/);
+  assert.match(source, /p\[4\]==="deliberations"&&p\[5\]&&p\[6\]==="approval"[\s\S]*?requireAgentApproval/);
   const workflow = await readFile(agentChecksWorkflowUrl, "utf8");
   assert.ok(workflow.includes("test/coo-agent-governance-capability-wiring-e14-58"), "E14.58 push CI branch must be registered");
 });
