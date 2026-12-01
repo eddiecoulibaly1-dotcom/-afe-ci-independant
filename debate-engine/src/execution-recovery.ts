@@ -31,6 +31,16 @@ function isRecoverableDebateSnapshot(value: unknown): value is Record<string, un
   return true;
 }
 
+function belongsToInitialDebate(initial: unknown, snapshot: Record<string, unknown>): boolean {
+  if (!initial || typeof initial !== "object" || Array.isArray(initial)) return true;
+  const baseline = initial as Record<string, unknown>;
+  if (typeof baseline.id === "string" && snapshot.id !== baseline.id) return false;
+  if (typeof baseline.question === "string" && snapshot.question !== baseline.question) return false;
+  if (baseline.userId !== undefined && snapshot.userId !== baseline.userId) return false;
+  if (baseline.workspaceId !== undefined && snapshot.workspaceId !== baseline.workspaceId) return false;
+  return true;
+}
+
 type RecoverableStep = DebateStepJournalRecord & { created_at: string; role: DebateAgentRole; snapshot: Record<string, unknown>; timestamp: number };
 
 function toRecoverableStep(step: DebateStepJournalRecord): RecoverableStep | null {
@@ -49,7 +59,7 @@ export function restoreDebateSnapshotFromStepJournal<T>(
 ): T {
   const ordered = steps
     .map(toRecoverableStep)
-    .filter((step): step is RecoverableStep => step !== null)
+    .filter((step): step is RecoverableStep => step !== null && belongsToInitialDebate(initial, step.snapshot))
     .sort((a, b) =>
       a.round_number - b.round_number
       || a.timestamp - b.timestamp

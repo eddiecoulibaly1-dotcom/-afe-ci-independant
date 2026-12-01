@@ -40,6 +40,38 @@ test("unfinished, malformed, unknown-role or invalid-date records cannot overwri
   assert.deepEqual(recovered, initial);
 });
 
+test("snapshots from another debate or mismatched owner/workspace identity are rejected", () => {
+  const initial = {
+    ...snapshot("initial"),
+    userId: "user-12345678",
+    workspaceId: "workspace-12345678"
+  };
+  const sameIdentity = (marker: string, overrides: Record<string, unknown> = {}) => ({
+    ...snapshot(marker),
+    userId: "user-12345678",
+    workspaceId: "workspace-12345678",
+    ...overrides
+  });
+  const invalidSnapshots = [
+    sameIdentity("wrong-id", { id: "debate-other-123456" }),
+    sameIdentity("wrong-question", { question: "A different question" }),
+    sameIdentity("wrong-user", { userId: "user-other-123456" }),
+    sameIdentity("wrong-workspace", { workspaceId: "workspace-other-123456" })
+  ];
+  for (const [index, invalid] of invalidSnapshots.entries()) {
+    assert.deepEqual(
+      restoreDebateSnapshotFromStepJournal(initial, [completed(1, "architect", `2026-12-01T10:0${index}:00.000Z`, invalid)]),
+      initial,
+      `invalid identity snapshot ${index} must be ignored`
+    );
+  }
+  const valid = sameIdentity("valid");
+  assert.deepEqual(
+    restoreDebateSnapshotFromStepJournal(initial, [completed(1, "architect", "2026-12-01T11:00:00.000Z", valid)]),
+    valid
+  );
+});
+
 test("same-timestamp snapshots use deterministic Architect, Red Team, Judge order", () => {
   const initial = snapshot("initial");
   const time = "2026-12-01T10:00:00.000Z";
