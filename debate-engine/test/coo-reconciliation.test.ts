@@ -100,3 +100,23 @@ test("finding cap is surfaced as partial coverage", () => {
   assert.equal(report.coverage.findingsTruncated, true);
   assert.equal(report.coverage.partial, true);
 });
+
+test("detects duplicate audit event IDs and a review recorded before deliverable submission", () => {
+  const eventsWithIntegrityIssues = [
+    { id: "duplicate-submit", mission_id: "mission-1", event_type: "mission.deliverables.submitted", created_at: "2026-12-01T10:10:00.000Z" },
+    { id: "duplicate-submit", mission_id: "mission-1", event_type: "mission.deliverables.submitted", created_at: "2026-12-01T10:11:00.000Z" },
+    { id: "review-before-submit", mission_id: "mission-1", event_type: "mission.evidence.reviewed", created_at: "2026-12-01T10:00:00.000Z" }
+  ];
+  const report = buildCooRunReconciliation({ runs: [run], missions: [mission], tasks: [task], events: eventsWithIntegrityIssues });
+  assert.ok(report.findings.some(f => f.code === "EVENT_DUPLICATE_ID" && f.severity === "high"));
+  assert.ok(report.findings.some(f => f.code === "MISSION_REVIEW_BEFORE_DELIVERABLE_SUBMISSION" && f.severity === "high"));
+});
+
+test("downgrades duplicate audit event confidence when event snapshot is truncated", () => {
+  const duplicateEvents = [
+    { id: "event-dup", mission_id: "mission-1", event_type: "mission.deliverables.submitted" },
+    { id: "event-dup", mission_id: "mission-1", event_type: "mission.deliverables.submitted" }
+  ];
+  const report = buildCooRunReconciliation({ runs: [run], missions: [mission], tasks: [task], events: duplicateEvents, coverage: { eventsTruncated: true } });
+  assert.equal(report.findings.find(f => f.code === "EVENT_DUPLICATE_ID")?.severity, "medium");
+});
