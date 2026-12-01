@@ -138,3 +138,9 @@ test("dependency escalation worker is scheduled every five minutes", async () =>
   const config = JSON.parse(await readFile(vercelUrl, "utf8"));
   assert.ok(config.crons.some((cron: any) => cron.path === "/internal/coo-dependency-worker" && cron.schedule === "*/5 * * * *"));
 });
+
+test("E14.67: dependency-engine membership roles use the fail-closed workspace owner resolver", async () => {
+  const source = await readFile(engineUrl, "utf8");
+  assert.match(source, /resolveCooWorkspaceRole\(workspace\.owner_id, user\.id, rows\[0\]\?\.role\)/);
+  assert.doesNotMatch(source, /const role = rows\[0\]\?\.role as Role/);
+});
