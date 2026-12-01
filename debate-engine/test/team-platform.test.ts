@@ -362,9 +362,9 @@ test("E14.72: duplicate pending invitation is rejected before new invite or Auth
 
 test("E14.72: invitation revocation is workspace-scoped and audited", async () => {
   await withTeamEnv(async () => {
-    let revokeQuery = ""; const calls: string[] = [];
+    let revokeQuery = ""; const calls: string[] = []; const paths: string[] = [];
     await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
-      const url = new URL(String(input));
+      const url = new URL(String(input)); paths.push(url.pathname + url.search);
       if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
       if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]);
       if (url.pathname.endsWith("/debate_workspace_invites") && init?.method === "PATCH") { revokeQuery = url.search; calls.push("revoke"); return teamJson([]); }
@@ -373,7 +373,7 @@ test("E14.72: invitation revocation is workspace-scoped and audited", async () =
     }) as typeof fetch, async () => {
       const res = teamResponse();
       await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/workspaces/ws-1/invitations/revoke/invite-1", { id: "admin-1" });
-      assert.equal(res.status, 200);
+      assert.equal(res.status, 200, JSON.stringify(paths));
       assert.ok(revokeQuery.includes("id=eq.invite-1") && revokeQuery.includes("workspace_id=eq.ws-1"), "revoke must scope invitation by id and workspace");
       assert.deepEqual(calls, ["revoke", "audit"]);
     });
