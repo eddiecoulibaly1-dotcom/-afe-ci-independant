@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { AuthUser } from "./auth.js";
 import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
 import { callModel } from "./providers.js";
+import { resolveCooWorkspaceRole } from "./coo-permissions.js";
 import {
   escalationLevel, isEscalationIncrease, validateProposedRelation,
   type DependencyKind, type DependencyRelation, type EscalationLevel
@@ -53,8 +54,8 @@ async function getRole(workspaceId: string, user: AuthUser): Promise<{ role: Rol
   const workspace = await getWorkspace(workspaceId);
   if (workspace.owner_id === user.id) return { role: "owner", workspace };
   const rows = await db<any[]>("debate_workspace_members?workspace_id=eq." + enc(workspaceId) + "&user_id=eq." + enc(user.id) + "&limit=1");
-  const role = rows[0]?.role as Role | undefined;
-  if (!role || !Object.prototype.hasOwnProperty.call(rank, role)) throw fail("Accès refusé à cet espace.", 403);
+  const role = resolveCooWorkspaceRole(workspace.owner_id, user.id, rows[0]?.role);
+  if (!role) throw fail("Accès refusé à cet espace.", 403);
   return { role, workspace };
 }
 async function requireRole(workspaceId: string, user: AuthUser, minimum: Role) {

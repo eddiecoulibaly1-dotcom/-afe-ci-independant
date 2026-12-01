@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { handleCooDependencyRequest } from "../src/coo-dependency-engine.js";
 import { readFile } from "node:fs/promises";
 import {
   dependencyNodeKey, escalationLevel, isEscalationIncrease, validateProposedRelation
@@ -137,4 +139,72 @@ test("COO console exposes the dependency and deliverables governance center", as
 test("dependency escalation worker is scheduled every five minutes", async () => {
   const config = JSON.parse(await readFile(vercelUrl, "utf8"));
   assert.ok(config.crons.some((cron: any) => cron.path === "/internal/coo-dependency-worker" && cron.schedule === "*/5 * * * *"));
+});
+
+test("E14.67: dependency-engine membership roles use the fail-closed workspace owner resolver", async () => {
+  const source = await readFile(engineUrl, "utf8");
+  assert.match(source, /resolveCooWorkspaceRole\(workspace\.owner_id, user\.id, rows\[0\]\?\.role\)/);
+  assert.doesNotMatch(source, /const role = rows\[0\]\?\.role as Role/);
+});
+
+
+async function withForgedDependencyWorkspace(run: (paths: string[]) => Promise<void>) {
+  const previousFetch = globalThis.fetch;
+  const previousUrl = process.env.SUPABASE_URL;
+  const previousSecret = process.env.SUPABASE_SECRET_KEY;
+  const paths: string[] = [];
+  process.env.SUPABASE_URL = "https://supabase.example.test";
+  process.env.SUPABASE_SECRET_KEY = "test-only-secret";
+  globalThis.fetch = (async (input: URL | RequestInfo) => {
+    const url = new URL(String(input));
+    paths.push(url.pathname + url.search);
+    if (url.pathname.endsWith("/debate_workspaces")) {
+      return new Response(JSON.stringify([{ id: "ws-1", owner_id: "owner-1" }]), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    }
+    if (url.pathname.endsWith("/debate_workspace_members")) {
+      return new Response(JSON.stringify([{ role: "owner" }]), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    }
+    throw new Error("Unexpected database request: " + url.pathname + url.search);
+  }) as typeof fetch;
+  try {
+    await run(paths);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = previousUrl;
+    if (previousSecret === undefined) delete process.env.SUPABASE_SECRET_KEY;
+    else process.env.SUPABASE_SECRET_KEY = previousSecret;
+  }
+}
+
+test("E14.67: forged dependency-engine Owner cannot approve a dependency or read dependency records", async () => {
+  await withForgedDependencyWorkspace(async (paths) => {
+    const route = "/team/api/workspaces/ws-1/coo/dependencies/edge-1/decision";
+    const req = {
+      method: "POST",
+      async *[Symbol.asyncIterator]() {
+        yield Buffer.from(JSON.stringify({ decision: "approve" }));
+      }
+    } as unknown as IncomingMessage;
+    const state: { status?: number; body?: string } = {};
+    const response = {
+      writeHead(status: number) { state.status = status; return response; },
+      end(body?: string) { state.body = body; return response; }
+    } as unknown as ServerResponse;
+
+    const handled = await handleCooDependencyRequest(req, response, route, { id: "member-1" });
+
+    assert.equal(handled, true);
+    assert.equal(state.status, 403);
+    assert.deepEqual(paths.map((path) => path.split("?")[0]), [
+      "/rest/v1/debate_workspaces",
+      "/rest/v1/debate_workspace_members"
+    ]);
+    assert.equal(paths.some((path) => path.includes("/afe_coo_dependency_edges")), false,
+      "forged Owner must be rejected before a dependency decision can read or mutate an edge");
+  });
 });
