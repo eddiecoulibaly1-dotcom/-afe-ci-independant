@@ -5,12 +5,12 @@ import * as ts from "typescript";
 import { COO_MUTATION_ROUTE_INVENTORY } from "../src/coo-governance-route-inventory.js";
 
 const cache = new Map<string, Promise<string>>();
-const sourceUrl = (file: string) => new URL("../" + file.replace(/^debate-engine\\//, ""), import.meta.url);
+const sourceUrl = (file: string) => new URL("../" + (file.startsWith("debate-engine/") ? file.slice(13) : file), import.meta.url);
 async function source(file: string): Promise<string> {
   if (!cache.has(file)) cache.set(file, readFile(sourceUrl(file), "utf8"));
   return cache.get(file)!;
 }
-const compact = (s: string) => s.replace(/\\s+/g, "");
+const compact = (s: string) => s.split(" ").join("").split("\\n").join("").split("\\t").join("");
 function parsed(file: string, text: string): ts.SourceFile {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 }
@@ -33,7 +33,7 @@ function functions(file: ts.SourceFile): Map<string,string> {
   };
   walk(file); return result;
 }
-function called(branch: string, name: string): boolean { return new RegExp("\\b"+name+"\\s*\\(").test(branch); }
+function called(branch: string, name: string): boolean { return compact(branch).includes(name+"("); }
 function required(text: string, signature: string, label: string) {
   assert.ok(compact(text).includes(compact(signature)), label+" missing guard/evidence: "+signature);
 }
@@ -105,9 +105,9 @@ test("E14.63: all six internal-worker methods bind path, method, secret and Prev
   const entries=COO_MUTATION_ROUTE_INVENTORY.filter(e=>e.scope==="internal-worker");
   assert.equal(entries.length,6);
   const definitions=[
-    {file:"debate-engine/src/coo-platform.ts",name:"handleCooReportWorker",path:"/internal/coo-report-worker",secret:"if(!validSecret)",isolation:"if(!cooWorkerExecutionAllowed())",work:"try{constrows=awaitdb<any[]>(\"afe_coo_settings"},
-    {file:"debate-engine/src/coo-dependency-engine.ts",name:"handleCooDependencyWorker",path:"/internal/coo-dependency-worker",secret:"if(!valid)",isolation:"if(!isCooWorkerExecutionAllowed(",work:"try{constpolicies=awaitdb<any[]>(\"afe_coo_escalation_policies"},
-    {file:"debate-engine/src/autonomous-agents/worker.ts",name:"handleAgentWorker",path:"/internal/agent-worker",secret:"if(!sameSecret(token,c.secret))",isolation:"if(!isCooWorkerExecutionAllowed(",work:"lettick:WorkerTick|undefined;try{"}
+    {file:"debate-engine/src/coo-platform.ts",name:"handleCooReportWorker",path:"/internal/coo-report-worker",secret:"if(!validSecret)",unauthorized:"send(res,401",denied:"send(res,503",isolation:"if(!cooWorkerExecutionAllowed())",work:"try{constrows=awaitdb<any[]>(\"afe_coo_settings"},
+    {file:"debate-engine/src/coo-dependency-engine.ts",name:"handleCooDependencyWorker",path:"/internal/coo-dependency-worker",secret:"if(!valid)",unauthorized:"send(res,401",denied:"send(res,503",isolation:"if(!isCooWorkerExecutionAllowed(",work:"try{constpolicies=awaitdb<any[]>(\"afe_coo_escalation_policies"},
+    {file:"debate-engine/src/autonomous-agents/worker.ts",name:"handleAgentWorker",path:"/internal/agent-worker",secret:"if(!sameSecret(token,c.secret))",unauthorized:"res.writeHead(401",denied:"res.writeHead(503",isolation:"if(!isCooWorkerExecutionAllowed(",work:"lettick:WorkerTick|undefined;try{"}
   ];
   for(const d of definitions){
     const text=await source(d.file),ast=parsed(d.file,text),body=functions(ast).get(d.name);
@@ -117,9 +117,9 @@ test("E14.63: all six internal-worker methods bind path, method, secret and Prev
     required(c,'["GET","POST"].includes(req.method??"GET")',d.name+" allowed methods");
     required(c,"res.writeHead(405",d.name+" method rejection");
     required(c,d.secret,d.name+" bearer-secret rejection");
-    required(c,"res.writeHead(401",d.name+" unauthorized response");
+    required(c,d.unauthorized,d.name+" unauthorized response");
     required(c,d.isolation,d.name+" Preview/DB isolation gate");
-    required(c,"res.writeHead(503",d.name+" isolation fail-closed response");
+    required(c,d.denied,d.name+" isolation fail-closed response");
     required(c,d.work,d.name+" guarded worker entry");
     const pathPos=c.indexOf("path!=="+JSON.stringify(d.path));
     const secretPos=c.indexOf(d.secret);
