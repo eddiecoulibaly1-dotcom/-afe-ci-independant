@@ -49,6 +49,7 @@ export async function authenticateRequest(req: IncomingMessage): Promise<AuthUse
   try {
     const response = await fetch(`${cfg.url}/auth/v1/user`, {
       method: "GET",
+      redirect: "error",
       headers: {
         apikey: cfg.publishableKey,
         Authorization: `Bearer ${accessToken}`
@@ -56,8 +57,12 @@ export async function authenticateRequest(req: IncomingMessage): Promise<AuthUse
       signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) return null;
-    const user = await response.json() as { id?: string; email?: string; role?: string };
-    return user.id ? { id: user.id, email: user.email, role: user.role } : null;
+    const user = await response.json() as { id?: unknown; email?: unknown; role?: unknown };
+    if (typeof user.id !== "string" || !user.id.trim()) return null;
+    const authenticated: AuthUser = { id: user.id.trim() };
+    if (typeof user.email === "string" && user.email.trim()) authenticated.email = user.email.trim();
+    if (typeof user.role === "string" && user.role.trim()) authenticated.role = user.role.trim();
+    return authenticated;
   } catch {
     return null;
   }
