@@ -522,7 +522,7 @@ test("E14.26: worst-case workspace fan-out fits a deterministic 24-query budget"
       workspace_id: workspace,
       mission_id: missionIds[i],
       event_type: "mission.retry_scheduled",
-      payload: { transitionId: "transition-budget-matrix-" + i },
+      payload: { transitionId: eventIndex === 0 ? "transition-budget-matrix-" + i : "transition-budget-unrelated-" + i + "-" + eventIndex },
     })),
   );
   const rows: Record<string, any[]> = { intents, related_events: relatedEvents, missions };
