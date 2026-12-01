@@ -17,7 +17,8 @@ test("E14.17: worker uses Range headers and delegates bounded scans to the COO s
   assert.match(scanner, /created_at=lte/);
   assert.match(scanner, /scanStartedAt/);
   assert.match(scanner, /missionChunks/);
-  assert.match(scanner, /workspaceChunks/);
+  assert.match(scanner, /workspaceMissionGroups/);
+  assert.match(scanner, /workspaceChunk/);
 });
 
 test("E14.17: incomplete scans suppress findings and worker remains read-only behind isolation gate", async () => {

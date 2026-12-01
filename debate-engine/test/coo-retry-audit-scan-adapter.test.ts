@@ -44,6 +44,11 @@ function fakeFetcher(rows: {
     return rows[source].slice(offset, offset + limit);
   };
 }
+function parseInFilter(path: string, field: string): string[] | null {
+  const match = path.match(new RegExp(field + "=in\\.\\(([^)]*)\\)"));
+  return match ? match[1].split(",").map(decodeURIComponent) : null;
+}
+
 
 test("E14.19: scanner is directly testable and paginates injected page sources", async () => {
   const intents = [makeIntent("transition-1"), makeIntent("transition-2"), makeIntent("transition-3")];
@@ -390,4 +395,108 @@ test("E14.24: scanner requests remain workspace and mission scoped with minimal 
   assert.match(missionPath, /order=id\.asc/);
   assert.match(missionPath, /select=id,workspace_id,status,attempt_count,failure_code,run_after/);
   assert.doesNotMatch(missionPath, /lease_token|failure_message|secret/);
+});
+
+
+test("E14.25: multi-workspace matrix stays paired and bounded across workspace chunks", async () => {
+  const workspaces = Array.from({ length: 51 }, (_, i) => "workspace-matrix-" + String(i).padStart(3, "0"));
+  const missionIds = Array.from({ length: 51 }, (_, i) => "mission-matrix-" + String(i).padStart(3, "0"));
+  const intents = workspaces.map((workspace, i) => ({
+    ...makeIntent("transition-matrix-" + i),
+    id: "intent-matrix-" + i,
+    workspace_id: workspace,
+    mission_id: missionIds[i],
+  }));
+  const missions = workspaces.map((workspace, i) => ({
+    ...missionState[0],
+    workspace_id: workspace,
+    id: missionIds[i],
+  }));
+  const relatedEvents = [{
+    id: "event-matrix-final-017",
+    workspace_id: workspaces[17],
+    mission_id: missionIds[17],
+    event_type: "mission.retry_scheduled",
+    payload: { transitionId: "transition-matrix-17" },
+  }];
+  const paths: Record<string, string[]> = { intents: [], related_events: [], missions: [] };
+  const rows: Record<string, any[]> = { intents, related_events: relatedEvents, missions };
+  const fetcher: RetryAuditPageFetcher = async (path, offset, limit, source) => {
+    paths[source].push(path);
+    let scoped = rows[source];
+    if (source !== "intents") {
+      const workspaceFilter = parseInFilter(path, "workspace_id");
+      const missionFilter = parseInFilter(path, source === "related_events" ? "mission_id" : "id");
+      scoped = scoped.filter(row =>
+        (!workspaceFilter || workspaceFilter.includes(row.workspace_id)) &&
+        (!missionFilter || missionFilter.includes(source === "related_events" ? row.mission_id : row.id)),
+      );
+    }
+    return scoped.slice(offset, offset + limit);
+  };
+  const result = await scanRetryTransitionAuditGaps(fetcher, {
+    now: new Date("2026-11-30T15:00:00.000Z"),
+    queryBudgetLimit: 8,
+  });
+  assert.equal(result.incomplete, false);
+  assert.equal(result.failureCode, null);
+  assert.equal(result.findings.length, 50);
+  assert.deepEqual(result.queryStats.bySource, { intents: 2, related_events: 2, missions: 2 });
+  assert.equal(result.queryStats.total, 6);
+  assert.equal(paths.related_events.length, 2);
+  assert.equal(paths.missions.length, 2);
+  for (let groupIndex = 0; groupIndex < 2; groupIndex++) {
+    const start = groupIndex * 50;
+    const expectedWorkspace = workspaces.slice(start, start + 50);
+    const expectedMission = missionIds.slice(start, start + 50);
+    const eventWorkspace = parseInFilter(paths.related_events[groupIndex], "workspace_id");
+    const eventMission = parseInFilter(paths.related_events[groupIndex], "mission_id");
+    const stateWorkspace = parseInFilter(paths.missions[groupIndex], "workspace_id");
+    const stateMission = parseInFilter(paths.missions[groupIndex], "id");
+    assert.deepEqual(eventWorkspace, expectedWorkspace);
+    assert.deepEqual(eventMission, expectedMission);
+    assert.deepEqual(stateWorkspace, expectedWorkspace);
+    assert.deepEqual(stateMission, expectedMission);
+  }
+});
+
+test("E14.25: mission fan-out is chunked within one workspace without cross-scope empty queries", async () => {
+  const missionIds = Array.from({ length: 51 }, (_, i) => "mission-single-workspace-" + String(i).padStart(3, "0"));
+  const intents = missionIds.map((id, i) => ({
+    ...makeIntent("transition-single-workspace-" + i),
+    id: "intent-single-workspace-" + i,
+    mission_id: id,
+  }));
+  const missions = missionIds.map(id => ({ ...missionState[0], id }));
+  const paths: Record<string, string[]> = { intents: [], related_events: [], missions: [] };
+  const rows: Record<string, any[]> = { intents, related_events: [] as any[], missions };
+  const fetcher: RetryAuditPageFetcher = async (path, offset, limit, source) => {
+    paths[source].push(path);
+    let scoped = rows[source];
+    if (source !== "intents") {
+      const workspaceFilter = parseInFilter(path, "workspace_id");
+      const missionFilter = parseInFilter(path, source === "related_events" ? "mission_id" : "id");
+      scoped = scoped.filter(row =>
+        (!workspaceFilter || workspaceFilter.includes(row.workspace_id)) &&
+        (!missionFilter || missionFilter.includes(source === "related_events" ? row.mission_id : row.id)),
+      );
+    }
+    return scoped.slice(offset, offset + limit);
+  };
+  const result = await scanRetryTransitionAuditGaps(fetcher, {
+    now: new Date("2026-11-30T15:00:00.000Z"),
+    queryBudgetLimit: 6,
+  });
+  assert.equal(result.incomplete, false);
+  assert.equal(result.findings.length, 51);
+  assert.deepEqual(result.queryStats.bySource, { intents: 2, related_events: 2, missions: 2 });
+  assert.equal(result.queryStats.total, 6);
+  assert.equal(paths.related_events.length, 2);
+  assert.equal(paths.missions.length, 2);
+  assert.deepEqual(parseInFilter(paths.related_events[0], "workspace_id"), [workspaceId]);
+  assert.deepEqual(parseInFilter(paths.related_events[1], "workspace_id"), [workspaceId]);
+  assert.deepEqual(parseInFilter(paths.related_events[0], "mission_id"), missionIds.slice(0, 50));
+  assert.deepEqual(parseInFilter(paths.related_events[1], "mission_id"), missionIds.slice(50));
+  assert.deepEqual(parseInFilter(paths.missions[0], "id"), missionIds.slice(0, 50));
+  assert.deepEqual(parseInFilter(paths.missions[1], "id"), missionIds.slice(50));
 });
