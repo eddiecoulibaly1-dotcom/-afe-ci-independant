@@ -151,7 +151,7 @@ test("E14.57: dependency, deliverable and escalation policy mutations are matrix
 test("E14.67: dependency-engine membership roles use fail-closed owner resolver", async () => {
   const source = await readFile(engineUrl, "utf8");
   assert.match(source, /resolveCooWorkspaceRole/);
-  assert.match(source, /resolveCooWorkspaceRole\(workspace\.owner_id,user\.id,rows\[0\]\?\.role\)/);
+  assert.match(source, /resolveCooWorkspaceRole\\s*\\(\\s*workspace\\.owner_id\\s*,\\s*user\\.id\\s*,\\s*rows\\[0\\]\\?\\.role\\s*\\)/);
   assert.match(source, /if\(!role\)throw fail\("Accès refusé à cet espace\.",403\)/);
-  assert.doesNotMatch(source, /const role=rows\[0\]\?\.role as Role/);
+  assert.doesNotMatch(source, /const\\s+role\\s*=\\s*rows\\[0\\]\\?\\.role\\s+as\\s+Role/);
 });
