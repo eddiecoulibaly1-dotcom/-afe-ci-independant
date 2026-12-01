@@ -950,3 +950,28 @@ test("E14.48: archived verified-mission list must exactly match verified matrix 
   assert.ok(duplicate.includes("La liste des missions vérifiées ne correspond pas à la matrice de certification."));
   assert.deepEqual(reconcileCooCertificationReportSnapshot(base), [], "legacy snapshot without the verified list remains readable");
 });
+
+test("E14.49: archived internal reconciliation flags must match independently recomputed values", () => {
+  const summary = { completedMissionCount: 2, verifiedMissionCount: 1, unverifiedMissionCount: 1, reasonCounts: { verified: 1, tasks_failed: 1 } };
+  const matrix = [
+    { id: "mission-verified", status: "verified", reasonCode: "verified" },
+    { id: "mission-failed", status: "unverified", reasonCode: "tasks_failed" },
+  ];
+  const base = {
+    summary, matrix, verifiedMissions: [{ id: "mission-verified" }],
+    dashboardCompletedMissionCount: 2, dashboardVerifiedMissionCount: 1, dashboardUnverifiedMissionCount: 1,
+  };
+  const validFlags = { matrixMatchesCompletedCount: true, reasonCountsMatch: true, verifiedCountMatches: true, unverifiedCountMatches: true, verifiedListMatches: true, isConsistent: true };
+  assert.deepEqual(reconcileCooCertificationReportSnapshot({ ...base, internalReconciliation: validFlags }), []);
+
+  const contradictoryDetail = reconcileCooCertificationReportSnapshot({
+    ...base, internalReconciliation: { ...validFlags, matrixMatchesCompletedCount: false },
+  });
+  assert.ok(contradictoryDetail.includes("Un indicateur interne de réconciliation contredit les contrôles recalculés."));
+  assert.ok(contradictoryDetail.includes("Le drapeau interne de cohérence contredit les indicateurs détaillés."));
+
+  const contradictoryOverall = reconcileCooCertificationReportSnapshot({
+    ...base, internalReconciliation: { ...validFlags, isConsistent: false },
+  });
+  assert.ok(contradictoryOverall.includes("Le drapeau interne de cohérence contredit les indicateurs détaillés."));
+});

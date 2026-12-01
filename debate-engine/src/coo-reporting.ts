@@ -516,11 +516,18 @@ export function reconcileCooCertificationReportSnapshot(input: {
   dashboardCompletedMissionCount?: number | null;
   dashboardVerifiedMissionCount?: number | null;
   dashboardUnverifiedMissionCount?: number | null;
-  internalReconciliation?: { isConsistent?: boolean | null } | null;
+  internalReconciliation?: {
+    isConsistent?: boolean | null;
+    matrixMatchesCompletedCount?: boolean;
+    reasonCountsMatch?: boolean;
+    verifiedCountMatches?: boolean;
+    unverifiedCountMatches?: boolean;
+    verifiedListMatches?: boolean;
+  } | null;
 }): string[] {
   const summary = input.summary ?? {};
   const completedCount = summary.completedMissionCount;
-  if (!Number.isFinite(completedCount)) return [];
+  if (typeof completedCount !== "number" || !Number.isFinite(completedCount)) return [];
 
   const matrix = Array.isArray(input.matrix) ? input.matrix : [];
   const reasonCounts = summary.reasonCounts ?? {};
@@ -567,6 +574,31 @@ export function reconcileCooCertificationReportSnapshot(input: {
     if (listedVerifiedIds.some(id => !id) || new Set(listedVerifiedIds).size !== listedVerifiedIds.length ||
       matrixVerifiedIds.length !== listedVerifiedIds.length || matrixVerifiedIds.some((id, index) => id !== listedVerifiedIds[index])) {
       add("La liste des missions vérifiées ne correspond pas à la matrice de certification.");
+    }
+  }
+  const internal = input.internalReconciliation;
+  if (internal) {
+    const expectedFlags: Record<string, boolean | undefined> = {
+      matrixMatchesCompletedCount: matrix.length === completedCount,
+      reasonCountsMatch: reasonTotal === completedCount,
+      verifiedCountMatches: matrixVerified === summary.verifiedMissionCount,
+      unverifiedCountMatches: Number(summary.unverifiedMissionCount) === completedCount - matrixVerified,
+      verifiedListMatches: Array.isArray(input.verifiedMissions) ? (() => {
+        const matrixIds = matrix.filter(row => row.status === "verified").map(row => (typeof row.id === "string" ? row.id.trim() : "")).sort((a, b) => a.localeCompare(b));
+        const listedIds = input.verifiedMissions!.map(row => (typeof row.id === "string" ? row.id.trim() : "")).sort((a, b) => a.localeCompare(b));
+        return listedIds.length === matrixIds.length && listedIds.every((id, index) => id === matrixIds[index]);
+      })() : undefined,
+    };
+    const detailedFlags = Object.keys(expectedFlags).filter(key => typeof internal[key as keyof typeof internal] === "boolean" && expectedFlags[key] !== undefined);
+    if (detailedFlags.some(key => internal[key as keyof typeof internal] !== expectedFlags[key])) {
+      add("Un indicateur interne de réconciliation contredit les contrôles recalculés.");
+    }
+    const detailedValues = detailedFlags.map(key => internal[key as keyof typeof internal] as boolean);
+    if (internal.isConsistent === true && detailedValues.some(value => value === false)) {
+      add("Le drapeau interne de cohérence contredit les indicateurs détaillés.");
+    }
+    if (internal.isConsistent === false && detailedValues.length > 0 && detailedValues.every(value => value === true)) {
+      add("Le drapeau interne de cohérence contredit les indicateurs détaillés.");
     }
   }
   const reasonKeys = new Set([...Object.keys(reasonCounts), ...Object.keys(matrixReasonCounts)]);
