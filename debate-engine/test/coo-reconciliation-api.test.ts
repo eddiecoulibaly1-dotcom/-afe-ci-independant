@@ -27,7 +27,7 @@ test("GET reconciliation returns workspace-scoped findings and does not mutate",
   process.env.SUPABASE_URL = "https://test-project.invalid";
   process.env.SUPABASE_SECRET_KEY = "test-only-secret";
   const run = { id: "run-api", status: "dispatched", missions_created: 1, created_at: new Date().toISOString(), plan: { dispatched: [{ missionId: "mission-api", taskCount: 1 }] } };
-  const mission = { id: "mission-api", status: "completed", created_at: new Date().toISOString(), input_context: { cooRunId: "run-api" }, result: { task_results: [{ taskId: "task-api", status: "done", progressPercent: 100, deliverable: "Livrable concret, long et suffisamment vérifiable." }] } };
+  const mission = { id: "mission-api", status: "completed", progress_percent: 100, created_at: new Date().toISOString(), input_context: { cooRunId: "run-api" }, result: { task_results: [{ taskId: "task-api", status: "done", progressPercent: 100, deliverable: "Livrable concret, long et suffisamment vérifiable." }] } };
   const task = { id: "task-api", mission_id: "mission-api", status: "done", progress_percent: 100 };
   const events = [{ id: "event-submit", mission_id: "mission-api", event_type: "mission.deliverables.submitted" }, { id: "event-review", mission_id: "mission-api", event_type: "mission.evidence.reviewed" }];
   const queries: string[] = [];
