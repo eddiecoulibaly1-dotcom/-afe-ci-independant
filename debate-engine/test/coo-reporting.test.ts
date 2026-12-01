@@ -513,7 +513,7 @@ test("E14.37: completed-mission certification matrix partitions every completed 
     verified: 1,
     no_tasks: 1,
     tasks_incomplete: 1,
-    task_evidence_incomplete: 1,
+    task_evidence_missing_or_mismatched: 1,
     mission_id_ambiguous: 2,
     mission_id_missing: 1,
     task_id_ambiguous: 1,
@@ -649,4 +649,40 @@ test("E14.41: consistent non-done task status remains classified as blocked rath
   assert.equal(result.completedWithBlockedTasks.length, 1);
   assert.equal(result.completedUnverifiedMissionCount, 1);
   assert.equal(result.completedCertificationSummary.reasonCounts.tasks_blocked, 1);
+});
+
+
+test("E14.42: completed task evidence gaps are classified by cardinality, progress and deliverable", () => {
+  const mission = (id: string, taskResults: any[]) => ({ id, status: "completed", result: { task_results: taskResults } });
+  const evidence = (taskId: string, progress = 100, deliverable = "Livrable concret, détaillé et vérifiable de plus de vingt caractères.") => ({ taskId, status: "done", progressPercent: progress, deliverable });
+  const missions = [
+    mission("mission-e14-42-cardinality", [evidence("task-e14-42-a")]),
+    mission("mission-e14-42-duplicate", [evidence("task-e14-42-b"), evidence("task-e14-42-b")]),
+    mission("mission-e14-42-progress", [evidence("task-e14-42-c", 99)]),
+    mission("mission-e14-42-deliverable", [evidence("task-e14-42-d", 100, "Court")]),
+    mission("mission-e14-42-verified", [evidence("task-e14-42-e")]),
+  ];
+  const tasks = [
+    { id: "task-e14-42-a", mission_id: "mission-e14-42-cardinality", status: "done" },
+    { id: "task-e14-42-a2", mission_id: "mission-e14-42-cardinality", status: "done" },
+    { id: "task-e14-42-b", mission_id: "mission-e14-42-duplicate", status: "done" },
+    { id: "task-e14-42-c", mission_id: "mission-e14-42-progress", status: "done" },
+    { id: "task-e14-42-d", mission_id: "mission-e14-42-deliverable", status: "done" },
+    { id: "task-e14-42-e", mission_id: "mission-e14-42-verified", status: "done" },
+  ];
+  const result = buildCooDataQuality(missions, tasks, []);
+  assert.equal(result.completedVerifiedMissionCount, 1);
+  assert.equal(result.completedUnverifiedMissionCount, 4);
+  assert.equal(result.completedEvidenceCardinalityIssueCount, 2);
+  assert.equal(result.completedEvidenceProgressIssueCount, 1);
+  assert.equal(result.completedEvidenceDeliverableIssueCount, 1);
+  assert.deepEqual(result.completedCertificationSummary.reasonCounts, {
+    task_evidence_missing_or_mismatched: 2,
+    task_evidence_progress_incomplete: 1,
+    task_evidence_deliverable_incomplete: 1,
+    verified: 1,
+  });
+  assert.ok(result.findings.some(message => message.includes("jeu de preuves de tâches")));
+  assert.ok(result.findings.some(message => message.includes("progression inférieure à 100%")));
+  assert.ok(result.findings.some(message => message.includes("livrables de tâches absents ou trop courts")));
 });

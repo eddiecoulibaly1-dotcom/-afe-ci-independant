@@ -135,6 +135,23 @@ function hasCompleteTaskEvidence(mission: ReportingMission, tasks: ReportingTask
   });
 }
 
+function classifyTaskEvidenceIssue(mission: ReportingMission, tasks: ReportingTask[]): string | null {
+  const taskResults = mission.result?.task_results;
+  const taskIds = tasks.map(task => typeof task.id === "string" ? task.id.trim() : "");
+  if (taskIds.some(id => !id) || new Set(taskIds).size !== taskIds.length) return "task_evidence_missing_or_mismatched";
+  if (!Array.isArray(taskResults) || taskResults.length !== taskIds.length) return "task_evidence_missing_or_mismatched";
+  const evidenceById = new Map<string, { status?: string; progressPercent?: number; deliverable?: string }>();
+  for (const result of taskResults) {
+    const id = typeof result?.taskId === "string" ? result.taskId.trim() : "";
+    if (!id || evidenceById.has(id)) return "task_evidence_missing_or_mismatched";
+    evidenceById.set(id, result);
+  }
+  if (evidenceById.size !== taskIds.length || taskIds.some(id => !evidenceById.has(id))) return "task_evidence_missing_or_mismatched";
+  if (taskIds.some(id => Number(evidenceById.get(id)?.progressPercent) !== 100)) return "task_evidence_progress_incomplete";
+  if (taskIds.some(id => typeof evidenceById.get(id)?.deliverable !== "string" || evidenceById.get(id)!.deliverable!.trim().length < 20)) return "task_evidence_deliverable_incomplete";
+  return null;
+}
+
 export function buildCooReportActivity(
   missions: Array<{ created_at?: string | null }>,
   tasks: Array<{ created_at?: string | null }>,
@@ -288,6 +305,18 @@ export function buildCooDataQuality(
     const linked = tasksByMission.get(m.id.trim()) ?? [];
     return linked.length > 0 && linked.every(t => t.status === "done") && !hasCompleteTaskEvidence(m, linked);
   });
+  const completedEvidenceCardinalityIssues = taskStatusReconciledCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
+    return linked.length > 0 && linked.every(t => t.status === "done") && classifyTaskEvidenceIssue(m, linked) === "task_evidence_missing_or_mismatched";
+  });
+  const completedEvidenceProgressIssues = taskStatusReconciledCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
+    return linked.length > 0 && linked.every(t => t.status === "done") && classifyTaskEvidenceIssue(m, linked) === "task_evidence_progress_incomplete";
+  });
+  const completedEvidenceDeliverableIssues = taskStatusReconciledCompleted.filter(m => {
+    const linked = tasksByMission.get(m.id.trim()) ?? [];
+    return linked.length > 0 && linked.every(t => t.status === "done") && classifyTaskEvidenceIssue(m, linked) === "task_evidence_deliverable_incomplete";
+  });
   const completedVerifiedMissionCount = completedVerified.length;
   const completedUnverifiedMissionCount = completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length + completedAmbiguous.length + completedUnidentified.length + completedTaskIdentityIssues.length + completedWithInvalidTaskStatus.length + completedWithInvalidTaskResultStatus.length + completedTaskStatusMismatches.length;
   const completedCertificationMatrix = completed.map(m => {
@@ -305,7 +334,9 @@ export function buildCooDataQuality(
     else if (linked.some(task => task.status === "failed")) reasonCode = "tasks_failed";
     else if (linked.some(task => task.status === "cancelled" || task.status === "canceled")) reasonCode = "tasks_cancelled";
     else if (linked.some(task => task.status !== "done")) reasonCode = "tasks_incomplete";
-    else if (!hasCompleteTaskEvidence(m, linked)) reasonCode = "task_evidence_incomplete";
+    else if (classifyTaskEvidenceIssue(m, linked) === "task_evidence_missing_or_mismatched") reasonCode = "task_evidence_missing_or_mismatched";
+    else if (classifyTaskEvidenceIssue(m, linked) === "task_evidence_progress_incomplete") reasonCode = "task_evidence_progress_incomplete";
+    else if (classifyTaskEvidenceIssue(m, linked) === "task_evidence_deliverable_incomplete") reasonCode = "task_evidence_deliverable_incomplete";
     else reasonCode = "verified";
     return {
       id: m.id,
@@ -383,6 +414,9 @@ export function buildCooDataQuality(
   if (completedWithFailedTasks.length) findings.push(completedWithFailedTasks.length + " mission(s) terminée(s) ont des tâches en échec; certification suspendue.");
   if (completedWithCancelledTasks.length) findings.push(completedWithCancelledTasks.length + " mission(s) terminée(s) ont des tâches annulées; certification suspendue.");
   if (completedWithOtherIncompleteTasks.length) findings.push(completedWithOtherIncompleteTasks.length + " mission(s) terminée(s) possèdent des tâches non terminées : clôture incohérente.");
+  if (completedEvidenceCardinalityIssues.length) findings.push(completedEvidenceCardinalityIssues.length + " mission(s) terminée(s) ont un jeu de preuves de tâches manquant, supplémentaire, dupliqué ou mal apparié.");
+  if (completedEvidenceProgressIssues.length) findings.push(completedEvidenceProgressIssues.length + " mission(s) terminée(s) ont des preuves de tâches avec progression inférieure à 100%.");
+  if (completedEvidenceDeliverableIssues.length) findings.push(completedEvidenceDeliverableIssues.length + " mission(s) terminée(s) ont des livrables de tâches absents ou trop courts.");
   if (completedWithoutEvidence.length) findings.push(completedWithoutEvidence.length + " mission(s) terminée(s) ont toutes leurs tâches marquées terminées, mais les livrables de tâches ne sont pas entièrement enregistrés ou vérifiables.");
   if (orphanMissionTasks.length) findings.push(orphanMissionTasks.length + " tâche(s) référencent une mission absente du portefeuille.");
   if (unassignedMissions.length) findings.push(unassignedMissions.length + " mission(s) sans direction identifiable après rapprochement avec le responsable IA.");
@@ -420,6 +454,9 @@ export function buildCooDataQuality(
     completedCertificationReasonCountTotal,
     completedCertificationReconciliation,
     completedWithoutEvidenceCount: completedWithoutEvidence.length,
+    completedEvidenceCardinalityIssueCount: completedEvidenceCardinalityIssues.length,
+    completedEvidenceProgressIssueCount: completedEvidenceProgressIssues.length,
+    completedEvidenceDeliverableIssueCount: completedEvidenceDeliverableIssues.length,
     orphanMissionTaskCount: orphanMissionTasks.length,
     completedAmbiguousMissions: completedAmbiguous.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedUnidentifiedMissions: completedUnidentified.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
@@ -430,6 +467,9 @@ export function buildCooDataQuality(
     completedWithBlockedTasks: completedWithBlockedTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithFailedTasks: completedWithFailedTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithCancelledTasks: completedWithCancelledTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedEvidenceCardinalityIssues: completedEvidenceCardinalityIssues.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedEvidenceProgressIssues: completedEvidenceProgressIssues.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
+    completedEvidenceDeliverableIssues: completedEvidenceDeliverableIssues.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithoutTasks: completedWithoutTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithIncompleteTasks: completedWithIncompleteTasks.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
     completedWithoutEvidence: completedWithoutEvidence.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
