@@ -1,4 +1,5 @@
 import test from "node:test";
+import { Readable } from "node:stream";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const teamPlatformUrl = new URL("../src/team-platform.ts", import.meta.url);
@@ -130,6 +131,91 @@ test("E14.69: actual workspace owner remains Owner even with lower membership ro
       const res = teamResponse();
       assert.equal(await handleTeamRequest({ method: "GET" } as never, res, "/team/api/workspaces", { id: "real-owner" }), true);
       assert.deepEqual(JSON.parse((res as any).body).map((w: any) => w.role), ["owner"]);
+    });
+  });
+});
+function teamRequest(method: string, body?: unknown) {
+  const req = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]) as any;
+  req.method = method;
+  return req;
+}
+const memberWorkspace = { id: "ws-1", name: "COO", owner_id: "owner-1" };
+async function roleMutationFetch(mock: typeof fetch, run: () => Promise<void>) { return withTeamFetch(mock, run); }
+
+test("E14.70: Admin cannot change another Admin membership", async () => {
+  await withTeamEnv(async () => {
+    let mutations = 0;
+    await roleMutationFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_members")) {
+        const uid = url.searchParams.get("user_id")?.replace(/^eq\./, "");
+        if (init?.method === "PATCH") mutations++;
+        return teamJson([{ role: uid === "admin-1" ? "admin" : "admin" }]);
+      }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("PATCH", { role: "editor" }) as never, res, "/team/api/workspaces/ws-1/members/admin-2", { id: "admin-1" });
+      assert.equal(res.status, 403);
+      assert.equal(mutations, 0);
+    });
+  });
+});
+
+test("E14.70: Owner cannot change the actual Owner membership row", async () => {
+  await withTeamEnv(async () => {
+    let mutations = 0;
+    await roleMutationFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_members")) { if (init?.method === "PATCH") mutations++; return teamJson([{ role: "owner" }]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("PATCH", { role: "viewer" }) as never, res, "/team/api/workspaces/ws-1/members/owner-1", { id: "owner-1" });
+      assert.equal(res.status, 403);
+      assert.equal(mutations, 0);
+    });
+  });
+});
+
+test("E14.70: Owner cannot assign the reserved Owner membership role", async () => {
+  await withTeamEnv(async () => {
+    let mutations = 0;
+    await roleMutationFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_members")) { if (init?.method === "PATCH") mutations++; return teamJson([{ role: "editor" }]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("PATCH", { role: "owner" }) as never, res, "/team/api/workspaces/ws-1/members/member-1", { id: "owner-1" });
+      assert.equal(res.status, 403);
+      assert.equal(mutations, 0);
+    });
+  });
+});
+
+test("E14.70: Admin can safely demote Editor to Viewer", async () => {
+  await withTeamEnv(async () => {
+    const mutations: string[] = [];
+    await roleMutationFetch((async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]);
+      if (url.pathname.endsWith("/debate_workspace_members")) {
+        const uid = url.searchParams.get("user_id")?.replace(/^eq\./, "");
+        if (init?.method === "PATCH") { mutations.push("member-role"); return teamJson([]); }
+        return teamJson([{ role: uid === "admin-1" ? "admin" : "editor" }]);
+      }
+      if (url.pathname.endsWith("/debate_workspace_audit")) { mutations.push("audit"); return teamJson([]); }
+      if (url.pathname.endsWith("/notifications")) { mutations.push("notification"); return teamJson([]); }
+      throw new Error("Unexpected request " + url);
+    }) as typeof fetch, async () => {
+      const res = teamResponse();
+      await handleTeamRequest(teamRequest("PATCH", { role: "viewer" }) as never, res, "/team/api/workspaces/ws-1/members/editor-1", { id: "admin-1" });
+      assert.equal(res.status, 200);
+      assert.deepEqual(mutations, ["member-role", "audit", "notification"]);
     });
   });
 });
