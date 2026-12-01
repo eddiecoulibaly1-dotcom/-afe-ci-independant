@@ -57,7 +57,7 @@ test("E14.61: team-platform membership access rejects a forged owner role", () =
 
 test("E14.61: team-platform access and workspace listing are wired to the fail-closed resolver", async () => {
   const source = await readFile(teamPlatformUrl, "utf8");
-  const compact = source.replace(/\\s+/g, "");
+  const compact = source.replace(/\s+/g, "")
   assert.ok(compact.includes("resolveCooWorkspaceRole(w[0].owner_id,uid,m[0]?.role)"), "workspace access must resolve membership role against owner_id and user id");
   assert.ok(compact.includes("role:resolveCooWorkspaceRole(w.owner_id,a.id,ms.find(m=>m.workspace_id===w.id)?.role)??\"viewer\""), "workspace listing must not expose forged owner membership as owner");
 });
