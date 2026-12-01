@@ -36,6 +36,7 @@ test("E14.55: governance capability matrix follows least privilege", () => {
     manageMembers: true,
     manageAgents: true,
     manageWorkspaceRoles: false,
+    approveAgentActions: false,
     requestMissionRevision: false,
     acceptMissionClosure: false,
     approveFinalDecision: false,
@@ -52,6 +53,7 @@ test("E14.55: governance capability matrix follows least privilege", () => {
     manageMembers: false,
     manageAgents: false,
     manageWorkspaceRoles: false,
+    approveAgentActions: false,
     requestMissionRevision: false,
     acceptMissionClosure: false,
     approveFinalDecision: false,
@@ -91,5 +93,13 @@ test("E14.57: custom workspace-role administration is owner-only", () => {
   assert.equal(cooGovernanceCapabilities("owner").manageWorkspaceRoles, true);
   for (const role of ["admin", "editor", "viewer", null]) {
     assert.equal(cooGovernanceCapabilities(role as CooWorkspaceRole).manageWorkspaceRoles, false);
+  }
+});
+
+
+test("E14.58: agent-action approval is reserved for the workspace Owner", () => {
+  assert.equal(cooGovernanceCapabilities("owner").approveAgentActions, true);
+  for (const role of ["admin", "editor", "viewer", null]) {
+    assert.equal(cooGovernanceCapabilities(role as CooWorkspaceRole).approveAgentActions, false);
   }
 });
