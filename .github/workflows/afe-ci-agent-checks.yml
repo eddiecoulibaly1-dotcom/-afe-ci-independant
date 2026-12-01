@@ -6,6 +6,7 @@ on:
       - feature/autonomous-organization-v1
       - test/coo-certification-report-reconciliation-e14-39
       - test/coo-report-task-status-mismatch-e14-41
+      - test/coo-report-task-evidence-reason-codes-e14-42
   pull_request:
     paths:
       - "debate-engine/**"
