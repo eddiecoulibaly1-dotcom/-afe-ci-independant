@@ -631,7 +631,7 @@ async function generateReport(workspaceId: string, reportType: "daily" | "weekly
     dataQuality: { ...dataQuality },
     decisionSections: buildCooDecisionSections(fullData.missions, fullData.tasks, data.approvals, dashboard.priorityAlerts, dashboard.missionsAtRisk),
     decisionsRequired: { humanApprovals: data.approvals, escalations: dashboard.priorityAlerts.filter(x => x.severity === "critical") },
-    governanceNote: "Ce rapport décrit l'exécution opérationnelle. Une mission terminée est considérée vérifiée uniquement si toutes ses tâches sont terminées et si les livrables de chaque tâche sont enregistrés et vérifiables. Les missions sans tâches, avec tâches incomplètes, sans preuves complètes, avec identifiant dupliqué ou sans identifiant sont signalées et exclues de la certification. Il ne modifie aucun constat technique, arbitrage indépendant ou décision soumise à validation humaine."
+    governanceNote: "Ce rapport décrit l'exécution opérationnelle. Une mission terminée est considérée vérifiée uniquement si toutes ses tâches sont terminées et si les livrables de chaque tâche sont enregistrés et vérifiables. Les missions sans tâches, avec tâches incomplètes, sans preuves complètes, avec identifiant dupliqué ou sans identifiant, ou avec identifiants de tâche dupliqués ou manquants, sont signalées et exclues de la certification. Il ne modifie aucun constat technique, arbitrage indépendant ou décision soumise à validation humaine."
   };
   const key = buildCooReportIdempotencyKey(reportType, periodStart, periodEnd);
   const existing = await db<any[]>("afe_coo_reports?workspace_id=eq." + enc(workspaceId) + "&idempotency_key=eq." + enc(key) + "&limit=1");
