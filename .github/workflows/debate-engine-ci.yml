@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           git fetch --no-tags origin "$PR_BASE_BRANCH" --depth=1
-          git diff --name-only FETCH_HEAD...HEAD > /tmp/debate-engine-pr-paths.txt
+          git diff --name-only FETCH_HEAD HEAD > /tmp/debate-engine-pr-paths.txt
           node scripts/check-pr-scope.mjs "$PR_BASE_BRANCH" /tmp/debate-engine-pr-paths.txt
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
