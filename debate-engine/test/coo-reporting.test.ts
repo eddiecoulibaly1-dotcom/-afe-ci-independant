@@ -686,3 +686,46 @@ test("E14.42: completed task evidence gaps are classified by cardinality, progre
   assert.ok(result.findings.some(message => message.includes("progression inférieure à 100%")));
   assert.ok(result.findings.some(message => message.includes("livrables de tâches absents ou trop courts")));
 });
+
+
+test("E14.43: completed task evidence reason codes partition certification rows without overlap", () => {
+  const evidence = (taskId: string, progress = 100, deliverable = "Livrable concret, détaillé et vérifiable de plus de vingt caractères.") => ({
+    taskId, status: "done", progressPercent: progress, deliverable,
+  });
+  const scenarios = [
+    { id: "mission-e14-43-verified", taskId: "task-e14-43-verified", taskResults: [evidence("task-e14-43-verified")], reason: "verified" },
+    { id: "mission-e14-43-missing", taskId: "task-e14-43-missing", taskResults: [], reason: "task_evidence_missing_or_mismatched" },
+    { id: "mission-e14-43-extra", taskId: "task-e14-43-extra", taskResults: [evidence("task-e14-43-extra"), evidence("task-e14-43-unknown")], reason: "task_evidence_missing_or_mismatched" },
+    { id: "mission-e14-43-duplicate", taskId: "task-e14-43-duplicate", taskResults: [evidence("task-e14-43-duplicate"), evidence("task-e14-43-duplicate")], reason: "task_evidence_missing_or_mismatched" },
+    { id: "mission-e14-43-progress", taskId: "task-e14-43-progress", taskResults: [evidence("task-e14-43-progress", 99)], reason: "task_evidence_progress_incomplete" },
+    { id: "mission-e14-43-deliverable", taskId: "task-e14-43-deliverable", taskResults: [evidence("task-e14-43-deliverable", 100, "Court")], reason: "task_evidence_deliverable_incomplete" },
+  ];
+  const missions = scenarios.map(scenario => ({
+    id: scenario.id, status: "completed", result: { task_results: scenario.taskResults },
+  }));
+  const tasks = scenarios.map(scenario => ({
+    id: scenario.taskId, mission_id: scenario.id, status: "done",
+  }));
+  const result = buildCooDataQuality(missions, tasks, []);
+  const expectedReasonCounts = {
+    verified: 1,
+    task_evidence_missing_or_mismatched: 3,
+    task_evidence_progress_incomplete: 1,
+    task_evidence_deliverable_incomplete: 1,
+  };
+  assert.equal(result.completedCertificationSummary.completedMissionCount, scenarios.length);
+  assert.equal(result.completedCertificationSummary.verifiedMissionCount, 1);
+  assert.equal(result.completedCertificationSummary.unverifiedMissionCount, scenarios.length - 1);
+  assert.deepEqual(result.completedCertificationSummary.reasonCounts, expectedReasonCounts);
+  assert.equal(result.completedEvidenceCardinalityIssueCount, 3);
+  assert.equal(result.completedEvidenceProgressIssueCount, 1);
+  assert.equal(result.completedEvidenceDeliverableIssueCount, 1);
+  assert.equal(result.completedCertificationReasonCountTotal, scenarios.length);
+  assert.equal(result.completedCertificationReconciliation.isConsistent, true);
+  assert.deepEqual(
+    result.completedCertificationMatrix.map(row => ({ id: row.id, status: row.status, reasonCode: row.reasonCode })),
+    scenarios.map(scenario => ({
+      id: scenario.id, status: scenario.reason === "verified" ? "verified" : "unverified", reasonCode: scenario.reason,
+    })).sort((a, b) => a.id.localeCompare(b.id)),
+  );
+});
