@@ -400,3 +400,76 @@ test("E14.35: unique mission IDs remain certifiable and missing completed IDs ar
   assert.equal(result.completedWithoutTasks.length, 0);
   assert.ok(result.findings.some(message => message.includes("sans identifiant")));
 });
+
+
+test("E14.36: duplicate task registry IDs suspend completed-mission certification without false deliverable gaps", () => {
+  const mission = {
+    id: "mission-e14-36-duplicate", status: "completed",
+    result: { task_results: [
+      { taskId: "task-duplicate", status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." },
+      { taskId: "task-extra", status: "done", progressPercent: 100, deliverable: "Livrable additionnel complet et vérifiable sur plus de vingt caractères." },
+    ] },
+  };
+  const result = buildCooDataQuality(
+    [mission],
+    [
+      { id: "task-duplicate", mission_id: mission.id, status: "done" },
+      { id: "task-duplicate", mission_id: mission.id, status: "done" },
+    ],
+    []
+  );
+  assert.equal(result.completedVerifiedMissionCount, 0);
+  assert.equal(result.completedTaskIdentityIssueCount, 1);
+  assert.equal(result.completedUnverifiedMissionCount, 1);
+  assert.equal(result.completedWithoutEvidenceCount, 0);
+  assert.equal(result.completedWithoutTasks.length, 0);
+  assert.equal(result.completedWithIncompleteTasks.length, 0);
+  assert.equal(result.completedTaskIdentityIssues.length, 1);
+  assert.ok(result.findings.some(message => message.includes("identifiants de tâche dupliqués ou manquants")));
+});
+
+test("E14.36: blank task IDs are blocked and duplicate task IDs across missions invalidate linked certification", () => {
+  const blankId = buildCooDataQuality(
+    [{ id: "mission-e14-36-blank", status: "completed", result: { task_results: [{ taskId: "task-valid", status: "done", progressPercent: 100, deliverable: "Livrable complet et vérifiable sur plus de vingt caractères." }] } }],
+    [
+      { id: "", mission_id: "mission-e14-36-blank", status: "done" },
+      { id: "task-valid", mission_id: "mission-e14-36-blank", status: "done" },
+    ],
+    []
+  );
+  assert.equal(blankId.completedVerifiedMissionCount, 0);
+  assert.equal(blankId.completedTaskIdentityIssueCount, 1);
+  assert.equal(blankId.completedUnverifiedMissionCount, 1);
+
+  const crossMissionDuplicate = buildCooDataQuality(
+    [
+      { id: "mission-e14-36-a", status: "completed", result: { task_results: [{ taskId: "task-shared", status: "done", progressPercent: 100, deliverable: "Livrable complet, concret et vérifiable sur plus de vingt caractères." }] } },
+      { id: "mission-e14-36-b", status: "running" },
+    ],
+    [
+      { id: "task-shared", mission_id: "mission-e14-36-a", status: "done" },
+      { id: "task-shared", mission_id: "mission-e14-36-b", status: "todo" },
+    ],
+    []
+  );
+  assert.equal(crossMissionDuplicate.completedVerifiedMissionCount, 0);
+  assert.equal(crossMissionDuplicate.completedTaskIdentityIssueCount, 1);
+  assert.equal(crossMissionDuplicate.completedUnverifiedMissionCount, 1);
+});
+
+test("E14.36: unique task IDs preserve valid completed-mission certification", () => {
+  const result = buildCooDataQuality(
+    [{ id: "mission-e14-36-valid", status: "completed", result: { task_results: [
+      { taskId: "task-e14-36-1", status: "done", progressPercent: 100, deliverable: "Livrable numéro un complet et vérifiable sur plus de vingt caractères." },
+      { taskId: "task-e14-36-2", status: "done", progressPercent: 100, deliverable: "Livrable numéro deux complet et vérifiable sur plus de vingt caractères." },
+    ] } }],
+    [
+      { id: "task-e14-36-1", mission_id: "mission-e14-36-valid", status: "done" },
+      { id: "task-e14-36-2", mission_id: "mission-e14-36-valid", status: "done" },
+    ],
+    []
+  );
+  assert.equal(result.completedVerifiedMissionCount, 1);
+  assert.equal(result.completedTaskIdentityIssueCount, 0);
+  assert.equal(result.completedUnverifiedMissionCount, 0);
+});
