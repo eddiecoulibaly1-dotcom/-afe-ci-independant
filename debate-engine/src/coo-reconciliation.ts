@@ -101,6 +101,26 @@ export function buildCooRunReconciliation(input: {
     else findingsTruncated = true;
   };
 
+  const eventIds = new Map<string, CooReconciliationEvent[]>();
+  for (const event of events) {
+    if (!event.id) continue;
+    const duplicateSet = eventIds.get(event.id) ?? [];
+    duplicateSet.push(event);
+    eventIds.set(event.id, duplicateSet);
+  }
+  for (const [eventId, duplicateSet] of eventIds) {
+    if (duplicateSet.length < 2) continue;
+    const sameMission = duplicateSet.every(event => event.mission_id === duplicateSet[0].mission_id);
+    add({
+      code: "EVENT_DUPLICATE_ID",
+      severity: coverage.eventsTruncated ? "medium" : "high",
+      missionId: sameMission ? duplicateSet[0].mission_id ?? undefined : undefined,
+      title: "Identifiant d'événement d'audit dupliqué",
+      details: `Le snapshot contient ${duplicateSet.length} événements avec l'identifiant ${eventId}.`,
+      recommendation: "Vérifier la pagination, les doublons de lecture et la cohérence du journal avant toute décision de reprise."
+    });
+  }
+
   for (const run of runs) {
     const dispatches = plannedDispatches(run);
     const plannedIds = dispatches.map(x => x.missionId).filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -204,6 +224,26 @@ export function buildCooRunReconciliation(input: {
       const expectedTasks = dispatchByMission.get(mission.id) ?? (Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null);
       const missionEvents = eventsByMission.get(mission.id) ?? [];
       const hasEvent = (type: string) => missionEvents.some(e => e.event_type === type);
+      const submittedTimes = missionEvents
+        .filter(e => e.event_type === "mission.deliverables.submitted" && e.created_at)
+        .map(e => Date.parse(e.created_at as string))
+        .filter(Number.isFinite);
+      const reviewedTimes = missionEvents
+        .filter(e => e.event_type === "mission.evidence.reviewed" && e.created_at)
+        .map(e => Date.parse(e.created_at as string))
+        .filter(Number.isFinite);
+      if (submittedTimes.length > 0 && reviewedTimes.some(reviewedAt =>
+        !submittedTimes.some(submittedAt => submittedAt <= reviewedAt))) {
+        add({
+          code: "MISSION_REVIEW_BEFORE_DELIVERABLE_SUBMISSION",
+          severity: coverage.eventsTruncated || Boolean(coverage.since) ? "medium" : "high",
+          runId: run.id,
+          missionId: mission.id,
+          title: "Revue d'une mission enregistrée avant la soumission du livrable",
+          details: "Au moins un événement mission.evidence.reviewed est antérieur à toute soumission mission.deliverables.submitted horodatée dans le snapshot.",
+          recommendation: "Vérifier la chronologie complète du journal d'audit; ne pas accepter la revue sans preuve de soumission antérieure."
+        });
+      }
       const resultTasks = Array.isArray(mission.result?.task_results) ? mission.result!.task_results! : [];
       const evidenceByTaskId = new Map<string, typeof resultTasks[number]>();
       let duplicateEvidence = false;
