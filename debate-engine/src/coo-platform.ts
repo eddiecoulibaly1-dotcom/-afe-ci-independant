@@ -11,6 +11,7 @@ import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { detectStaleCooWorkerHeartbeat } from "./coo-worker-heartbeat.js";
 import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
+import { createCooRuntimeContext, logCooRuntimeEvent } from "./coo-observability.js";
 
 type Role = "owner" | "admin" | "editor" | "viewer";
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
@@ -1064,6 +1065,13 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
   const workspaceId = p[3];
   const resource = p[5];
   const method = req.method ?? "GET";
+  const runtimeContext = createCooRuntimeContext({ requestId: req.headers["x-correlation-id"], workspaceId, startedAt: Date.now() });
+  res.setHeader("X-Correlation-ID", runtimeContext.correlationId);
+  logCooRuntimeEvent("coo.http.request.started", runtimeContext, { method, resource });
+  res.once("finish", () => {
+    const statusCode = res.statusCode;
+    logCooRuntimeEvent("coo.http.request.finished", runtimeContext, { method, resource, statusCode, durationMs: Date.now() - runtimeContext.startedAt, outcome: statusCode >= 500 ? "error" : statusCode >= 400 ? "rejected" : "success" }, statusCode >= 500 ? "error" : statusCode >= 400 ? "warn" : "info");
+  });
   try {
     if (resource === "reconciliation" && p.length === 6) {
       if (method !== "GET") { send(res, 405, { error: "Méthode non autorisée. GET uniquement." }); return true; }
@@ -1196,11 +1204,15 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
     }
     if (resource === "execute-next" && method === "POST") {
       if (process.env.VERCEL_ENV !== "preview") throw fail("Le déclenchement manuel est réservé à l'environnement Preview.", 404);
-      if (!cooWorkerExecutionAllowed()) throw fail("Exécution bloquée : isolation DB Preview non confirmée (COO_PREVIEW_DB_ISOLATED=true requis).", 503);
+      if (!cooWorkerExecutionAllowed()) {
+        logCooRuntimeEvent("coo.worker.execution.blocked", runtimeContext, { operation: "execute-next", workerMode: cooWorkerMode(), workerExecutionAllowed: false, outcome: "blocked", statusCode: 503, errorCode: "PREVIEW_DB_ISOLATION_REQUIRED" }, "warn");
+        throw fail("Exécution bloquée : isolation DB Preview non confirmée (COO_PREVIEW_DB_ISOLATED=true requis).", 503);
+      }
       await requireAccess(workspaceId, user, "owner");
       const cfg = await settings(workspaceId);
       if (!cfg.coo_enabled || cfg.coo_kill_switch) throw fail("Le COO IA est désactivé ou son arrêt d'urgence est activé.", 423);
       const result = await runAgentWorkerForWorkspace(workspaceId);
+      logCooRuntimeEvent("coo.worker.tick.completed", runtimeContext, { operation: "execute-next", workerMode: cooWorkerMode(), workerExecutionAllowed: cooWorkerExecutionAllowed(), outcome: (result as any).completed ? "completed" : (result as any).paused ? "paused" : (result as any).claimed ? "claimed" : "idle", missionId: (result as any).missionId ?? null, claimed: Boolean((result as any).claimed), completed: Boolean((result as any).completed), paused: Boolean((result as any).paused) });
       await audit(workspaceId, user.id, "coo.execution.worker_triggered", "workspace", workspaceId, {
         claimed: Boolean((result as any).claimed), missionId: (result as any).missionId ?? null,
         completed: Boolean((result as any).completed), paused: Boolean((result as any).paused)
@@ -1505,7 +1517,10 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
     }
     return false;
   } catch (error) {
-    send(res, Number((error as any)?.status) || 500, { error: error instanceof Error ? error.message : "Erreur du système COO." });
+    const statusCode = Number((error as any)?.status) || 500;
+    const errorCode = typeof (error as any)?.code === "string" ? (error as any).code : "COO_REQUEST_FAILED";
+    logCooRuntimeEvent("coo.http.request.failed", runtimeContext, { method, resource, statusCode, durationMs: Date.now() - runtimeContext.startedAt, outcome: "error", errorCode }, statusCode >= 500 ? "error" : "warn");
+    send(res, statusCode, { error: error instanceof Error ? error.message : "Erreur du système COO." });
     return true;
   }
 }
@@ -1513,6 +1528,13 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
 export async function handleCooReportWorker(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
   if (path !== "/internal/coo-report-worker") return false;
+  const runtimeContext = createCooRuntimeContext({ requestId: req.headers["x-correlation-id"], startedAt: Date.now() });
+  res.setHeader("X-Correlation-ID", runtimeContext.correlationId);
+  logCooRuntimeEvent("coo.http.request.started", runtimeContext, { method: req.method ?? "GET", resource: "report-worker" });
+  res.once("finish", () => {
+    const statusCode = res.statusCode;
+    logCooRuntimeEvent("coo.http.request.finished", runtimeContext, { method: req.method ?? "GET", resource: "report-worker", statusCode, durationMs: Date.now() - runtimeContext.startedAt, outcome: statusCode >= 500 ? "error" : statusCode >= 400 ? "rejected" : "success" }, statusCode >= 500 ? "error" : statusCode >= 400 ? "warn" : "info");
+  });
   if (!["GET", "POST"].includes(req.method ?? "GET")) { res.writeHead(405, { Allow: "GET, POST" }); res.end(); return true; }
   const expected = process.env.COO_REPORT_WORKER_SECRET ?? process.env.CRON_SECRET ?? "";
   const auth = req.headers.authorization ?? "";
@@ -1522,6 +1544,7 @@ export async function handleCooReportWorker(req: IncomingMessage, res: ServerRes
     send(res, 401, { error: "Unauthorized" }); return true;
   }
   if (!cooWorkerExecutionAllowed()) {
+    logCooRuntimeEvent("coo.worker.execution.blocked", runtimeContext, { operation: "report-worker", workerMode: cooWorkerMode(), workerExecutionAllowed: false, outcome: "blocked", statusCode: 503, errorCode: "PREVIEW_DATABASE_ISOLATION_REQUIRED" }, "warn");
     send(res, 503, { error: "COO report worker disabled: Preview DB isolation is not confirmed.", code: "PREVIEW_DATABASE_ISOLATION_REQUIRED" });
     return true;
   }
@@ -1533,9 +1556,11 @@ export async function handleCooReportWorker(req: IncomingMessage, res: ServerRes
       const result = await generateReport(s.workspace_id, "daily", start.toISOString(), end.toISOString());
       results.push({ workspaceId: s.workspace_id, created: result.created, reportId: result.report?.id });
     }
+    logCooRuntimeEvent("coo.report.worker.completed", runtimeContext, { operation: "report-worker", outcome: "success", processed: results.length });
     send(res, 200, { ok: true, processed: results.length, results });
     return true;
   } catch (error) {
+    logCooRuntimeEvent("coo.report.worker.failed", runtimeContext, { operation: "report-worker", outcome: "error", statusCode: 503, errorCode: "REPORT_WORKER_FAILED" }, "error");
     send(res, 503, { error: error instanceof Error ? error.message : "COO report worker unavailable" });
     return true;
   }
