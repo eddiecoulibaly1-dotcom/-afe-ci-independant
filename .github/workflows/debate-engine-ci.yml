@@ -28,6 +28,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Debate Engine PR scope guard
+        if: github.event_name == 'pull_request' && github.base_ref == 'feature/debate-engine-v2-1'
+        env:
+          PR_BASE_BRANCH: ${{ github.base_ref }}
+        shell: bash
+        run: |
+          git fetch --no-tags origin "$PR_BASE_BRANCH" --depth=1
+          git diff --name-only FETCH_HEAD HEAD > /tmp/debate-engine-pr-paths.txt
+          node scripts/check-pr-scope.mjs "$PR_BASE_BRANCH" /tmp/debate-engine-pr-paths.txt
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
