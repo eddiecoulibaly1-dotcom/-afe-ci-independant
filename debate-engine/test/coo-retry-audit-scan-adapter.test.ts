@@ -726,3 +726,60 @@ test("E14.28: mission-state failure after complete event scan suppresses all par
   assert.deepEqual(result.queryStats.bySource, { intents: 3, related_events: 3, missions: 2 });
   assert.equal(result.queryStats.total, 8);
 });
+
+
+test("E14.30: conflicting or duplicate final retry audit evidence fails closed before mission reads", async () => {
+  const transitionId = "transition-e14-30-conflict";
+  const intent = makeIntent(transitionId);
+  const finalEvent = (id: string, eventType: string) => ({
+    id, workspace_id: workspaceId, mission_id: missionId, event_type: eventType,
+    payload: { transitionId },
+  });
+  const cases = [
+    {
+      name: "final event type contradicts the intent",
+      events: [finalEvent("event-conflict", "mission.failed")],
+    },
+    {
+      name: "abort and final event coexist",
+      events: [
+        finalEvent("event-abort", "mission.retry_transition_aborted"),
+        finalEvent("event-final", "mission.retry_scheduled"),
+      ],
+    },
+    {
+      name: "duplicate final events exist for one transition",
+      events: [
+        finalEvent("event-final-1", "mission.retry_scheduled"),
+        finalEvent("event-final-2", "mission.retry_scheduled"),
+      ],
+    },
+  ];
+  for (const scenario of cases) {
+    const calls: string[] = [];
+    const result = await scanRetryTransitionAuditGaps(
+      fakeFetcher({ intents: [intent], related_events: scenario.events, missions: missionState }, source => calls.push(source)),
+      { now: new Date("2026-11-30T15:00:00.000Z") },
+    );
+    assert.equal(result.incomplete, true, scenario.name);
+    assert.deepEqual(result.sources, ["related_events"], scenario.name);
+    assert.equal(result.failureCode, "invalid_evidence", scenario.name);
+    assert.deepEqual(result.findings, [], scenario.name);
+    assert.equal(calls.includes("missions"), false, scenario.name);
+    assert.equal(result.queryStats.bySource.missions, 0, scenario.name);
+  }
+});
+
+test("E14.30: exact duplicate intent rows deduplicate to one finding", async () => {
+  const intent = makeIntent("transition-e14-30-duplicate-intent");
+  const duplicate = { ...intent, id: "intent-e14-30-duplicate-row" };
+  const result = await scanRetryTransitionAuditGaps(
+    fakeFetcher({ intents: [intent, duplicate], related_events: [], missions: missionState }),
+    { now: new Date("2026-11-30T15:00:00.000Z") },
+  );
+  assert.equal(result.incomplete, false);
+  assert.equal(result.failureCode, null);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].transitionId, intent.payload.transitionId);
+  assert.equal(result.findings[0].state, "committed");
+});
