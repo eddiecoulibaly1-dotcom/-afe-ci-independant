@@ -22,6 +22,7 @@ on:
       - test/coo-governance-capability-matrix-e14-55
       - test/coo-governance-route-capability-wiring-e14-56
       - test/coo-governance-dependency-membership-wiring-e14-57
+      - test/coo-agent-governance-capability-wiring-e14-58
   pull_request:
     paths:
       - "debate-engine/**"
