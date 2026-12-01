@@ -152,6 +152,6 @@ test("E14.67: dependency-engine membership roles use fail-closed owner resolver"
   const source = await readFile(engineUrl, "utf8");
   assert.match(source, /resolveCooWorkspaceRole/);
   assert.match(source, /resolveCooWorkspaceRole\\s*\\(\\s*workspace\\.owner_id\\s*,\\s*user\\.id\\s*,\\s*rows\\[0\\]\\?\\.role\\s*\\)/);
-  assert.match(source, /if\(!role\)throw fail\("Accès refusé à cet espace\.",403\)/);
+  assert.ok(source.includes('if (!role) throw fail("Accès refusé à cet espace.", 403);'));
   assert.doesNotMatch(source, /const\\s+role\\s*=\\s*rows\\[0\\]\\?\\.role\\s+as\\s+Role/);
 });
