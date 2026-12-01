@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import * as ts from "typescript";
 
 const source = await readFile(new URL("../src/server.ts", import.meta.url), "utf8");
-const compact = (text: string) => text.replace(/\\s+/g, "");
+const compact = (text: string) => text.replace(/\s+/g, "");
 const ast = ts.createSourceFile("server.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
 function dispatchStatements(): ts.Statement[] {
