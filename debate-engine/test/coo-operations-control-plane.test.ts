@@ -6,6 +6,8 @@ const migrationUrl = new URL("../supabase/migrations/20261107190000_afe_ci_coo_o
 const alertWorkflowUrl = new URL("../supabase/migrations/20261109081327_coo_alert_resolution_workflow.sql", import.meta.url);
 const alertWorkflowIndexesUrl = new URL("../supabase/migrations/20261109081603_coo_alert_workflow_fk_indexes.sql", import.meta.url);
 const platformUrl = new URL("../src/coo-platform.ts", import.meta.url);
+const autonomousAgentsPlatformUrl = new URL("../src/autonomous-agents/platform.ts", import.meta.url);
+const agentChecksWorkflowUrl = new URL("../../.github/workflows/afe-ci-agent-checks.yml", import.meta.url);
 const reportingUrl = new URL("../src/coo-reporting.ts", import.meta.url);
 const indexesUrl = new URL("../supabase/migrations/20261107200000_afe_ci_coo_foreign_key_indexes.sql", import.meta.url);
 const headsUrl = new URL("../supabase/migrations/20261107210000_afe_ci_coo_department_heads.sql", import.meta.url);
@@ -627,4 +629,20 @@ test("E14.56: governance capability matrix is wired to COO mutation route gates"
   assert.match(source, /resource === "archives" && p\[6\] && p\[7\] === "complete"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.completeArchive/);
   assert.match(source, /resource === "execute-next" && method === "POST"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.executeWorker/);
   assert.match(source, /resource === "supervision" && p\[6\] === "recover" && method === "POST"[\s\S]*?cooGovernanceCapabilities\(governanceAccess\.role\)\.recoverExpiredLeases/);
+});
+
+
+test("E14.58: autonomous-agent administration uses shared capabilities and fails closed on membership owner elevation", async () => {
+  const source = await readFile(autonomousAgentsPlatformUrl, "utf8");
+  assert.match(source, /async function access[\s\S]*?resolveCooWorkspaceRole\(w\[0\]\.owner_id,uid,m\[0\]\?\.role\)/);
+  assert.match(source, /async function requireAgentManagement[\s\S]*?cooGovernanceCapabilities\(a\.role\)\.manageAgents/);
+  assert.match(source, /agent-worker[\s\S]*?await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="agents"&&p\.length===5[\s\S]*?method==="POST"\)\{await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="agents"&&p\[5\][\s\S]*?method==="PATCH"\)\{await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="memory"&&p\[5\]&&method==="POST"[\s\S]*?await requireAgentManagement/);
+  assert.match(source, /p\[4\]==="missions"&&p\[5\]&&p\[6\]==="review"[\s\S]*?canPerformIndependentCooReview/);
+  assert.match(source, /p\[4\]==="approvals"[\s\S]*?action==="request"[\s\S]*?requireRole\(wid,user,"editor"\)[\s\S]*?requireAgentApproval/);
+  assert.match(source, /p\[4\]==="deliberations"&&p\[5\]&&p\[6\]==="approval"[\s\S]*?requireAgentApproval/);
+  const workflow = await readFile(agentChecksWorkflowUrl, "utf8");
+  assert.ok(workflow.includes("test/coo-agent-governance-capability-wiring-e14-58"), "E14.58 push CI branch must be registered");
 });

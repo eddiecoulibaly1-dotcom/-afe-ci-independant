@@ -21,7 +21,8 @@ test("P8 decisions are atomic, workspace-scoped and server-only",()=>{
  assert.match(migration,/FOR UPDATE/);
  assert.match(migration,/REVOKE ALL ON FUNCTION public\.decide_afe_agent_approval/);
  assert.match(platform,/rpc\/decide_afe_agent_approval/);
- assert.match(platform,/requireRole\(wid,user,"admin"\)/);
+ assert.match(platform,/requireAgentApproval\(wid,user\)/);
+ assert.match(platform,/cooGovernanceCapabilities\(a\.role\)\.approveAgentActions/);
 });
 
 test("P9 handoffs create idempotent recipient missions",()=>{
