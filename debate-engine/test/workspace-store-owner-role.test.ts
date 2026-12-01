@@ -31,3 +31,12 @@ test("workspace authorization, listing and member projection use the resolver", 
   assert.match(source, /resolveDebateWorkspaceRole\(access\.workspace\.owner_id,m\.user_id,m\.role\)\?\?"viewer"/);
   assert.doesNotMatch(source, /role:w\.owner_id===userId\?"owner":\(memberships\.find/);
 });
+
+test("debate edit, workspace-move and share operations reuse fail-closed workspace authorization", async () => {
+  const source = await readFile(new URL("../src/workspace-store.ts", import.meta.url), "utf8");
+  assert.match(source, /if\(d\.workspace_id\)\{const access=await workspaceRole\(d\.workspace_id,userId\)/);
+  assert.match(source, /if\(workspaceId\)\{const access=await workspaceRole\(workspaceId,userId\)/);
+  assert.match(source, /export async function listDebateShares\(debateId:string,userId:string\)\{if\(!\(await canEditDebate\(debateId,userId\)\)\)/);
+  assert.match(source, /export async function shareDebate\(debateId:string,userId:string,email:string,permission:"viewer"\|"editor"\)\{if\(!\(await canEditDebate\(debateId,userId\)\)\)/);
+  assert.match(source, /export async function removeDebateShare\(debateId:string,actorId:string,targetId:string\)\{if\(!\(await canEditDebate\(debateId,actorId\)\)\)/);
+});
