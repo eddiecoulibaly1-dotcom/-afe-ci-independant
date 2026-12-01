@@ -373,7 +373,7 @@ test("E14.72: invitation revocation is workspace-scoped and audited", async () =
     }) as typeof fetch, async () => {
       const res = teamResponse();
       await handleTeamRequest(teamRequest("POST") as never, res, "/team/api/workspaces/ws-1/invitations/revoke/invite-1", { id: "admin-1" });
-      assert.equal(res.status, 200, JSON.stringify(paths));
+      assert.equal(res.status, 200, JSON.stringify({ paths, body: (res as any).body }));
       assert.ok(revokeQuery.includes("id=eq.invite-1") && revokeQuery.includes("workspace_id=eq.ws-1"), "revoke must scope invitation by id and workspace");
       assert.deepEqual(calls, ["revoke", "audit"]);
     });
