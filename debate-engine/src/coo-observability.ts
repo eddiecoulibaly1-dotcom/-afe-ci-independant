@@ -14,12 +14,39 @@ export type CooRuntimeContextInput = {
 export type CooRuntimeLogSink = Pick<Console, "info" | "warn" | "error">;
 
 const SAFE_ID = /^[A-Za-z0-9._:-]{8,128}$/;
-const SAFE_EVENT = /^[A-Za-z0-9._-]{1,100}$/;
+const SAFE_EVENT = new Set([
+  "coo.http.request.started",
+  "coo.http.request.finished",
+  "coo.http.request.failed",
+  "coo.worker.execution.blocked",
+  "coo.worker.tick.completed",
+  "coo.report.worker.completed",
+  "coo.report.worker.failed"
+]);
 const SAFE_FIELDS = new Set([
   "method", "resource", "operation", "outcome", "statusCode", "durationMs",
   "errorCode", "workerMode", "workerExecutionAllowed", "runId", "missionId",
   "taskId", "agentId", "retryCount", "attempt", "step", "processed", "claimed",
   "completed", "paused", "blockedCount", "reapedCount"
+]);
+const SAFE_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+const SAFE_RESOURCES = new Set([
+  "reconciliation", "archives", "execute-next", "dashboard", "supervision",
+  "orchestrate", "orchestrations", "departments", "missions", "tasks", "alerts",
+  "reports", "settings", "report-worker"
+]);
+const SAFE_OPERATIONS = new Set(["execute-next", "report-worker"]);
+const SAFE_OUTCOMES = new Set(["blocked", "error", "rejected", "success", "completed", "paused", "claimed", "idle"]);
+const SAFE_ERROR_CODES = new Set([
+  "PREVIEW_DB_ISOLATION_REQUIRED", "PREVIEW_DATABASE_ISOLATION_REQUIRED",
+  "REPORT_WORKER_FAILED", "COO_REQUEST_FAILED"
+]);
+const SAFE_WORKER_MODES = new Set(["cron", "manual_preview", "manual"]);
+const ID_FIELDS = new Set(["runId", "missionId", "taskId", "agentId"]);
+const BOOLEAN_FIELDS = new Set(["workerExecutionAllowed", "claimed", "completed", "paused"]);
+const NUMBER_FIELDS = new Set([
+  "statusCode", "durationMs", "retryCount", "attempt", "step", "processed",
+  "blockedCount", "reapedCount"
 ]);
 
 function safeId(value: unknown): string | undefined {
@@ -28,11 +55,25 @@ function safeId(value: unknown): string | undefined {
   return SAFE_ID.test(trimmed) ? trimmed : undefined;
 }
 
-function safeField(value: unknown): string | number | boolean | null | undefined {
-  if (typeof value === "boolean" || value === null) return value;
-  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
-  if (typeof value === "string") return value.trim().slice(0, 128);
-  return undefined;
+function safeField(key: string, value: unknown): string | number | boolean | null | undefined {
+  if (ID_FIELDS.has(key)) return value === null ? null : safeId(value);
+  if (BOOLEAN_FIELDS.has(key)) return typeof value === "boolean" ? value : undefined;
+  if (NUMBER_FIELDS.has(key)) {
+    if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) return undefined;
+    if (key === "statusCode") return value >= 100 && value <= 599 ? value : undefined;
+    if (key === "durationMs") return value >= 0 && value <= 86_400_000 ? value : undefined;
+    return value >= 0 && value <= 10_000_000 ? value : undefined;
+  }
+  if (typeof value !== "string") return undefined;
+  switch (key) {
+    case "method": return SAFE_METHODS.has(value) ? value : undefined;
+    case "resource": return SAFE_RESOURCES.has(value) ? value : undefined;
+    case "operation": return SAFE_OPERATIONS.has(value) ? value : undefined;
+    case "outcome": return SAFE_OUTCOMES.has(value) ? value : undefined;
+    case "errorCode": return SAFE_ERROR_CODES.has(value) ? value : undefined;
+    case "workerMode": return SAFE_WORKER_MODES.has(value) ? value : undefined;
+    default: return undefined;
+  }
 }
 
 export function createCooRuntimeContext(input: CooRuntimeContextInput = {}): CooRuntimeContext {
@@ -49,7 +90,7 @@ export function buildCooRuntimeEvent(
   context: CooRuntimeContext,
   fields: Record<string, unknown> = {}
 ): Record<string, unknown> {
-  const event = SAFE_EVENT.test(eventName) ? eventName : "invalid_event";
+  const event = SAFE_EVENT.has(eventName) ? eventName : "invalid_event";
   const record: Record<string, unknown> = {
     service: "afe-ci-coo-runtime",
     timestamp: new Date().toISOString(),
@@ -59,7 +100,7 @@ export function buildCooRuntimeEvent(
   if (context.workspaceId && safeId(context.workspaceId)) record.workspaceId = context.workspaceId;
   for (const [key, value] of Object.entries(fields)) {
     if (!SAFE_FIELDS.has(key)) continue;
-    const safe = safeField(value);
+    const safe = safeField(key, value);
     if (safe !== undefined) record[key] = safe;
   }
   return record;
