@@ -975,3 +975,24 @@ test("E14.49: archived internal reconciliation flags must match independently re
   });
   assert.ok(contradictoryOverall.includes("Le drapeau interne de cohérence contredit les indicateurs détaillés."));
 });
+
+test("E14.50: certification snapshot presence and archived reason total are reconciled", () => {
+  const summary = { completedMissionCount: 2, verifiedMissionCount: 1, unverifiedMissionCount: 1, reasonCounts: { verified: 1, tasks_failed: 1 } };
+  const matrix = [
+    { id: "mission-verified", status: "verified", reasonCode: "verified" },
+    { id: "mission-failed", status: "unverified", reasonCode: "tasks_failed" },
+  ];
+  const base = {
+    summary, matrix, verifiedMissions: [{ id: "mission-verified" }],
+    dashboardCompletedMissionCount: 2, dashboardVerifiedMissionCount: 1, dashboardUnverifiedMissionCount: 1,
+    internalReconciliation: { isConsistent: true }, reportedReasonCountTotal: 2,
+  };
+  assert.deepEqual(reconcileCooCertificationReportSnapshot(base), []);
+  const missingSummary = reconcileCooCertificationReportSnapshot({ ...base, summary: undefined });
+  assert.ok(missingSummary.includes("Le snapshot de certification est incomplet : résumé absent ou invalide malgré des données de certification."));
+  const wrongArchivedTotal = reconcileCooCertificationReportSnapshot({ ...base, reportedReasonCountTotal: 3 });
+  assert.ok(wrongArchivedTotal.includes("Le total de motifs archivé ne correspond pas au résumé de certification."));
+  const invalidArchivedTotal = reconcileCooCertificationReportSnapshot({ ...base, reportedReasonCountTotal: Number.NaN });
+  assert.ok(invalidArchivedTotal.includes("Le total de motifs archivé est invalide."));
+  assert.deepEqual(reconcileCooCertificationReportSnapshot({}), [], "legacy report without certification snapshot remains readable");
+});
