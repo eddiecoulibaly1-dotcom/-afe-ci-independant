@@ -276,3 +276,39 @@ test("decision report evidence de-duplicates identical source text within the sa
   );
   assert.equal(report.analysisPerformed.length, 1);
 });
+
+
+test("E14.33: duplicate mission, task and department rows are surfaced as data-integrity findings", () => {
+  const missions = [
+    { id: "mission-dup", status: "running", effective_department_id: "dept-dup" },
+    { id: "mission-dup", status: "queued", effective_department_id: "dept-dup" },
+    { id: "mission-dup", status: "completed", effective_department_id: "dept-dup" },
+  ];
+  const tasks = [
+    { id: "task-dup", mission_id: "mission-dup", status: "done", effective_department_id: "dept-dup" },
+    { id: "task-dup", mission_id: "mission-dup", status: "done", effective_department_id: "dept-dup" },
+    { id: "task-other", mission_id: "mission-dup", status: "todo", effective_department_id: "dept-dup" },
+  ];
+  const departments = [
+    { id: "dept-dup", missionCount: 3, taskCount: 3 },
+    { id: "dept-dup", missionCount: 3, taskCount: 3 },
+  ];
+  const result = buildCooDataQuality(missions, tasks, departments);
+  assert.equal(result.duplicateMissionIdCount, 2);
+  assert.equal(result.duplicateTaskIdCount, 1);
+  assert.equal(result.duplicateDepartmentIdCount, 1);
+  assert.ok(result.findings.some(message => message.includes("mission dupliquée")));
+  assert.ok(result.findings.some(message => message.includes("tâche dupliquée")));
+  assert.ok(result.findings.some(message => message.includes("direction dupliquée")));
+});
+
+test("E14.33: duplicate counts ignore blank IDs and clean datasets report zero duplicates", () => {
+  const result = buildCooDataQuality(
+    [{ id: "m1", status: "running", effective_department_id: "d1" }, { id: "", status: "queued", effective_department_id: null }],
+    [{ id: "t1", mission_id: "m1", status: "todo", effective_department_id: "d1" }, { id: "", mission_id: null, status: "todo", effective_department_id: null }],
+    [{ id: "d1", missionCount: 1, taskCount: 1 }],
+  );
+  assert.equal(result.duplicateMissionIdCount, 0);
+  assert.equal(result.duplicateTaskIdCount, 0);
+  assert.equal(result.duplicateDepartmentIdCount, 0);
+});
