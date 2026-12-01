@@ -287,6 +287,7 @@ export function buildCooDataQuality(
     completedVerifiedMissionCount: completedVerified.length,
     completedAmbiguousMissionCount: completedAmbiguous.length,
     completedUnidentifiedMissionCount: completedUnidentified.length,
+    completedUnverifiedMissionCount: completedWithoutTasks.length + completedWithIncompleteTasks.length + completedWithoutEvidence.length + completedAmbiguous.length + completedUnidentified.length,
     completedWithoutEvidenceCount: completedWithoutEvidence.length,
     orphanMissionTaskCount: orphanMissionTasks.length,
     completedAmbiguousMissions: completedAmbiguous.map(m => ({ id: m.id, title: m.title ?? "", department: m.department_name ?? "Non affectée" })),
