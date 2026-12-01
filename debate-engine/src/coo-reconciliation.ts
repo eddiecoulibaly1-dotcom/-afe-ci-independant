@@ -101,6 +101,48 @@ export function buildCooRunReconciliation(input: {
     else findingsTruncated = true;
   };
 
+  const runIdCounts = new Map<string, number>();
+  for (const run of runs) runIdCounts.set(run.id, (runIdCounts.get(run.id) ?? 0) + 1);
+  for (const [runId, count] of runIdCounts) {
+    if (count > 1) add({
+      code: "RUN_DUPLICATE_ID",
+      severity: coverage.runsTruncated ? "medium" : "high",
+      runId,
+      title: "Identifiant de run dupliqué dans le snapshot",
+      details: `Le snapshot contient ${count} lignes avec le même identifiant de run.`,
+      recommendation: "Vérifier la pagination et l'intégrité du read-back avant toute reprise ou clôture."
+    });
+  }
+
+  const missionIdCounts = new Map<string, number>();
+  for (const mission of missions) missionIdCounts.set(mission.id, (missionIdCounts.get(mission.id) ?? 0) + 1);
+  for (const [missionId, count] of missionIdCounts) {
+    if (count > 1) add({
+      code: "MISSION_DUPLICATE_ID",
+      severity: coverage.missionsTruncated ? "medium" : "high",
+      missionId,
+      title: "Identifiant de mission dupliqué dans le snapshot",
+      details: `Le snapshot contient ${count} lignes avec le même identifiant de mission.`,
+      recommendation: "Vérifier le read-back, les jointures et la pagination; ne pas appliquer de réparation automatique."
+    });
+  }
+
+  const knownRunIds = new Set(runs.map(run => run.id));
+  for (const mission of missions) {
+    const runRef = mission.input_context?.cooRunId;
+    if (runRef != null && (typeof runRef !== "string" || !knownRunIds.has(runRef))) add({
+      code: "MISSION_LINKED_TO_UNKNOWN_RUN",
+      severity: coverage.runsTruncated ? "medium" : "high",
+      missionId: mission.id,
+      runId: typeof runRef === "string" ? runRef : undefined,
+      title: "Mission liée à un run absent ou mal formé",
+      details: typeof runRef === "string"
+        ? `La mission référence le run ${runRef}, absent du snapshot récupéré.`
+        : "La référence cooRunId de la mission n'est pas une chaîne valide.",
+      recommendation: "Vérifier la couverture du read-back et la relation mission/run avant toute reprise."
+    });
+  }
+
   for (const run of runs) {
     const dispatches = plannedDispatches(run);
     const plannedIds = dispatches.map(x => x.missionId).filter((id): id is string => typeof id === "string" && id.length > 0);
@@ -182,7 +224,30 @@ export function buildCooRunReconciliation(input: {
     }
   }
 
+  const taskIdCounts = new Map<string, number>();
+  for (const task of tasks) taskIdCounts.set(task.id, (taskIdCounts.get(task.id) ?? 0) + 1);
+  for (const [taskId, count] of taskIdCounts) {
+    if (count > 1) add({
+      code: "TASK_DUPLICATE_ID",
+      severity: coverage.tasksTruncated ? "medium" : "high",
+      taskId,
+      title: "Identifiant de tâche dupliqué dans le snapshot",
+      details: `Le snapshot contient ${count} lignes avec le même identifiant de tâche.`,
+      recommendation: "Vérifier le read-back et la pagination; ne pas considérer ce snapshot comme réconcilié."
+    });
+  }
+
   for (const task of tasks) {
+    if ((task.status === "done" && task.progress_percent !== 100) ||
+        (task.progress_percent === 100 && task.status !== "done")) add({
+      code: "TASK_STATUS_PROGRESS_MISMATCH",
+      severity: coverage.tasksTruncated ? "medium" : "high",
+      taskId: task.id,
+      missionId: task.mission_id ?? undefined,
+      title: "Statut et progression de tâche incohérents",
+      details: `Statut ${task.status}; progression ${task.progress_percent ?? "inconnue"} %.`,
+      recommendation: "Réconcilier le statut et la progression persistés avant d'accepter ou de redispatcher la tâche."
+    });
     if (task.mission_id && !missionById.has(task.mission_id)) {
       add({
         code: "ORPHAN_TASK",
@@ -200,6 +265,15 @@ export function buildCooRunReconciliation(input: {
     const dispatchByMission = new Map(plannedDispatches(run).filter(x => typeof x.missionId === "string").map(x => [x.missionId as string, Number(x.taskCount ?? 0)]));
     const linkedMissions = missions.filter(m => m.input_context?.cooRunId === run.id);
     for (const mission of linkedMissions) {
+      if (mission.status === "completed" && mission.progress_percent !== 100) add({
+        code: "MISSION_COMPLETED_PROGRESS_MISMATCH",
+        severity: coverage.missionsTruncated ? "medium" : "high",
+        runId: run.id,
+        missionId: mission.id,
+        title: "Mission terminée avec progression non complète",
+        details: `La mission est completed mais la progression est ${mission.progress_percent ?? "inconnue"} %.`,
+        recommendation: "Réconcilier le statut et la progression de la mission avant toute clôture validée."
+      });
       const linkedTasks = tasksByMission.get(mission.id) ?? [];
       const expectedTasks = dispatchByMission.get(mission.id) ?? (Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null);
       const missionEvents = eventsByMission.get(mission.id) ?? [];

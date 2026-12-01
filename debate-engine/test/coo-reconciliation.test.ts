@@ -93,6 +93,57 @@ test("detects duplicate dispatch mission references and extra task evidence IDs"
   assert.ok(report.findings.some(f => f.code === "MISSION_TASK_EVIDENCE_COVERAGE_GAP"));
 });
 
+test("E13.5 detects duplicate snapshot identities without auto-repair", () => {
+  const duplicateRun = { ...run };
+  const duplicateMission = { ...mission };
+  const duplicateTask = { ...task };
+  const report = buildCooRunReconciliation({
+    runs: [run, duplicateRun],
+    missions: [mission, duplicateMission],
+    tasks: [task, duplicateTask],
+    events
+  });
+  assert.ok(report.findings.some(f => f.code === "RUN_DUPLICATE_ID" && f.severity === "high"));
+  assert.ok(report.findings.some(f => f.code === "MISSION_DUPLICATE_ID" && f.severity === "high"));
+  assert.ok(report.findings.some(f => f.code === "TASK_DUPLICATE_ID" && f.severity === "high"));
+});
+
+test("E13.5 flags a mission referencing a run missing from a complete snapshot", () => {
+  const danglingMission = { ...mission, input_context: { cooRunId: "missing-run" } };
+  const report = buildCooRunReconciliation({ runs: [], missions: [danglingMission], tasks: [], events: [] });
+  assert.ok(report.findings.some(f => f.code === "MISSION_LINKED_TO_UNKNOWN_RUN" && f.severity === "high"));
+});
+
+test("E13.5 downgrades unknown run and duplicate identity confidence when retrieval is truncated", () => {
+  const danglingMission = { ...mission, input_context: { cooRunId: "missing-run" } };
+  const report = buildCooRunReconciliation({
+    runs: [run, run],
+    missions: [mission, mission, danglingMission],
+    tasks: [task, task],
+    events: [],
+    coverage: { runsTruncated: true, missionsTruncated: true, tasksTruncated: true }
+  });
+  assert.equal(report.findings.find(f => f.code === "RUN_DUPLICATE_ID")?.severity, "medium");
+  assert.equal(report.findings.find(f => f.code === "MISSION_DUPLICATE_ID")?.severity, "medium");
+  assert.equal(report.findings.find(f => f.code === "TASK_DUPLICATE_ID")?.severity, "medium");
+  assert.equal(report.findings.find(f => f.code === "MISSION_LINKED_TO_UNKNOWN_RUN")?.severity, "medium");
+});
+
+test("E13.5 flags task status-progress and completed mission progress mismatch", () => {
+  const inconsistentMission = { ...mission, progress_percent: 80 };
+  const report = buildCooRunReconciliation({
+    runs: [run],
+    missions: [inconsistentMission],
+    tasks: [
+      { ...task, status: "done", progress_percent: 60 },
+      { id: "task-2", mission_id: "mission-1", status: "todo", progress_percent: 100 }
+    ],
+    events
+  });
+  assert.ok(report.findings.some(f => f.code === "MISSION_COMPLETED_PROGRESS_MISMATCH" && f.severity === "high"));
+  assert.equal(report.findings.filter(f => f.code === "TASK_STATUS_PROGRESS_MISMATCH").length, 2);
+});
+
 test("finding cap is surfaced as partial coverage", () => {
   const orphanTasks = Array.from({ length: 501 }, (_, i) => ({ id: `orphan-${i}`, mission_id: `missing-${i}`, status: "queued" }));
   const report = buildCooRunReconciliation({ runs: [], missions: [], tasks: orphanTasks, events: [] });
