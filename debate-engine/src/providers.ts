@@ -12,10 +12,12 @@ type ModelArgs = {
   schema: JsonSchema;
 };
 
-const PROVIDER_TIMEOUT_MS = Number(process.env.PROVIDER_TIMEOUT_MS ?? 30_000);
-const FALLBACK_TIMEOUT_MS = Number(process.env.FALLBACK_TIMEOUT_MS ?? 25_000);
-const JUDGE_TIMEOUT_MS = Number(process.env.JUDGE_TIMEOUT_MS ?? 30_000);
-const JUDGE_FALLBACK_TIMEOUT_MS = Number(process.env.JUDGE_FALLBACK_TIMEOUT_MS ?? 25_000);
+import { normalizeProviderTimeout } from "./execution-lease.js";
+
+const PROVIDER_TIMEOUT_MS = normalizeProviderTimeout(process.env.PROVIDER_TIMEOUT_MS, 30_000);
+const FALLBACK_TIMEOUT_MS = normalizeProviderTimeout(process.env.FALLBACK_TIMEOUT_MS, 25_000);
+const JUDGE_TIMEOUT_MS = normalizeProviderTimeout(process.env.JUDGE_TIMEOUT_MS, 30_000);
+const JUDGE_FALLBACK_TIMEOUT_MS = normalizeProviderTimeout(process.env.JUDGE_FALLBACK_TIMEOUT_MS, 25_000);
 const FRENCH_OUTPUT_CONTRACT = `
 CONTRAT DE SORTIE OBLIGATOIRE — FRANÇAIS EXCLUSIVEMENT :
 - Toutes les valeurs textuelles narratives doivent être rédigées en français naturel et professionnel.
