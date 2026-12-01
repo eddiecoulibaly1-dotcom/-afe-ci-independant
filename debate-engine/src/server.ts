@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { runDebateAgentStep } from "./engine.js";
 import { STEP_LEASE_SECONDS } from "./execution-lease.js";
+import { buildDebateStepInputSnapshot } from "./durable-step-input.js";
 import { assessMarketEvidence } from "./market-intelligence.js";
 import { CHICK_PRICE_SUPPLIERS, CHICK_QUOTATION_FIELDS } from "./chick-market-catalog.js";
 import { fetchConfiguredMarketFeed } from "./market-sources.js";
@@ -125,7 +126,7 @@ if(advanceMatch&&req.method==="POST"){
    }
  }
  if(state.status!=="running"){send(res,200,{debate:state,complete:true,steps});return;}
- const claimed=await claimDebateExecutionStep({debateId:id,roundNumber:round,agentRole:role,inputSnapshot:{question:state.question,round,role},leaseSeconds:STEP_LEASE_SECONDS});
+ const claimed=await claimDebateExecutionStep({debateId:id,roundNumber:round,agentRole:role,inputSnapshot:buildDebateStepInputSnapshot(state,round,role),leaseSeconds:STEP_LEASE_SECONDS});
  if(!claimed){send(res,202,{debate:state,complete:false,busy:true,steps:await listDebateExecutionSteps(id)});return;}
  try{
    const next=await runDebateAgentStep(state,role,round);
