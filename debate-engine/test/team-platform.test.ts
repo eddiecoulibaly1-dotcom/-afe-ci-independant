@@ -247,24 +247,24 @@ test("E14.71: Owner may invite Admin but invitation stores only a token hash", a
 
 test("E14.71: Owner cannot invite the reserved Owner role", async () => {
   await withTeamEnv(async () => {
-    let calls = 0;
-    await withTeamFetch((async (input: URL | RequestInfo) => { calls++; const url = new URL(String(input)); if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]); throw new Error("Unexpected request " + url); }) as typeof fetch, async () => {
+    const paths: string[] = [];
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => { const url = new URL(String(input)); paths.push(url.pathname + " " + (init?.method ?? "GET")); if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]); throw new Error("Unexpected request " + url); }) as typeof fetch, async () => {
       const res = teamResponse();
       await handleTeamRequest(teamRequest("POST", { email: "new@example.test", role: "owner" }) as never, res, "/team/api/workspaces/ws-1/invitations", { id: "owner-1" });
       assert.equal(res.status, 403);
-      assert.equal(calls, 1);
+      assert.ok(!paths.some(p => p.includes("debate_workspace_invites") || p.includes("/auth/v1/admin/invite")), "invalid role must be rejected before invite persistence or Auth invite");
     });
   });
 });
 
 test("E14.71: Admin cannot invite another Admin", async () => {
   await withTeamEnv(async () => {
-    let calls = 0;
-    await withTeamFetch((async (input: URL | RequestInfo) => { calls++; const url = new URL(String(input)); if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]); if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]); throw new Error("Unexpected request " + url); }) as typeof fetch, async () => {
+    const paths: string[] = [];
+    await withTeamFetch((async (input: URL | RequestInfo, init?: RequestInit) => { const url = new URL(String(input)); paths.push(url.pathname + " " + (init?.method ?? "GET")); if (url.pathname.endsWith("/debate_workspaces")) return teamJson([memberWorkspace]); if (url.pathname.endsWith("/debate_workspace_members")) return teamJson([{ role: "admin" }]); throw new Error("Unexpected request " + url); }) as typeof fetch, async () => {
       const res = teamResponse();
       await handleTeamRequest(teamRequest("POST", { email: "new@example.test", role: "admin" }) as never, res, "/team/api/workspaces/ws-1/invitations", { id: "admin-1" });
       assert.equal(res.status, 403);
-      assert.equal(calls, 2);
+      assert.ok(!paths.some(p => p.includes("debate_workspace_invites") || p.includes("/auth/v1/admin/invite")), "Admin escalation must be rejected before invitation persistence or Auth invite");
     });
   });
 });
