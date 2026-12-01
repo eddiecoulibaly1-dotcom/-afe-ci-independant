@@ -75,7 +75,7 @@ test("retry audit scanner paginates bounded sources, fails closed, and remains r
   assert.match(scanner, /order=created_at.asc,id.asc/);
   assert.match(scanner, /order=id.asc/);
   assert.match(scanner, /missionChunks/);
-  assert.match(scanner, /workspaceChunks/);
+  assert.match(scanner, /workspaceMissionGroups/);\n  assert.match(scanner, /workspaceChunk/);
   assert.match(scanner, /incomplete:\s*true/);
   assert.match(scanner, /findings:\s*\[\]/);
   assert.match(scanner, /seenTransitions\s*=\s*new Set/);
