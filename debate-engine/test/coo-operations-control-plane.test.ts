@@ -301,13 +301,16 @@ test("COO report reconciliation distinguishes verified, unverified and incomplet
   const source = await readFile(platformUrl, "utf8");
   const reporting = await readFile(reportingUrl, "utf8");
   assert.match(reporting, /completedWithoutTasks = certifiableCompleted\.filter/);
-  assert.match(reporting, /completedWithIncompleteTasks = certifiableCompleted\.filter/);
-  assert.match(reporting, /completedVerified = certifiableCompleted\.filter/);
+  assert.match(reporting, /completedWithIncompleteTasks = taskIdentitySafeCompleted\.filter/);
+  assert.match(reporting, /completedVerified = taskIdentitySafeCompleted\.filter/);
   assert.match(source, /completedVerifiedMissions: completedVerifiedMissionCount/);
   assert.match(source, /completedUnverifiedMissions: completedUnverifiedMissionCount/);
   assert.match(source, /completedUnverifiedMissionCount: completedUnverifiedMissionCount/);
   assert.match(reporting, /completedAmbiguous = completed\.filter/);
   assert.match(reporting, /completedUnidentified = completed\.filter/);
+  assert.match(reporting, /completedTaskIdentityIssues = certifiableCompleted\.filter/);
+  assert.match(reporting, /completedUnverifiedMissionCount: completedWithoutTasks\.length \+ completedWithIncompleteTasks\.length \+ completedWithoutEvidence\.length \+ completedAmbiguous\.length \+ completedUnidentified\.length \+ completedTaskIdentityIssues\.length/);
+  assert.match(reporting, /completedTaskIdentityIssues: completedTaskIdentityIssues\.map/);
   assert.match(source, /identifiant dupliqué ou sans identifiant/);
   assert.match(reporting, /completedWithIncompleteTasks: completedWithIncompleteTasks\.map/);
   assert.match(reporting, /ne correspond pas au nombre de missions affectées/);
