@@ -28,7 +28,38 @@ on:
       - test/coo-retry-audit-fanout-budget-e14-26
       - test/coo-retry-audit-scope-property-e14-27
       - test/coo-retry-audit-failure-matrix-e14-28
+name: COO E14.00–E14.06 PostgreSQL transaction recovery regression
+
+on:
+  push:
+    branches:
+      - fix/coo-retry-atomicity-harness-e14-02
+      - fix/coo-lease-reaper-concurrency-e14-03
+      - fix/coo-reaper-audit-rollback-e14-06
+      - fix/coo-recovery-state-reconciliation-e14-07
+      - fix/coo-recovery-scan-pagination-e14-08
+      - fix/coo-recovery-scan-telemetry-e14-09
+      - fix/coo-recovery-scan-latency-e14-10
+      - fix/coo-recovery-scan-contract-e14-11
+      - fix/coo-recovery-scan-query-safety-e14-12
+      - fix/coo-recovery-scan-telemetry-safety-e14-13
+      - fix/coo-recovery-log-redaction-e14-14
+      - fix/coo-retry-audit-log-redaction-e14-15
+      - fix/coo-retry-audit-scan-completeness-e14-16
+      - fix/coo-retry-audit-pagination-e14-17
+      - fix/coo-retry-audit-query-budget-e14-18
+      - fix/coo-retry-audit-scanner-adapter-e14-19
+      - test/coo-retry-audit-row-cap-boundaries-e14-20
+      - test/coo-retry-audit-workspace-dedupe-e14-21
+      - test/coo-retry-audit-malformed-evidence-e14-22
+      - test/coo-retry-audit-row-validation-e14-23
+      - test/coo-retry-audit-query-scope-e14-24
+      - test/coo-retry-audit-workspace-matrix-e14-25
+      - test/coo-retry-audit-fanout-budget-e14-26
+      - test/coo-retry-audit-scope-property-e14-27
+      - test/coo-retry-audit-failure-matrix-e14-28
       - test/coo-retry-audit-transition-property-e14-29
+      - test/coo-retry-audit-event-consistency-e14-30
   pull_request:
     branches:
       - feature/autonomous-organization-v1
@@ -57,6 +88,7 @@ on:
       - test/coo-retry-audit-scope-property-e14-27
       - test/coo-retry-audit-failure-matrix-e14-28
       - test/coo-retry-audit-transition-property-e14-29
+      - test/coo-retry-audit-event-consistency-e14-30
   workflow_dispatch:
 
 permissions:
