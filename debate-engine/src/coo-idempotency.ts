@@ -2,15 +2,21 @@ export type CooIdempotencyScope = { workspaceId: string; missionId: string; oper
 
 /** Stable, deterministic identity for one logical COO side-effect. */
 export function cooIdempotencyKey(scope: CooIdempotencyScope): string {
-  const parts = [scope.workspaceId, scope.missionId, scope.operation, scope.leaseToken ?? "logical"];
-  if (parts.some(part => !part.trim())) throw new Error("COO idempotency key components must be non-empty.");
-  return parts.map(part => encodeURIComponent(part)).join(":");
+  const parts: unknown[] = [scope.workspaceId, scope.missionId, scope.operation, scope.leaseToken ?? "logical"];
+  if (parts.some(part => typeof part !== "string" || !part.trim() || part !== part.trim())) {
+    throw new Error("COO idempotency key components must be non-empty strings without boundary whitespace.");
+  }
+  return (parts as string[]).map(part => encodeURIComponent(part)).join(":");
 }
 
-/** Reject duplicate task results instead of silently collapsing them in a Map. */
+/** Reject malformed or duplicate task result IDs before synchronization. */
 export function validateUniqueCooTaskResults<T extends { taskId: unknown }>(results: T[]): string[] {
-  const ids = results.map(result => String(result.taskId ?? "").trim());
-  if (ids.some(id => !id)) throw new Error("COO task result contains an empty taskId.");
+  const ids = results.map(result => {
+    if (typeof result.taskId !== "string") throw new Error("COO task result taskId must be a string.");
+    if (!result.taskId.trim()) throw new Error("COO task result contains an empty taskId.");
+    if (result.taskId !== result.taskId.trim()) throw new Error("COO task result taskId has boundary whitespace.");
+    return result.taskId;
+  });
   if (new Set(ids).size !== ids.length) throw new Error("Duplicate COO task result taskId detected; refusing synchronization.");
   return ids;
 }
