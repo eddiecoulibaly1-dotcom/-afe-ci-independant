@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runDebateAgentStep } from "../src/engine.js";
+import { runDebateAgentStep, runDebate } from "../src/engine.js";
 import type { Debate, DebateConfig, DebateRound, Proposal, Critique, JudgeDecision } from "../src/types.js";
 import type { callModel } from "../src/providers.js";
 import { proposalSchema, critiqueSchema, judgeSchema } from "../src/schema.js";
@@ -71,6 +71,30 @@ test("Red Team and Judge receive complete prior-round context in durable orchest
   assert.ok(captured.get("judge_decision")?.includes("HISTORIQUE_ARCHITECT_SENTINEL"));
   assert.ok(captured.get("judge_decision")?.includes("HISTORIQUE_JUDGE_SENTINEL"));
   assert.equal(afterJudge.rounds.find(r => r.round === 1)?.architect.position, "HISTORIQUE_ARCHITECT_SENTINEL");
+});
+
+test("legacy multi-round orchestration passes prior-round history to Red Team and Judge", async () => {
+  const firstArchitect: Proposal = { ...architect, position: "HISTORIQUE_ARCHITECT_SENTINEL" };
+  const firstRedTeam: Critique = { ...emptyCritique, unresolvedQuestions: ["HISTORIQUE_RED_TEAM_SENTINEL"] };
+  const firstJudge: JudgeDecision = { ...judge, decision: "HISTORIQUE_JUDGE_SENTINEL" };
+  const captured = new Map<string, string>();
+  let architectCalls = 0;
+  let judgeCalls = 0;
+  const historyCaller: typeof callModel = async <T>(args: Parameters<typeof callModel>[0]): Promise<T> => {
+    captured.set(args.schemaName, args.prompt);
+    if (args.schemaName === "architect_proposal") return (architectCalls++ === 0 ? firstArchitect : architect) as T;
+    if (args.schemaName === "red_team_critique") return (architectCalls === 1 ? firstRedTeam : emptyCritique) as T;
+    if (args.schemaName === "judge_decision") return (judgeCalls++ === 0 ? firstJudge : judge) as T;
+    throw new Error("Schéma inattendu : " + args.schemaName);
+  };
+  const twoRoundConfig: DebateConfig = { ...config, maxRounds: 2 };
+  const result = await runDebate("Quelle option choisir ?", undefined, twoRoundConfig, historyCaller);
+  assert.equal(result.rounds.length, 2);
+  assert.ok(captured.get("red_team_critique")?.includes("HISTORIQUE_ARCHITECT_SENTINEL"));
+  assert.ok(captured.get("red_team_critique")?.includes("HISTORIQUE_RED_TEAM_SENTINEL"));
+  assert.ok(captured.get("red_team_critique")?.includes("HISTORIQUE_JUDGE_SENTINEL"));
+  assert.ok(captured.get("judge_decision")?.includes("HISTORIQUE_ARCHITECT_SENTINEL"));
+  assert.ok(captured.get("judge_decision")?.includes("HISTORIQUE_JUDGE_SENTINEL"));
 });
 
 test("all provider JSON schemas satisfy strict required-property rules recursively", () => {
