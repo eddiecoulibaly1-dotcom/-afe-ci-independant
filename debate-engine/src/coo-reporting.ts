@@ -527,7 +527,7 @@ export function reconcileCooCertificationReportSnapshot(input: {
 }): string[] {
   const summary = input.summary ?? {};
   const completedCount = summary.completedMissionCount;
-  if (!Number.isFinite(completedCount)) return [];
+  if (typeof completedCount !== "number" || !Number.isFinite(completedCount)) return [];
 
   const matrix = Array.isArray(input.matrix) ? input.matrix : [];
   const reasonCounts = summary.reasonCounts ?? {};
