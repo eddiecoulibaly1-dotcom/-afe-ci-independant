@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { selectMissingDebateEvidenceRows, type DebateEvidenceReplayRow } from "../src/evidence-idempotency.js";
+
+type Candidate = DebateEvidenceReplayRow & { metadata: Record<string, unknown>; title: string };
+
+function candidate(roundId: string, claimId: string, sourceRef: string): Candidate {
+  return {
+    round_id: roundId,
+    url: /^https?:\/\//i.test(sourceRef) ? sourceRef : null,
+    title: `${claimId} evidence reference`,
+    metadata: { claim_id: claimId, source_ref: sourceRef }
+  };
+}
+
+test("evidence replay omits rows already stored for the same round, claim and source", () => {
+  const existing = [candidate("round-1", "claim-1", "https://example.com/source-a")];
+  const incoming = [
+    candidate("round-1", "claim-1", "https://example.com/source-a"),
+    candidate("round-1", "claim-1", "https://example.com/source-b")
+  ];
+  assert.deepEqual(
+    selectMissingDebateEvidenceRows(incoming, existing).map(row => row.metadata.source_ref),
+    ["https://example.com/source-b"]
+  );
+});
+
+test("evidence replay deduplicates repeated references within the same batch", () => {
+  const incoming = [
+    candidate("round-1", "claim-1", "source:abc"),
+    candidate("round-1", "claim-1", "source:abc"),
+    candidate("round-1", "claim-1", "source:def")
+  ];
+  assert.deepEqual(
+    selectMissingDebateEvidenceRows(incoming, []).map(row => row.metadata.source_ref),
+    ["source:abc", "source:def"]
+  );
+});
+
+test("evidence identity is isolated by round and claim", () => {
+  const incoming = [
+    candidate("round-1", "claim-1", "source:abc"),
+    candidate("round-2", "claim-1", "source:abc"),
+    candidate("round-1", "claim-2", "source:abc")
+  ];
+  assert.equal(selectMissingDebateEvidenceRows(incoming, []).length, 3);
+});
+
+test("legacy URL evidence rows remain deduplicated without source_ref metadata", () => {
+  const legacy: DebateEvidenceReplayRow[] = [{
+    round_id: "round-1",
+    url: "https://example.com/legacy",
+    metadata: { claim_id: "claim-1" }
+  }];
+  assert.equal(
+    selectMissingDebateEvidenceRows([candidate("round-1", "claim-1", "https://example.com/legacy")], legacy).length,
+    0
+  );
+});
+
+test("legacy non-URL evidence conservatively suppresses new references for that claim", () => {
+  const legacy: DebateEvidenceReplayRow[] = [{
+    round_id: "round-1",
+    url: null,
+    metadata: { claim_id: "claim-1" }
+  }];
+  assert.equal(
+    selectMissingDebateEvidenceRows([candidate("round-1", "claim-1", "source:new")], legacy).length,
+    0
+  );
+  assert.equal(
+    selectMissingDebateEvidenceRows([candidate("round-1", "claim-2", "source:new")], legacy).length,
+    1
+  );
+});
+
+test("evidence rows without a stable identity fail closed", () => {
+  assert.throws(
+    () => selectMissingDebateEvidenceRows([{ round_id: "round-1", url: null, metadata: { claim_id: "claim-1" } }], []),
+    /identity is incomplete/
+  );
+});
+
+test("Supabase persistence checks existing evidence before inserting replay-safe rows", () => {
+  const store = readFileSync(
+    fileURLToPath(new URL("../src/supabase-store.ts", import.meta.url)),
+    "utf8"
+  );
+  assert.match(store, /source_ref:ref/);
+  assert.match(store, /selectMissingDebateEvidenceRows\(evidenceRows,existingEvidence\)/);
+  assert.match(store, /debate_evidence\?debate_id=eq/);
+});
