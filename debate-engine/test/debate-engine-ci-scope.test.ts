@@ -17,7 +17,8 @@ function section(start: string, end: string): string {
 
 const excludedPaths = [
   "debate-engine/src/coo-*",
-  "debate-engine/src/autonomous-agents/**",
+  "debate-engine/src/autonomous-agents/review.ts",
+  "debate-engine/test/autonomous-mission-review.test.ts",
   "debate-engine/src/mission-coordination.ts",
   "debate-engine/test/coo-*.test.ts",
   "debate-engine/test/mission-coordination.test.ts",
@@ -39,4 +40,12 @@ for (const [name, start, end] of [
 
 test("manual Debate Engine workflow dispatch remains available", () => {
   assert.match(workflow, /workflow_dispatch:/);
+});
+
+
+test("shared Debate Engine autonomous-agent modules remain inside CI scope", () => {
+  const trigger = section("  pull_request:", "  workflow_dispatch:");
+  assert.ok(trigger.includes('"debate-engine/**"'));
+  assert.ok(!trigger.includes('"!debate-engine/src/autonomous-agents/**"'));
+  assert.ok(!trigger.includes('"!debate-engine/src/autonomous-agents/orchestration.ts"'));
 });
