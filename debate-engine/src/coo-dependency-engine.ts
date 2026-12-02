@@ -29,7 +29,7 @@ async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: { apikey: c.key, Authorization: "Bearer " + c.key, "Content-Type": "application/json", ...(init.headers ?? {}) }
   });
   const raw = await response.text();
-  if (!response.ok) throw Object.assign(new Error("Supabase " + response.status + ": " + raw.slice(0, 500)), { status: response.status });
+  if (!response.ok) throw Object.assign(new Error("COO_DEPENDENCY_PERSISTENCE_FAILED"), { status: response.status });
   return raw ? JSON.parse(raw) as T : undefined as T;
 }
 async function readBody(req: IncomingMessage): Promise<any> {
