@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasInvalidCompletedDebateStepSnapshots, restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "../src/execution-recovery.js";
+import { hasDebateJournalProgressionGap, hasInvalidCompletedDebateStepSnapshots, restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "../src/execution-recovery.js";
 
 const snapshot = (marker: string, status: "running" | "completed" | "converged" | "provisional" | "unresolved" = "running") => ({
   id: "debate-12345678",
@@ -155,4 +155,42 @@ test("completed journal rows with invalid or foreign snapshots fail closed", () 
   assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [
     { round_number: 1, agent_role: "judge", status: "failed", created_at: "invalid", output_payload: null }
   ]), false);
+});
+
+
+test("recovery rejects a completed later role after a missing predecessor", () => {
+  const steps = [
+    { round_number: 1, agent_role: "architect", status: "completed" },
+    { round_number: 1, agent_role: "judge", status: "completed" }
+  ];
+  assert.equal(hasDebateJournalProgressionGap(steps, 3), true);
+});
+
+test("recovery rejects a later round completed before the prior round is complete", () => {
+  const steps = [
+    { round_number: 1, agent_role: "architect", status: "completed" },
+    { round_number: 1, agent_role: "red_team", status: "completed" },
+    { round_number: 2, agent_role: "architect", status: "completed" }
+  ];
+  assert.equal(hasDebateJournalProgressionGap(steps, 3), true);
+});
+
+test("recovery accepts a contiguous completed prefix and a failed next step", () => {
+  const steps = [
+    { round_number: 1, agent_role: "architect", status: "completed" },
+    { round_number: 1, agent_role: "red_team", status: "completed" },
+    { round_number: 1, agent_role: "judge", status: "completed" },
+    { round_number: 2, agent_role: "architect", status: "failed" }
+  ];
+  assert.equal(hasDebateJournalProgressionGap(steps, 3), false);
+});
+
+test("recovery rejects duplicate and out-of-range completed journal steps", () => {
+  assert.equal(hasDebateJournalProgressionGap([
+    { round_number: 1, agent_role: "architect", status: "completed" },
+    { round_number: 1, agent_role: "architect", status: "completed" }
+  ], 3), true);
+  assert.equal(hasDebateJournalProgressionGap([
+    { round_number: 4, agent_role: "architect", status: "completed" }
+  ], 3), true);
 });
