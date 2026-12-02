@@ -1,6 +1,7 @@
 export type CooWorkerFailureCode =
   | "RATE_LIMITED"
   | "REQUEST_TIMEOUT"
+  | "TIMEOUT"
   | "REMOTE_SERVER_ERROR"
   | "NETWORK_TRANSIENT"
   | "REMOTE_CLIENT_ERROR"
@@ -10,6 +11,7 @@ export type CooWorkerFailureCode =
 const SAFE_MESSAGES: Record<CooWorkerFailureCode, string> = {
   RATE_LIMITED: "Le service distant limite temporairement les requêtes du worker.",
   REQUEST_TIMEOUT: "Le worker a dépassé le délai autorisé pour cette opération.",
+  TIMEOUT: "Le worker a dépassé le délai autorisé pour cette opération.",
   REMOTE_SERVER_ERROR: "Un service distant est temporairement indisponible pour le worker.",
   NETWORK_TRANSIENT: "Une interruption réseau temporaire a empêché l'exécution du worker.",
   REMOTE_CLIENT_ERROR: "Un service distant a refusé la requête du worker.",
