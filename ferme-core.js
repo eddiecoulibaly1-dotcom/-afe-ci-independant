@@ -199,6 +199,26 @@
       observedDays, consumedInWindow: total, leadDays: lead
     };
   }
+  function recommendedFeedType(lot, todayKey) {
+    if (!lot || typeof lot !== "object") return { status: "missing_lot", feedType: "" };
+    const role = String(lot.role || "vente").toLowerCase();
+    if (role === "reproducteurs" || role === "reproduction") return { status: "valid", feedType: "Ponte", reason: "lot reproducteur" };
+    if (role === "poussins") return { status: "valid", feedType: "Démarrage", reason: "lot de poussins" };
+    const age = calculateAge(lot.birthDate, todayKey);
+    if (age.status === "valid" && age.days <= 30) return { status: "valid", feedType: "Démarrage", reason: "âge inférieur ou égal à 30 jours" };
+    return { status: "valid", feedType: "Croissance", reason: age.status === "valid" ? "âge supérieur à 30 jours" : "lot de vente — âge non renseigné" };
+  }
+  function findFeedForLot(lot, feeds, todayKey) {
+    const recommendation = recommendedFeedType(lot, todayKey);
+    if (recommendation.status !== "valid") return Object.assign({}, recommendation, { feed: null });
+    const list = Array.isArray(feeds) ? feeds : [];
+    const target = recommendation.feedType.toLowerCase();
+    const feed = list.find(function (item) {
+      const type = String(item && item.feedType || "").toLowerCase();
+      return target === "ponte" ? type.indexOf("ponte") === 0 : type === target.toLowerCase();
+    }) || null;
+    return Object.assign({}, recommendation, { feed });
+  }
   function applyFeedConsumption(feed, quantity) {
     if (!feed || typeof feed !== "object") throw new TypeError("FEED_NOT_FOUND");
     const stock = Number(feed.qty), consumed = Number(quantity);
@@ -280,5 +300,5 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
+  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });
