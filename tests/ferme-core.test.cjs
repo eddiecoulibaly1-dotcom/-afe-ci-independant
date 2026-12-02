@@ -529,3 +529,11 @@ test("lot cards expose estimated commercial availability and editable target age
   assert.match(html, /Disponibilité commerciale estimée/);
   assert.match(html, /saleAgeDays/);
 });
+
+test("commercial reminders resolve composite select values to stable customer and lot ids", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /String\(v\.customerId\)\.split\('\|'\)\[0\]/);
+  assert.match(html, /String\(v\.lotId\)\.split\('\|'\)\[0\]/);
+  assert.match(html, /function whatsappNumber\(value\)/);
+  assert.match(html, /whatsappNumber\(r\.phone\)/);
+});
