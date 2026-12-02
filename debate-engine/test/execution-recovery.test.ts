@@ -194,3 +194,31 @@ test("recovery rejects duplicate and out-of-range completed journal steps", () =
     { round_number: 4, agent_role: "architect", status: "completed" }
   ], 3), true);
 });
+
+
+test("recovery rejects snapshots that change the original debate execution budget or providers", () => {
+  const config = {
+    maxRounds: 3,
+    convergenceScore: 85,
+    architect: { provider: "openai", model: "gpt-4.1-mini" },
+    redTeam: { provider: "gemini", model: "gemini-2.5-flash" },
+    judge: { provider: "openai", model: "gpt-4.1-mini" }
+  };
+  const initial = { ...snapshot("initial"), config };
+  const valid = { ...snapshot("valid"), config };
+  assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [
+    completed(1, "architect", "2026-12-02T00:00:00.000Z", valid)
+  ]), false);
+  const altered = [
+    { ...valid, config: { ...config, maxRounds: 100 } },
+    { ...valid, config: { ...config, convergenceScore: 10 } },
+    { ...valid, config: { ...config, judge: { provider: "gemini", model: "gemini-2.5-pro" } } },
+    { ...valid, config: { ...config, architect: { provider: "openai", model: "unapproved-model" } } },
+    { ...snapshot("missing-config") }
+  ];
+  for (const [index, foreignConfig] of altered.entries()) {
+    const step = completed(1, "architect", `2026-12-02T00:0${index}:00.000Z`, foreignConfig);
+    assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [step]), true, `config mismatch ${index} must fail closed`);
+    assert.deepEqual(restoreDebateSnapshotFromStepJournal(initial, [step]), initial);
+  }
+});
