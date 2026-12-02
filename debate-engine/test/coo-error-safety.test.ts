@@ -28,6 +28,8 @@ test("COO failure messages are fixed safe text and never echo the original excep
 test("COO HTTP boundary preserves only explicitly marked local validation errors", () => {
   const local = toSafeCooHttpError(makeCooSafeHttpError("JSON invalide.", 400));
   assert.deepEqual(local, { status: 400, message: "JSON invalide.", code: "COO_VALIDATION_ERROR" });
+  const operational = toSafeCooHttpError(makeCooSafeHttpError("L’orchestration a échoué.", 502));
+  assert.deepEqual(operational, { status: 502, message: "L’orchestration a échoué.", code: "COO_OPERATIONAL_ERROR" });
   const upstream = toSafeCooHttpError(Object.assign(new Error("Supabase 500: private schema, token=secret"), { status: 500 }));
   assert.equal(upstream.status, 500);
   assert.equal(upstream.message.includes("private schema"), false);
