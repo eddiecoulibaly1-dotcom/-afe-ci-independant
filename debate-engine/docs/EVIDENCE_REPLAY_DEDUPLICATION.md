@@ -16,3 +16,10 @@ saveDebateToSupabase previously inserted every evidence reference each time a de
 This closes sequential replay duplication. The read-before-insert sequence is not atomic across concurrent workers; a database uniqueness constraint or an atomic RPC is still required for distributed race-proof idempotence. No migration was applied or prepared for execution because existing duplicate data has not been audited and Preview database isolation is not confirmed.
 
 No live Supabase write or provider call was performed.
+
+
+## Concurrent replay protection
+
+An additive migration now prepares a nullable `idempotency_key` column and a unique index. New evidence rows use a SHA-256 key derived from round, claim and source reference. When the column is available, persistence uses `ON CONFLICT DO NOTHING` through PostgREST, so concurrent retries converge on one row. If the migration has not been applied, the application detects only the expected missing-column response and retains the existing sequential read-before-write fallback; unrelated database errors still fail closed.
+
+The migration is prepared but **not applied**. Preview/test database isolation has not been confirmed. Apply it only after that isolation is verified; no production database was touched.
