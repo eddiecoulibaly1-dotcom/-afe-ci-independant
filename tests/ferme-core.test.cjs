@@ -43,7 +43,7 @@ test("versioned migration preserves legacy data and never guesses hatch date", (
     finance: [{ id: "m1", amount: 1000 }], consumptions: [{ id: "c1", qty: 1 }], eggs: [{ id: "e1", qty: 5 }]
   };
   const migrated = core.migrateFarmData(legacy, { products: [], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] });
-  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.schemaVersion, 4);
   assert.equal(migrated.lots[0].birthDate, "");
   assert.equal(migrated.lots[0].date, "2026-10-01");
   assert.equal(migrated.lots[0].age, 12);
@@ -63,7 +63,7 @@ test("migration preserves real hatch date and unknown extension fields", () => {
 test("exported v3 backup can be imported and legacy backups remain supported", () => {
   const oldBackup = { products: [{ id: "p1" }], orders: [], lots: [{ id: "l1", date: "2026-01-01" }] };
   const exported = core.prepareFarmBackup(oldBackup, "2026-12-02T12:00:00.000Z");
-  assert.equal(exported.schemaVersion, 3);
+  assert.equal(exported.schemaVersion, 4);
   assert.equal(exported.exportedAt, "2026-12-02T12:00:00.000Z");
   const restored = core.migrateFarmData(exported);
   assert.equal(restored.lots[0].birthDate, "");
@@ -78,7 +78,7 @@ test("v2 local data migrates additively to stable product and lot identities", (
     health: [{ id: "h1", lot: "Lot A", type: "Mortalité", customHealthField: true }]
   };
   const migrated = core.migrateFarmData(legacy);
-  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.schemaVersion, 4);
   assert.equal(migrated.orders[0].productId, "");
   assert.equal(migrated.orders[0].customOrderField, "keep");
   assert.equal(migrated.eggs[0].lotId, "");
@@ -360,4 +360,67 @@ test("lot list and lot sheet display years, months and total elapsed days", () =
   assert.match(html, /jours au total/);
   assert.match(html, /Âge actuel : '\+esc\(ageText\)/);
   assert.match(html, /Âge calculé à la date locale du jour : '\+esc\(ageText\)/);
+});
+
+test("schema v4 initializes feed receipt history without discarding existing feed and consumption data", () => {
+  const migrated = core.migrateFarmData({
+    schemaVersion: 3,
+    feeds: [{ id: "f1", name: "Croissance", qty: 500 }],
+    consumptions: [{ id: "c1", feed: "Croissance", qty: 10, date: "2026-12-02" }]
+  });
+  assert.equal(migrated.schemaVersion, 4);
+  assert.deepEqual(migrated.feedReceipts, []);
+  assert.equal(migrated.feeds[0].qty, 500);
+  assert.equal(migrated.consumptions[0].qty, 10);
+});
+test("validates feed receipts and converts bags into kilograms", () => {
+  assert.deepEqual(core.validateFeedReceipt(10, 50), {
+    status: "valid", sacks: 10, kgPerSack: 50, quantity: 500
+  });
+  assert.equal(core.validateFeedReceipt(0, 50).status, "invalid_quantity");
+  assert.equal(core.validateFeedReceipt(1.5, 50).status, "invalid_quantity");
+  assert.equal(core.validateFeedReceipt(10, 0).status, "invalid_quantity");
+  assert.equal(core.validateFeedReceipt("", 50).status, "invalid_quantity");
+});
+test("forecasts 50 days of feed autonomy and a reorder three days before depletion", () => {
+  const feed = { id: "f1", name: "Croissance", qty: 500 };
+  const consumptions = [{ feedId: "f1", feed: "Croissance", qty: 10, date: "2026-12-02" }];
+  const forecast = core.calculateFeedForecast(feed, consumptions, "2026-12-02", 3);
+  assert.equal(forecast.status, "ok");
+  assert.equal(forecast.dailyAverage, 10);
+  assert.equal(forecast.daysRemaining, 50);
+  assert.equal(forecast.depletionDate, "2027-01-20");
+  assert.equal(forecast.orderDate, "2027-01-17");
+  assert.equal(forecast.daysUntilOrder, 46);
+});
+test("forecast aggregates multiple daily entries and averages the last seven calendar days", () => {
+  const feed = { id: "f1", name: "Démarrage", qty: 300 };
+  const consumptions = [
+    { feedId: "f1", qty: 8, date: "2026-12-01" },
+    { feedId: "f1", qty: 2, date: "2026-12-01" },
+    { feedId: "f1", qty: 10, date: "2026-12-02" },
+    { feedId: "f1", qty: 999, date: "2026-11-20" },
+    { feedId: "f2", qty: 999, date: "2026-12-02" }
+  ];
+  const forecast = core.calculateFeedForecast(feed, consumptions, "2026-12-02", 3);
+  assert.equal(forecast.dailyAverage, 10);
+  assert.equal(forecast.daysRemaining, 30);
+  assert.equal(forecast.observedDays, 2);
+});
+test("forecast clearly reports missing consumption history and urgent low stock", () => {
+  const feed = { id: "f1", name: "Finition", qty: 500 };
+  assert.equal(core.calculateFeedForecast(feed, [], "2026-12-02").status, "no_consumption_data");
+  const empty = core.calculateFeedForecast({ id: "f1", name: "Finition", qty: 0 }, [], "2026-12-02");
+  assert.equal(empty.status, "empty");
+  assert.equal(empty.daysRemaining, null);
+});
+test("feed receipt and consumption forms update stock, keep stable feed ids and show reorder dates", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /id="feedReceipt"/);
+  assert.match(html, /validateFeedReceipt/);
+  assert.match(html, /db\.feedReceipts\.unshift/);
+  assert.match(html, /feed\.qty=Math\.round\(\(Number\(feed\.qty\|\|0\)\+validation\.quantity/);
+  assert.match(html, /feedId:f\.id,feed:f\.name,qty:q,date/);
+  assert.match(html, /calculateFeedForecast\(f,db\.consumptions,today\(\),3\)/);
+  assert.match(html, /Commander au plus tard le/);
 });
