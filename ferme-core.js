@@ -94,6 +94,68 @@
     feed.qty = remaining < 0 && remaining > -1e-9 ? 0 : remaining;
     return feed.qty;
   }
+  function applyOrderTransition(order, product, finance, nextStatus, nextPaymentStatus, dateKey, createId) {
+    if (!order || typeof order !== "object") throw new TypeError("ORDER_NOT_FOUND");
+    const statuses = ["Reçue", "Confirmée", "En préparation", "Prête", "Livrée", "Annulée"];
+    const paymentStatuses = ["À vérifier", "Payé", "Refusé", "Remboursé"];
+    if (!statuses.includes(nextStatus) || !paymentStatuses.includes(nextPaymentStatus)) throw new RangeError("INVALID_ORDER_TRANSITION");
+    if (!parseDateKey(dateKey)) throw new RangeError("INVALID_ORDER_DATE");
+    const currentStatus = order.status || "Reçue";
+    const currentPayment = order.paymentStatus || "À vérifier";
+    if (currentStatus === "Livrée" && nextStatus !== "Livrée") throw new RangeError("DELIVERED_ORDER_IS_FINAL");
+    if (currentStatus === "Annulée" && nextStatus !== "Annulée") throw new RangeError("CANCELLED_ORDER_IS_FINAL");
+    if (currentPayment === "Payé" && !["Payé", "Remboursé"].includes(nextPaymentStatus)) throw new RangeError("PAID_ORDER_REQUIRES_REFUND");
+    if (currentPayment === "Remboursé" && nextPaymentStatus !== "Remboursé") throw new RangeError("REFUNDED_ORDER_IS_FINAL");
+    if (currentStatus === "Annulée" && nextPaymentStatus === "Payé") throw new RangeError("CANCELLED_ORDER_CANNOT_BE_PAID");
+
+    const deliverNow = nextStatus === "Livrée" && currentStatus !== "Livrée" && !order.stockDeductedAt;
+    const payNow = nextPaymentStatus === "Payé" && currentPayment !== "Payé" && !order.revenueRecordedAt;
+    const refundNow = nextPaymentStatus === "Remboursé" && currentPayment !== "Remboursé" && !order.refundRecordedAt;
+    const quantity = Number(order.qty);
+    const amount = Number(order.total);
+    let remainingStock = null;
+
+    if (deliverNow) {
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) throw new RangeError("INVALID_ORDER_QUANTITY");
+      if (!product || typeof product !== "object") throw new TypeError("ORDER_PRODUCT_NOT_FOUND");
+      const stock = Number(product.stock);
+      if (!Number.isSafeInteger(stock) || stock < 0) throw new RangeError("INVALID_PRODUCT_STOCK");
+      if (quantity > stock) throw new RangeError("INSUFFICIENT_STOCK");
+      remainingStock = stock - quantity;
+    }
+    if (payNow || refundNow) {
+      if (!Number.isFinite(amount) || amount <= 0) throw new RangeError("INVALID_ORDER_AMOUNT");
+      if (!Array.isArray(finance) || typeof createId !== "function") throw new TypeError("FINANCE_LEDGER_UNAVAILABLE");
+    }
+    if (refundNow && (currentPayment !== "Payé" || !order.revenueRecordedAt)) {
+      throw new RangeError("REFUND_REQUIRES_RECORDED_PAYMENT");
+    }
+
+    if (deliverNow) {
+      product.stock = remainingStock;
+      order.stockDeductedAt = dateKey;
+      order.stockDeductedQty = quantity;
+    }
+    if (payNow) {
+      finance.unshift({
+        id: createId(), type: "Recette", category: "Vente boutique", amount,
+        date: dateKey, note: "Commande " + String(order.id || "") + " — " + String(order.customer || ""),
+        orderId: order.id
+      });
+      order.revenueRecordedAt = dateKey;
+    }
+    if (refundNow) {
+      finance.unshift({
+        id: createId(), type: "Dépense", category: "Remboursement client", amount,
+        date: dateKey, note: "Remboursement commande " + String(order.id || ""),
+        orderId: order.id
+      });
+      order.refundRecordedAt = dateKey;
+    }
+    order.status = nextStatus;
+    order.paymentStatus = nextPaymentStatus;
+    return { stockDeducted: deliverNow, revenueRecorded: payNow, refundRecorded: refundNow };
+  }
   function applyMortalityToLot(lot, count) {
     if (!lot || typeof lot !== "object") throw new TypeError("LOT_NOT_FOUND");
     const current = Number(lot.current), deaths = Number(count);
@@ -103,5 +165,5 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, validateEggCollection, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot };
+  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, validateEggCollection, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });

@@ -152,6 +152,64 @@ test("farm workflow avoids duplicate push and pull-request runs on the feature b
   assert.ok(pullRequestBlock.includes("- main"));
 });
 
+test("delivering an order deducts stock exactly once", () => {
+  const order = { id: "o-1", customer: "Client", qty: 3, total: 12000, status: "Prête", paymentStatus: "À vérifier" };
+  const product = { id: "p-1", stock: 5 };
+  const finance = [];
+  const result = core.applyOrderTransition(order, product, finance, "Livrée", "À vérifier", "2026-12-02", () => "f-1");
+  assert.deepEqual(result, { stockDeducted: true, revenueRecorded: false, refundRecorded: false });
+  assert.equal(product.stock, 2);
+  assert.equal(order.stockDeductedQty, 3);
+  const again = core.applyOrderTransition(order, product, finance, "Livrée", "À vérifier", "2026-12-02", () => "f-2");
+  assert.equal(again.stockDeducted, false);
+  assert.equal(product.stock, 2);
+});
+
+test("insufficient stock rejects delivery without changing order, product or finance", () => {
+  const order = { id: "o-2", qty: 4, total: 9000, status: "Prête", paymentStatus: "À vérifier" };
+  const product = { stock: 2 };
+  const finance = [];
+  assert.throws(() => core.applyOrderTransition(order, product, finance, "Livrée", "À vérifier", "2026-12-02", () => "f"), /INSUFFICIENT_STOCK/);
+  assert.equal(product.stock, 2);
+  assert.equal(order.status, "Prête");
+  assert.equal(finance.length, 0);
+});
+
+test("payment records one revenue entry and refund records one expense entry", () => {
+  const order = { id: "o-3", customer: "Client", qty: 1, total: 7500, status: "Livrée", paymentStatus: "À vérifier", stockDeductedAt: "2026-12-01" };
+  const finance = [];
+  let idCounter = 0;
+  const makeId = () => "f-" + (++idCounter);
+  const paid = core.applyOrderTransition(order, null, finance, "Livrée", "Payé", "2026-12-02", makeId);
+  assert.equal(paid.revenueRecorded, true);
+  assert.equal(finance[0].type, "Recette");
+  assert.equal(finance[0].category, "Vente boutique");
+  assert.equal(finance[0].amount, 7500);
+  core.applyOrderTransition(order, null, finance, "Livrée", "Payé", "2026-12-02", makeId);
+  assert.equal(finance.filter(x => x.type === "Recette").length, 1);
+  const refunded = core.applyOrderTransition(order, null, finance, "Livrée", "Remboursé", "2026-12-02", makeId);
+  assert.equal(refunded.refundRecorded, true);
+  assert.equal(finance.filter(x => x.type === "Dépense").length, 1);
+  core.applyOrderTransition(order, null, finance, "Livrée", "Remboursé", "2026-12-02", makeId);
+  assert.equal(finance.filter(x => x.type === "Dépense").length, 1);
+});
+
+test("order transitions preserve terminal states and require recorded payment before refund", () => {
+  const delivered = { id: "o-4", qty: 1, total: 1000, status: "Livrée", paymentStatus: "À vérifier" };
+  assert.throws(() => core.applyOrderTransition(delivered, null, [], "Annulée", "À vérifier", "2026-12-02", () => "f"), /DELIVERED_ORDER_IS_FINAL/);
+  const legacyPaid = { id: "o-5", qty: 1, total: 1000, status: "Reçue", paymentStatus: "Payé" };
+  assert.throws(() => core.applyOrderTransition(legacyPaid, null, [], "Reçue", "Remboursé", "2026-12-02", () => "f"), /REFUND_REQUIRES_RECORDED_PAYMENT/);
+});
+
+test("new orders retain product ids and order edits preserve current select values", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.ok(html.includes("product:p.name,productId:p.id"));
+  assert.ok(html.includes("o.status||'Reçue'"));
+  assert.ok(html.includes("o.paymentStatus||'À vérifier'"));
+  assert.ok(html.includes("AfeCiFarmCore.applyOrderTransition"));
+  assert.ok(html.includes("'Remboursement client'"));
+});
+
 test("dynamic farm lists use escaped data attributes instead of inline event handlers", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const start = html.indexOf("function render(){");

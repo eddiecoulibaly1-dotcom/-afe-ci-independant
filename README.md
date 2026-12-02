@@ -55,3 +55,10 @@ Dynamic lot, product, order, feed, egg, health and finance actions use escaped d
 ## Lot identity for eggs and health events
 
 New egg collections and health/mortality events resolve the selected lot by its stable lot ID, while retaining the lot name as a display snapshot. Historical localStorage entries that contain only a lot name remain readable; no existing record is rewritten or deleted for this optional field.
+
+
+## Commandes, stock et journal financier
+
+Les nouvelles commandes conservent l'identifiant stable du produit. Le passage à « Livrée » vérifie le stock disponible et déduit la quantité une seule fois. Le passage à « Payé » inscrit une recette unique ; un remboursement ultérieur inscrit une dépense liée à la commande. Les transitions terminales sont protégées contre les réécritures accidentelles.
+
+Limites : les anciennes commandes sans identifiant produit ne peuvent être livrées automatiquement que si leur nom correspond à un seul produit. Les commandes déjà marquées « Livrée » avant cette protection ne sont pas rétroactivement déduites du stock. La gestion du retour physique d'un produit après remboursement reste à ajouter.
