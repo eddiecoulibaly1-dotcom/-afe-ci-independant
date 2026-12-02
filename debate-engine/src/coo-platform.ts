@@ -11,8 +11,9 @@ import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { detectStaleCooWorkerHeartbeat } from "./coo-worker-heartbeat.js";
 import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
+import { resolveCooWorkspaceRole, type CooWorkspaceRole } from "./coo-permissions.js";
 
-type Role = "owner" | "admin" | "editor" | "viewer";
+type Role = CooWorkspaceRole;
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
 const enc = (v: string) => encodeURIComponent(v);
 const nowIso = () => new Date().toISOString();
@@ -123,8 +124,8 @@ async function access(workspaceId: string, userId: string): Promise<WorkspaceAcc
   if (!ws[0]) return null;
   if (ws[0].owner_id === userId) return { workspace: ws[0], role: "owner" };
   const members = await db<any[]>("debate_workspace_members?workspace_id=eq." + enc(workspaceId) + "&user_id=eq." + enc(userId) + "&limit=1");
-  const role = members[0]?.role as Role | undefined;
-  return role && Object.prototype.hasOwnProperty.call(rank, role) ? { workspace: ws[0], role } : null;
+  const role = resolveCooWorkspaceRole(ws[0].owner_id, userId, members[0]?.role);
+  return role ? { workspace: ws[0], role } : null;
 }
 async function requireAccess(workspaceId: string, user: AuthUser, min: Role = "viewer") {
   const a = await access(workspaceId, user.id);
