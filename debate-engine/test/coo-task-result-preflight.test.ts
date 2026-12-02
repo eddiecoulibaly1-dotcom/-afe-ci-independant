@@ -33,6 +33,17 @@ test("COO task coverage rejects duplicate or empty result identifiers", () => {
   );
 });
 
+test("COO task identifiers with surrounding whitespace are rejected rather than Map-mismatched", () => {
+  assert.throws(
+    () => validateCooTaskResultCoverage(["task-a"], [{ taskId: " task-a" }]),
+    /task result taskId contains surrounding whitespace/
+  );
+  assert.throws(
+    () => validateCooTaskResultCoverage([" task-a"], [{ taskId: "task-a" }]),
+    /expected taskId contains surrounding whitespace/
+  );
+});
+
 test("COO expected task definitions must also be unique and non-empty", () => {
   assert.throws(
     () => validateCooTaskResultCoverage(["task-a", "task-a"], [{ taskId: "task-a" }]),
