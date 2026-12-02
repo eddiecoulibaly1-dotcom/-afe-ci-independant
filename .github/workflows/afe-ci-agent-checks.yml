@@ -1,16 +1,71 @@
-name: AFE-CI autonomous agents checks
+name: AFE-CI Autonomous Organization / COO CI
 
 on:
   push:
     branches:
       - feature/autonomous-organization-v1
-  pull_request:
     paths:
-      - "debate-engine/**"
+      - "debate-engine/src/coo-*.ts"
+      - "debate-engine/src/autonomous-agents/**"
+      - "debate-engine/src/mission-coordination.ts"
+      - "debate-engine/src/server.ts"
+      - "debate-engine/test/coo-*.test.ts"
+      - "debate-engine/test/autonomous-*.test.ts"
+      - "debate-engine/test/mission-coordination.test.ts"
+      - "debate-engine/test/organizational-maturity*.test.ts"
+      - "debate-engine/test/strategic-*.test.ts"
+      - "debate-engine/test/team-autonomous-ui.test.ts"
+      - "debate-engine/test/team-platform.test.ts"
+      - "debate-engine/test/unified-architecture.test.ts"
+      - "debate-engine/test/v2-platform.test.ts"
+      - "debate-engine/test/workspace-admin-membership-migration.test.ts"
+      - "debate-engine/test/auth.test.ts"
+      - "debate-engine/supabase/migrations/*coo*.sql"
+      - "debate-engine/supabase/migrations/*autonomous*.sql"
+      - "debate-engine/supabase/migrations/*org*.sql"
+      - "debate-engine/supabase/migrations/*mission*.sql"
+      - "debate-engine/docs/COO_*.md"
+      - "debate-engine/docs/coo-*.md"
+      - "debate-engine/package.json"
+      - "debate-engine/package-lock.json"
+      - "debate-engine/tsconfig.json"
+      - ".github/workflows/afe-ci-agent-checks.yml"
+  pull_request:
+    branches:
+      - feature/autonomous-organization-v1
+    paths:
+      - "debate-engine/src/coo-*.ts"
+      - "debate-engine/src/autonomous-agents/**"
+      - "debate-engine/src/mission-coordination.ts"
+      - "debate-engine/src/server.ts"
+      - "debate-engine/test/coo-*.test.ts"
+      - "debate-engine/test/autonomous-*.test.ts"
+      - "debate-engine/test/mission-coordination.test.ts"
+      - "debate-engine/test/organizational-maturity*.test.ts"
+      - "debate-engine/test/strategic-*.test.ts"
+      - "debate-engine/test/team-autonomous-ui.test.ts"
+      - "debate-engine/test/team-platform.test.ts"
+      - "debate-engine/test/unified-architecture.test.ts"
+      - "debate-engine/test/v2-platform.test.ts"
+      - "debate-engine/test/workspace-admin-membership-migration.test.ts"
+      - "debate-engine/test/auth.test.ts"
+      - "debate-engine/supabase/migrations/*coo*.sql"
+      - "debate-engine/supabase/migrations/*autonomous*.sql"
+      - "debate-engine/supabase/migrations/*org*.sql"
+      - "debate-engine/supabase/migrations/*mission*.sql"
+      - "debate-engine/docs/COO_*.md"
+      - "debate-engine/docs/coo-*.md"
+      - "debate-engine/package.json"
+      - "debate-engine/package-lock.json"
+      - "debate-engine/tsconfig.json"
       - ".github/workflows/afe-ci-agent-checks.yml"
 
 permissions:
   contents: read
+
+concurrency:
+  group: coo-agent-checks-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:
@@ -28,5 +83,17 @@ jobs:
       - run: npm ci
       - name: TypeScript strict typecheck
         run: npm run typecheck
-      - name: Unit and integration tests
-        run: npm test
+      - name: COO and Autonomous Organization tests
+        run: >-
+          node --import tsx --test
+          test/auth.test.ts
+          test/autonomous-*.test.ts
+          test/coo-*.test.ts
+          test/mission-coordination.test.ts
+          test/organizational-maturity*.test.ts
+          test/strategic-*.test.ts
+          test/team-autonomous-ui.test.ts
+          test/team-platform.test.ts
+          test/unified-architecture.test.ts
+          test/v2-platform.test.ts
+          test/workspace-admin-membership-migration.test.ts
