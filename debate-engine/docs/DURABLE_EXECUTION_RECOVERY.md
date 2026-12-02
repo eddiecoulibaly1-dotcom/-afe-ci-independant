@@ -25,3 +25,8 @@ The next execution selection is bounded to 100 rounds and still selects the firs
 ## Regression coverage
 
 Tests cover valid recovery, failed/running records, null and string payloads, arrays, invalid round numbers, unknown roles, invalid timestamps, invalid round configuration, identity mismatch, equal-timestamp ordering, timestamp skew across roles, repeated snapshots for one role and no-next-step recovery conflict.
+
+
+## Fail-closed journal integrity
+
+Before advancing a running debate, the server checks every row marked completed. If a completed row has a malformed or absent snapshot, an invalid timestamp or role, or a snapshot whose debate, question, user or workspace identity differs from the persisted debate, advancement stops with HTTP 409 and JOURNAL_STATE_INCONSISTENCY. The engine does not skip that row and execute a later agent from stale state. Reconciliation is required before resuming.
