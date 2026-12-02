@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { canPerformIndependentCooReview, resolveCooWorkspaceRole } from "../src/coo-permissions.js";
+import { validateExpectedCooTaskIds } from "../src/coo-idempotency.js";
 
 const platform = readFileSync(fileURLToPath(new URL("../src/coo-platform.ts", import.meta.url)), "utf8");
 
@@ -29,6 +30,16 @@ test("COO closure reviewer must be independent from author, operational owner, e
   }
   assert.equal(canPerformIndependentCooReview("owner", "reviewer", { missionAuthorId: null }), false);
   assert.equal(canPerformIndependentCooReview("viewer", "reviewer", subject), false);
+});
+
+test("COO closure requires a non-empty, unique list of expected task IDs", () => {
+  assert.deepEqual(validateExpectedCooTaskIds([{ id: "task-1" }, { id: "task-2" }]), ["task-1", "task-2"]);
+  assert.throws(() => validateExpectedCooTaskIds([]));
+  assert.throws(() => validateExpectedCooTaskIds(null));
+  assert.throws(() => validateExpectedCooTaskIds([{ id: "task-1" }, { id: "task-1" }]));
+  assert.throws(() => validateExpectedCooTaskIds([{ id: "  " }]));
+  assert.throws(() => validateExpectedCooTaskIds([{ id: 7 }]));
+  assert.match(platform, /validateExpectedCooTaskIds\(expected\)/);
 });
 
 test("COO closure route requires an advisory independent review and a distinct reviewer agent", () => {
