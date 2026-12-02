@@ -1,4 +1,5 @@
 import type { Debate, DebateRound, JudgeDecision } from "./types.js";
+import { normalizeDebateFailureCode, safeDebateFailureMessage, safeDebatePersistenceFailureMessage } from "./execution-errors.js";
 
 function getConfig(){
   const url=process.env.SUPABASE_URL?.replace(/\/$/,"");
@@ -10,9 +11,19 @@ function getConfig(){
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{
   const config=getConfig();
   if(!config)throw new Error("Supabase persistence is not configured");
-  const response=await fetch(`${config.url}/rest/v1/${path}`,{...init,headers:{apikey:config.secretKey,Authorization:`Bearer ${config.secretKey}`,"Content-Type":"application/json",...(init.headers??{})}});
-  const text=await response.text();
-  if(!response.ok)throw new Error(`Supabase ${response.status}: ${text}`);
+  let response: Response;
+  try {
+    response=await fetch(`${config.url}/rest/v1/${path}`,{...init,headers:{apikey:config.secretKey,Authorization:`Bearer ${config.secretKey}`,"Content-Type":"application/json",...(init.headers??{})}});
+  } catch {
+    throw new Error("Supabase persistence request failed (network).");
+  }
+  let text: string;
+  try {
+    text=await response.text();
+  } catch {
+    throw new Error("Supabase persistence response could not be read.");
+  }
+  if(!response.ok)throw new Error(safeDebatePersistenceFailureMessage(response.status));
   return text?JSON.parse(text) as T:undefined as T;
 }
 
@@ -60,9 +71,10 @@ export async function completeDebateExecutionStep(stepId:string,claimToken:strin
 }
 
 /** Marks failure only if the caller still owns the current claim token. */
-export async function failDebateExecutionStep(stepId:string,claimToken:string,errorCode:string,errorMessage:string):Promise<boolean>{
+export async function failDebateExecutionStep(stepId:string,claimToken:string,errorCode:string,_errorMessage:string):Promise<boolean>{
+  const safeCode=normalizeDebateFailureCode(errorCode);
   return request<boolean>("rpc/fail_debate_execution_step",{
-    method:"POST",body:JSON.stringify({p_step_id:stepId,p_claim_token:claimToken,p_error_code:errorCode,p_error_message:errorMessage})
+    method:"POST",body:JSON.stringify({p_step_id:stepId,p_claim_token:claimToken,p_error_code:safeCode,p_error_message:safeDebateFailureMessage(safeCode)})
   });
 }
 
