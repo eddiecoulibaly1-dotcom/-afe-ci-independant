@@ -427,7 +427,7 @@ test("feed receipt and consumption forms update stock, keep stable feed ids and 
 
 test("assigns starter, growth and layer feed according to flock purpose and age", () => {
   assert.equal(core.recommendedFeedType({ role: "poussins", birthDate: "2026-11-10" }, "2026-12-02").feedType, "Démarrage");
-  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-10" }, "2026-12-02").feedType, "Croissance");
+  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-10" }, "2026-12-02").feedType, "Démarrage");
   assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-01" }, "2026-12-02").feedType, "Croissance");
   assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-02" }, "2026-12-02").feedType, "Démarrage");
   assert.equal(core.recommendedFeedType({ role: "reproducteurs" }, "2026-12-02").feedType, "Ponte");
@@ -444,4 +444,14 @@ test("finds the matching feed for each lot without substituting another category
   assert.equal(core.findFeedForLot({ role: "vente" }, feeds, "2026-12-02").feed.id, "f2");
   assert.equal(core.findFeedForLot({ role: "reproducteurs" }, feeds, "2026-12-02").feed.id, "f3");
   assert.equal(core.findFeedForLot({ role: "reproducteurs" }, feeds.slice(0, 2), "2026-12-02").feed, null);
+});
+
+test("feed receipt and daily consumption offer five categories and eight buildings", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  for (const category of ["Pré-démarrage", "Démarrage", "Croissance", "Ponte", "Finition"]) {
+    assert.ok(html.includes(category), "missing feed category: " + category);
+  }
+  assert.match(html, /id="cBuilding"/);
+  for (const building of "ABCDEFGH") assert.match(html, new RegExp('<option value="' + building + '">Bâtiment ' + building + '<\\/option>'));
+  assert.match(html, /feedType,building,qty,date/);
 });
