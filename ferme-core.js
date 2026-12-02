@@ -203,10 +203,12 @@
     if (!lot || typeof lot !== "object") return { status: "missing_lot", feedType: "" };
     const role = String(lot.role || "vente").toLowerCase();
     if (role === "reproducteurs" || role === "reproduction") return { status: "valid", feedType: "Ponte", reason: "lot reproducteur" };
-    if (role === "poussins") return { status: "valid", feedType: "Démarrage", reason: "lot de poussins" };
     const age = calculateAge(lot.birthDate, todayKey);
-    if (age.status === "valid" && age.days <= 30) return { status: "valid", feedType: "Démarrage", reason: "âge inférieur ou égal à 30 jours" };
-    return { status: "valid", feedType: "Croissance", reason: age.status === "valid" ? "âge supérieur à 30 jours" : "lot de vente — âge non renseigné" };
+    if (age.status === "valid") return age.days <= 30
+      ? { status: "valid", feedType: "Démarrage", reason: "âge inférieur ou égal à 30 jours" }
+      : { status: "valid", feedType: "Croissance", reason: "âge supérieur à 30 jours" };
+    if (role === "poussins") return { status: "valid", feedType: "Démarrage", reason: "lot de poussins — date d’éclosion à renseigner" };
+    return { status: "valid", feedType: "Croissance", reason: "lot de vente — âge non renseigné" };
   }
   function findFeedForLot(lot, feeds, todayKey) {
     const recommendation = recommendedFeedType(lot, todayKey);
