@@ -8,6 +8,13 @@ test("calculates exact age in days and weeks plus remaining days", () => {
   assert.deepEqual(core.calculateAge("2026-01-01", "2026-01-10"), { status: "valid", days: 9, weeks: 1, remainingDays: 2 });
   assert.deepEqual(core.calculateAge("2026-12-02", "2026-12-02"), { status: "valid", days: 0, weeks: 0, remainingDays: 0 });
 });
+test("shifts date keys by calendar days for the seven-day egg window", () => {
+  assert.equal(core.addDaysToDateKey("2026-12-02", -6), "2026-11-26");
+  assert.equal(core.addDaysToDateKey("2027-01-01", -1), "2026-12-31");
+  assert.equal(core.addDaysToDateKey("2026-03-30", -2), "2026-03-28");
+  assert.equal(core.addDaysToDateKey("invalid", -1), "");
+  assert.equal(core.addDaysToDateKey("2026-12-02", 1.5), "");
+});
 test("recalculates age when the reference date changes", () => {
   assert.equal(core.calculateAge("2026-12-01", "2026-12-02").days, 1);
   assert.equal(core.calculateAge("2026-12-01", "2026-12-03").days, 2);
