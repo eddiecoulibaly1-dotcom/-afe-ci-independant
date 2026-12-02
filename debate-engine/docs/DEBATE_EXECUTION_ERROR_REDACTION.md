@@ -13,3 +13,7 @@ Durable step failures and Supabase persistence exceptions must not store raw ups
 ## Verification
 
 `execution-errors.test.ts` covers classification, unknown-code fallback, safe message generation, persistence error sanitization and server/store wiring. No migration or live provider call is required.
+
+## Auth proxy response contract
+
+Non-success Supabase Auth responses are mapped to fixed status-based error codes and French-safe messages. Raw upstream Auth error JSON is never returned to the browser. Successful Auth payloads are passed through unchanged because the client requires the session tokens. Malformed successful responses are converted to a generic 502 response. Network failures log only a bounded code.
