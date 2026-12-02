@@ -1,10 +1,12 @@
+import { canManageWorkspaceRole, type WorkspaceRole } from "./workspace-store.js";
 import { createHash, randomBytes } from "node:crypto";
 
 function config(){const url=process.env.SUPABASE_URL?.replace(/\/$/,"");const key=process.env.SUPABASE_SECRET_KEY??process.env.SUPABASE_SERVICE_ROLE_KEY;if(!url||!key)throw new Error("Supabase persistence is not configured");return{url,key};}
 async function rest<T>(path:string,init:RequestInit={}):Promise<T>{const c=config();const r=await fetch(`${c.url}/rest/v1/${path}`,{...init,headers:{apikey:c.key,Authorization:`Bearer ${c.key}`,"Content-Type":"application/json",...(init.headers??{})}});const t=await r.text();if(!r.ok)throw new Error(`Supabase ${r.status}: ${t}`);return t?JSON.parse(t) as T:undefined as T;}
 async function authUsers(){const c=config();const r=await fetch(`${c.url}/auth/v1/admin/users?page=1&per_page=1000`,{headers:{apikey:c.key,Authorization:`Bearer ${c.key}`}});const t=await r.text();if(!r.ok)throw new Error(`Supabase Auth ${r.status}: ${t}`);return(JSON.parse(t||"{}").users??[]) as Array<{id:string;email?:string}>;}
 
-export async function inviteWorkspaceUser(workspaceId:string,actorId:string,email:string,role:"admin"|"editor"|"viewer"){
+export async function inviteWorkspaceUser(workspaceId:string,actorId:string,actorRole:WorkspaceRole,email:string,role:"admin"|"editor"|"viewer"){
+  if(!canManageWorkspaceRole(actorRole,role,role)) throw new Error("Droits insuffisants pour attribuer ce rôle.");
   const users=await authUsers(); const existing=users.find(u=>u.email?.toLowerCase()===email.trim().toLowerCase());
   if(existing){await audit(actorId,"workspace.invite.existing","workspace",workspaceId,{email:email.trim(),role});return {status:"existing",userId:existing.id,email:existing.email,role};}
   const c=config();
