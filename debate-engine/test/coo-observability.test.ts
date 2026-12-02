@@ -27,6 +27,29 @@ test("uses the first valid correlation header value and drops invalid workspace 
   assert.ok(context.startedAt >= before && context.startedAt <= after);
 });
 
+test("rejects non-numeric, fractional, negative and future start timestamps", () => {
+  const invalidValues: unknown[] = [null, "1000", true, Number.NaN, Number.POSITIVE_INFINITY, -1, 1000.5, Date.now() + 1];
+  for (const value of invalidValues) {
+    const before = Date.now();
+    const context = createCooRuntimeContext({ startedAt: value as number });
+    const after = Date.now();
+    assert.ok(context.startedAt >= before && context.startedAt <= after, `invalid timestamp ${String(value)} must use server time`);
+  }
+});
+
+test("rejects identifiers with boundary whitespace instead of silently normalizing them", () => {
+  const context = createCooRuntimeContext({
+    requestId: " correlation-123456 ",
+    workspaceId: " workspace-12345678 "
+  });
+  assert.match(context.correlationId, /^[0-9a-f-]{36}$/i);
+  assert.equal("workspaceId" in context, false);
+  const event = buildCooRuntimeEvent("coo.http.request.finished", createCooRuntimeContext({ requestId: "correlation-123456" }), {
+    missionId: " mission-12345678 "
+  });
+  assert.equal("missionId" in event, false);
+});
+
 test("structured runtime events allow bounded operational fields only", () => {
   const context = createCooRuntimeContext({ requestId: "correlation-123456", workspaceId: "workspace-12345678" });
   const event = buildCooRuntimeEvent("coo.http.request.finished", context, {
