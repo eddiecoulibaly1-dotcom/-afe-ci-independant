@@ -100,3 +100,28 @@ test("cashflow forecast includes partial-sale receivables and only dated sale re
   assert.equal(result.projectedReceipts, 10000);
   assert.equal(result.projectedNet, 25000);
 });
+test("prototype-like species and cost labels remain safe own properties", () => {
+  const dashboard = core.calculateFarmDashboard({
+    lots: [
+      { species: "__proto__", current: 4 },
+      { species: "constructor", current: 5 },
+      { species: "toString", current: 6 }
+    ]
+  }, "2026-12-02");
+  assert.equal(Object.getPrototypeOf(dashboard.bySpecies), Object.prototype);
+  assert.equal(Object.hasOwn(dashboard.bySpecies, "__proto__"), true);
+  assert.equal(dashboard.bySpecies["__proto__"], 4);
+  assert.equal(dashboard.bySpecies.constructor, 5);
+  assert.equal(dashboard.bySpecies.toString, 6);
+
+  const costs = core.calculateLotUnitCost([
+    { category: "__proto__", amount: 120 },
+    { category: "constructor", amount: 80 }
+  ], 2);
+  assert.equal(Object.getPrototypeOf(costs.categories), Object.prototype);
+  assert.equal(Object.hasOwn(costs.categories, "__proto__"), true);
+  assert.equal(costs.categories["__proto__"], 120);
+  assert.equal(costs.categories.constructor, 80);
+  assert.equal(costs.totalCost, 200);
+  assert.equal(Object.prototype.polluted, undefined);
+});
