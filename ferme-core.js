@@ -4,9 +4,9 @@
   if (root) root.AfeCiFarmCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
-  const SCHEMA_VERSION = 4;
+  const SCHEMA_VERSION = 5;
   const DAY_MS = 86400000;
-  const COLLECTIONS = ["products", "orders", "lots", "feeds", "health", "finance", "consumptions", "feedReceipts", "eggs"];
+  const COLLECTIONS = ["products", "orders", "lots", "feeds", "health", "finance", "consumptions", "feedReceipts", "eggs", "customers", "reminders"];
   function parseDateKey(value) {
     if (typeof value !== "string") return null;
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
