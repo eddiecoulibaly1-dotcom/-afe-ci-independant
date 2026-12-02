@@ -29,7 +29,7 @@ test("event persistence uses a unique-key upsert and keeps a legacy fallback", (
   assert.ok(store.includes("debate_events?on_conflict=idempotency_key"));
   assert.ok(store.includes("debateEventIdempotencyKey(debate.id,roundId,event.event_type,event.actor)"));
   assert.ok(store.includes("isMissingDebateEventIdempotencyColumn(error)"));
-  assert.ok(store.includes("existingTypes.has(event.event_type+":"+event.actor)"));
+  assert.ok(store.includes('existingTypes.has(event.event_type+":"+event.actor)'));
 });
 
 test("debate event idempotency migration is additive and reversible", () => {
