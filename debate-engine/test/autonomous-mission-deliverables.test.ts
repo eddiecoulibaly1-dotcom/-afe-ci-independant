@@ -39,7 +39,7 @@ test("incomplete or blocked COO tasks cannot be silently marked as completed", a
   const migration = await readFile(migrationUrl, "utf8");
   const idempotency = await readFile(new URL("../src/coo-idempotency.ts", import.meta.url), "utf8");
   assert.match(idempotency, /Le résultat de mission ne couvre pas toutes les tâches COO attendues/);
-  assert.match(source, /validateCooTaskResultCoverage/);
+  assert.match(source, /validateCooTaskResultPreflight/);
   assert.match(source, /rpc\/apply_coo_task_results_atomic/);
   assert.match(migration, /status='paused'/);
   assert.match(migration, /coo\.tasks\.incomplete/);
