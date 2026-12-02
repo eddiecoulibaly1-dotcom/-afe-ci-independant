@@ -11,9 +11,18 @@ function retryAfterFrom(error: unknown): number | undefined {
 export function classifyRetryFailure(error: unknown): RetryFailureClassification {
   const message = error instanceof Error ? error.message : String(error ?? "");
   const lower = message.toLowerCase();
+  const retryAfterSeconds = retryAfterFrom(error);
+  // The worker adapter emits fixed sentinels instead of raw transport exceptions.
+  // Preserve their operational meaning without persisting provider response text.
+  if (/\bWORKER_NETWORK_TRANSIENT\b|\bWORKER_RESPONSE_READ_FAILED\b/i.test(message)) {
+    return { retryable: true, code: "NETWORK_TRANSIENT", reason: "Worker transport failure.", retryAfterSeconds };
+  }
+  if (/\bWORKER_INVALID_JSON_RESPONSE\b/i.test(message)) {
+    return { retryable: true, code: "REMOTE_SERVER_ERROR", reason: "Invalid upstream response.", retryAfterSeconds };
+  }
   const statusMatch = message.match(/(?:supabase|http|status|provider)[^\d]*(\d{3})/i) ?? message.match(/\b(\d{3})\b/);
   const status = statusMatch ? Number(statusMatch[1]) : undefined;
-  const retryAfterSeconds = retryAfterFrom(error);
+
   if (status === 408 || status === 425 || status === 429 || (status !== undefined && status >= 500 && status <= 599)) {
     return { retryable: true, code: status === 429 ? "RATE_LIMITED" : status === 408 || status === 425 ? "REQUEST_TIMEOUT" : "REMOTE_SERVER_ERROR", reason: "Transient HTTP/provider failure.", retryAfterSeconds };
   }

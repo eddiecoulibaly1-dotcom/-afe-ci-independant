@@ -10,6 +10,17 @@ test("E13.3 classifies timeout/network and rate limits as retryable with typed c
   assert.equal(classifyRetryFailure(new Error("Supabase 429: rate limit")).code, "RATE_LIMITED");
 });
 
+test("E14.77 classifies fixed worker transport sentinels without losing retry metadata", () => {
+  const network = classifyRetryFailure(new Error("WORKER_NETWORK_TRANSIENT retry-after: 45"));
+  assert.equal(network.retryable, true);
+  assert.equal(network.code, "NETWORK_TRANSIENT");
+  assert.equal(network.retryAfterSeconds, 45);
+  assert.equal(classifyRetryFailure(new Error("WORKER_RESPONSE_READ_FAILED")).code, "NETWORK_TRANSIENT");
+  const invalidPayload = classifyRetryFailure(new Error("WORKER_INVALID_JSON_RESPONSE"));
+  assert.equal(invalidPayload.retryable, true);
+  assert.equal(invalidPayload.code, "REMOTE_SERVER_ERROR");
+});
+
 test("E13.3 rejects permanent 4xx and validation/configuration errors from retry loops", () => {
   assert.equal(classifyRetryFailure(new Error("Supabase 401: Unauthorized")).retryable, false);
   assert.equal(classifyRetryFailure(new Error("Supabase 404: not found")).retryable, false);
