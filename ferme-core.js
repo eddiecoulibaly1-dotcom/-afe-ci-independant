@@ -375,7 +375,7 @@
     const elapsed = parseDateKey(last.date).dayNumber - parseDateKey(first.date).dayNumber;
     const gain = Number(last.weightKg) - Number(first.weightKg);
     const target = Number(targetWeight);
-    return { status: "valid", latestWeightKg: Number(last.weightKg), firstWeightKg: Number(first.weightKg), averageDailyGainKg: elapsed > 0 ? gain / elapsed : null, targetWeightKg: Number.isFinite(target) && target > 0 ? target : null, targetGapKg: Number.isFinite(target) && target > 0 ? target - Number(last.weightKg) : null, daysBetween: elapsed, records: records.length };
+    return { status: "valid", latestWeightKg: Number(last.weightKg), firstWeightKg: Number(first.weightKg), averageDailyGainKg: elapsed > 0 ? Math.round((gain / elapsed + Number.EPSILON) * 1000) / 1000 : null, targetWeightKg: Number.isFinite(target) && target > 0 ? target : null, targetGapKg: Number.isFinite(target) && target > 0 ? target - Number(last.weightKg) : null, daysBetween: elapsed, records: records.length };
   }
   function forecastCashflow(finance, orders, days, todayKey) {
     const reference = parseDateKey(todayKey || localDateKey());
@@ -383,15 +383,41 @@
     const horizon = days === undefined ? 30 : days;
     if (!Number.isSafeInteger(horizon) || horizon < 1 || horizon > 365) return { status: "invalid_horizon" };
     const entries = Array.isArray(finance) ? finance : [];
-    const income = sumAmounts(entries, item => item.type === "Recette");
-    const expenses = sumAmounts(entries, item => item.type === "Dépense");
-    const receivables = (Array.isArray(orders) ? orders : []).reduce((sum, order) => {
-      const due = Number(order && order.balanceDue);
-      return sum + (Number.isFinite(due) && due > 0 && !["Annulée", "Livrée"].includes(order.status) ? due : 0);
+    const isRecorded = function (item) {
+      const date = parseDateKey(item && item.date);
+      // Legacy undated entries remain part of the recorded ledger; future-dated
+      // expenses are forecasts and must not reduce the actual cash position.
+      return !date || date.dayNumber <= reference.dayNumber;
+    };
+    const income = sumAmounts(entries, item => item.type === "Recette" && isRecorded(item));
+    const expenses = sumAmounts(entries, item => item.type === "Dépense" && isRecorded(item));
+    const openOrders = (Array.isArray(orders) ? orders : []).filter(order =>
+      order && !["Annulée", "Livrée"].includes(order.status)
+    );
+    const receivables = openOrders.reduce((sum, order) => {
+      const due = Number(order.balanceDue);
+      return sum + (Number.isFinite(due) && due > 0 ? due : 0);
     }, 0);
-    const datedExpenses = entries.filter(item => item && item.type === "Dépense" && parseDateKey(item.date) && parseDateKey(item.date).dayNumber >= reference.dayNumber && parseDateKey(item.date).dayNumber <= reference.dayNumber + horizon).reduce((sum,item)=>sum + Math.max(0,Number(item.amount)||0),0);
-    const projectedReceipts = (Array.isArray(orders) ? orders : []).filter(order => order && order.expectedPaymentDate && parseDateKey(order.expectedPaymentDate) && parseDateKey(order.expectedPaymentDate).dayNumber <= reference.dayNumber + horizon).reduce((sum,order)=>sum + Math.max(0,Number(order.balanceDue)||0),0);
-    return { status: "valid", horizonDays: horizon, recordedIncome: income, recordedExpenses: expenses, recordedNet: income - expenses, receivables, projectedReceipts, plannedExpenses: datedExpenses, projectedNet: income - expenses + projectedReceipts - datedExpenses };
+    const datedExpenses = entries.filter(item => {
+      if (!item || item.type !== "Dépense") return false;
+      const date = parseDateKey(item.date);
+      return date && date.dayNumber > reference.dayNumber && date.dayNumber <= reference.dayNumber + horizon;
+    }).reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
+    const projectedReceipts = openOrders.filter(order => {
+      const date = parseDateKey(order.expectedPaymentDate);
+      return date && date.dayNumber >= reference.dayNumber && date.dayNumber <= reference.dayNumber + horizon;
+    }).reduce((sum, order) => sum + Math.max(0, Number(order.balanceDue) || 0), 0);
+    return {
+      status: "valid",
+      horizonDays: horizon,
+      recordedIncome: income,
+      recordedExpenses: expenses,
+      recordedNet: income - expenses,
+      receivables,
+      projectedReceipts,
+      plannedExpenses: datedExpenses,
+      projectedNet: income - expenses + projectedReceipts - datedExpenses
+    };
   }
   return { SCHEMA_VERSION, calculateFarmDashboard, forecastLotReadiness, listHealthSchedule, calculateLotUnitCost, calculateGrowthMetrics, forecastCashflow, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });
