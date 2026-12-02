@@ -46,8 +46,13 @@ export type MissionReviewReport = {
  * persist this report under a distinct reviewer identity and let the COO decide.
  */
 export function reviewMissionEvidence(input: MissionReviewInput, now = new Date()): MissionReviewReport {
-  if (!input.workspaceId || !input.missionId) throw new Error("Workspace and mission scope are required.");
-  if (!input.submittingAgentId || !input.reviewerAgentId || input.submittingAgentId === input.reviewerAgentId) {
+  if (typeof input.workspaceId !== "string" || !input.workspaceId.trim() ||
+      typeof input.missionId !== "string" || !input.missionId.trim()) {
+    throw new Error("Workspace and mission scope are required.");
+  }
+  const submittingAgentId = typeof input.submittingAgentId === "string" ? input.submittingAgentId.trim() : "";
+  const reviewerAgentId = typeof input.reviewerAgentId === "string" ? input.reviewerAgentId.trim() : "";
+  if (!submittingAgentId || !reviewerAgentId || submittingAgentId === reviewerAgentId) {
     throw new Error("The reviewer must be distinct from the submitting agent.");
   }
   const findings: MissionReviewFinding[] = [];
@@ -124,7 +129,7 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
     if (task.status === "done" && (task.progressPercent !== 100 || typeof task.deliverable !== "string" || task.deliverable.trim().length < 20)) {
       findings.push({ code: "TASK_COMPLETION_UNPROVEN", severity: "blocking", message: "A completed task needs 100% progress and a concrete deliverable.", taskId });
     }
-    if (task.status === "blocked" && !task.blockedReason?.trim()) {
+    if (task.status === "blocked" && (typeof task.blockedReason !== "string" || !task.blockedReason.trim())) {
       findings.push({ code: "BLOCK_REASON_MISSING", severity: "major", message: "A blocked task must explain the blocker.", taskId });
     }
     if (task.status !== "done") {
@@ -145,10 +150,10 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
     ? "rejected"
     : findings.length > 0 ? "revision_required" : "accepted";
   return {
-    workspaceId: input.workspaceId,
-    missionId: input.missionId,
-    submittingAgentId: input.submittingAgentId,
-    reviewerAgentId: input.reviewerAgentId,
+    workspaceId: input.workspaceId.trim(),
+    missionId: input.missionId.trim(),
+    submittingAgentId,
+    reviewerAgentId,
     verdict,
     findings,
     reviewedAt: now.toISOString(),
