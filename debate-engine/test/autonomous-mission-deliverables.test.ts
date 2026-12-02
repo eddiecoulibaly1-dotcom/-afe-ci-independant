@@ -37,7 +37,9 @@ test("incomplete or blocked COO tasks cannot be silently marked as completed", a
   const source = await readFile(workerUrl, "utf8");
   const migrationUrl = new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url);
   const migration = await readFile(migrationUrl, "utf8");
-  assert.match(source, /Le résultat de mission ne couvre pas toutes les tâches COO attendues/);
+  const idempotency = await readFile(new URL("../src/coo-idempotency.ts", import.meta.url), "utf8");
+  assert.match(idempotency, /Le résultat de mission ne couvre pas toutes les tâches COO attendues/);
+  assert.match(source, /validateCooTaskResultCoverage/);
   assert.match(source, /rpc\/apply_coo_task_results_atomic/);
   assert.match(migration, /status='paused'/);
   assert.match(migration, /coo\.tasks\.incomplete/);
