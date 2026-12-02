@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { canPerformIndependentCooReview, resolveCooWorkspaceRole } from "../src/coo-permissions.js";
+import { canPerformIndependentCooReview, canUseIndependentCooReviewerAgent, resolveCooWorkspaceRole } from "../src/coo-permissions.js";
 import { validateExpectedCooTaskIds } from "../src/coo-idempotency.js";
 
 const platform = readFileSync(fileURLToPath(new URL("../src/coo-platform.ts", import.meta.url)), "utf8");
@@ -15,6 +15,17 @@ test("COO platform access derives owner exclusively from the workspace owner ID"
 test("forged membership owner role is rejected by the COO platform policy", () => {
   assert.equal(resolveCooWorkspaceRole("real-owner", "member", "owner"), null);
   assert.equal(resolveCooWorkspaceRole("real-owner", "real-owner", "viewer"), "owner");
+});
+
+test("COO reviewer agent must be distinct from the mission agent and every task executor", () => {
+  assert.equal(canUseIndependentCooReviewerAgent("reviewer-agent", "mission-agent", ["task-agent", null]), true);
+  assert.equal(canUseIndependentCooReviewerAgent("mission-agent", "mission-agent", ["task-agent"]), false);
+  assert.equal(canUseIndependentCooReviewerAgent("task-agent", "mission-agent", ["other-agent", "task-agent"]), false);
+  assert.equal(canUseIndependentCooReviewerAgent("reviewer-agent", null, []), false);
+  assert.equal(canUseIndependentCooReviewerAgent(" ", "mission-agent", []), false);
+  const compact = platform.replace(/\\s+/g, "");
+  assert.ok(compact.includes("select=id,status,assigned_user_id,assigned_agent_id"));
+  assert.ok(compact.includes("canUseIndependentCooReviewerAgent(independentReviewerAgentId,mission.agent_id,taskExecutorAgentIds)"));
 });
 
 test("COO closure reviewer must be independent from author, operational owner, executors and prior decision maker", () => {
