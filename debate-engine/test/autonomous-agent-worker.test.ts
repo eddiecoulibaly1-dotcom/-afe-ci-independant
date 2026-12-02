@@ -50,3 +50,15 @@ test("COO task results are synchronized through one lease-fenced atomic RPC", as
  assert.match(worker,/p_lease_token:claim\.lease_token/);
  assert.doesNotMatch(worker,/afe_operational_tasks\?id=eq\./);
 });
+
+
+test("worker failure diagnostics never persist or return raw provider error text", () => {
+  assert.match(worker, /const safeCode=safeCooFailureCode\(classification\.code\)/);
+  assert.match(worker, /const message=safeCooFailureMessage\(safeCode\)/);
+  assert.match(worker, /error_message:extra\.errorCode\?safeCooFailureMessage\(extra\.errorCode\):null/);
+  assert.match(worker, /failure_code:safeCode/);
+  assert.match(worker, /failureCode:safeCode/);
+  assert.match(worker, /error:safeMessage,code:safeCode/);
+  assert.doesNotMatch(worker, /error:error instanceof Error\?error\.message/);
+  assert.doesNotMatch(worker, /error_message:extra\.error\?/);
+});
