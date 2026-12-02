@@ -32,7 +32,16 @@ function impactForClaim(claim: Claim, confidenceValid: boolean): EvidenceImpact 
 }
 
 export function auditClaims(claims: Claim[]): EvidenceAudit {
-  const records: EvidenceRecord[] = claims.map((claim) => {
+  const sourceClaims = Array.isArray(claims) ? claims : [];
+  const claimIdCounts = new Map<string, number>();
+  sourceClaims.forEach(claim => {
+    const id = claim && typeof claim.id === "string" ? claim.id.trim() : "";
+    if (id) claimIdCounts.set(id, (claimIdCounts.get(id) ?? 0) + 1);
+  });
+  const records: EvidenceRecord[] = sourceClaims.map((claim) => {
+    const rawClaimId: unknown = claim && claim.id;
+    const claimId = typeof rawClaimId === "string" ? rawClaimId.trim() : "";
+    const invalidIdentity = !claimId || (claimIdCounts.get(claimId) ?? 0) > 1;
     const rawRefs: unknown = claim.evidenceRefs;
     const refs = Array.isArray(rawRefs)
       ? [...new Set(rawRefs
@@ -44,11 +53,25 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     const confidenceValid = typeof rawConfidence === "number" &&
       Number.isFinite(rawConfidence) && rawConfidence >= 0 && rawConfidence <= 1;
     const confidence = confidenceValid ? rawConfidence as number : 0;
-    const impact = impactForClaim(claim, confidenceValid);
+    const impact = invalidIdentity ? "high" : impactForClaim(claim, confidenceValid);
+
+    if (invalidIdentity) {
+      return {
+        claimId,
+        classification: claim.type,
+        status: "unsupported",
+        evidenceRefs: refs,
+        rationale: claimId
+          ? "Identifiant d’affirmation dupliqué : chaque affirmation doit avoir un identifiant unique."
+          : "Identifiant d’affirmation manquant ou vide : une identité stable est nécessaire à l’audit.",
+        confidence: 0,
+        impact: "high"
+      };
+    }
 
     if (claim.type === "opinion" || !claim.evidenceRequired) {
       return {
-        claimId: claim.id,
+        claimId,
         classification: claim.type,
         status: "not_required",
         evidenceRefs: refs,
@@ -60,7 +83,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
 
     if (!confidenceValid) {
       return {
-        claimId: claim.id,
+        claimId,
         classification: claim.type,
         status: "unsupported",
         evidenceRefs: refs,
@@ -72,7 +95,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
 
     if (refs.length === 0) {
       return {
-        claimId: claim.id,
+        claimId,
         classification: claim.type,
         status: "unsupported",
         evidenceRefs: [],
@@ -83,7 +106,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     }
 
     return {
-      claimId: claim.id,
+      claimId,
       classification: claim.type,
       status: "supported",
       evidenceRefs: refs,
@@ -107,6 +130,10 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     unsupportedHighImpactClaims: [...new Set(unsupportedHighImpactClaims)],
     confidence,
     blocking: unsupportedCriticalClaims.length > 0 || unsupportedHighImpactClaims.length > 0,
-    nextTests: unsupported.map((record) => `Obtenir ou vérifier une preuve pour l'affirmation ${record.claimId}.`)
+    nextTests: unsupported.map((record) =>
+      record.rationale.startsWith("Identifiant d’affirmation")
+        ? "Corriger l’identifiant de l’affirmation " + (record.claimId || "(vide)") + " avant l’audit."
+        : "Obtenir ou vérifier une preuve pour l’affirmation " + record.claimId + "."
+    )
   };
 }
