@@ -7,7 +7,7 @@ import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyK
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
-import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
+import { validateExpectedCooTaskIds, validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { detectStaleCooWorkerHeartbeat } from "./coo-worker-heartbeat.js";
 import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
@@ -1422,7 +1422,9 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           if (!independentReviewerAgentId || independentReviewerAgentId === mission.agent_id) throw fail("Clôture refusée : le contrôle doit provenir d’un agent distinct de l’exécutant de la mission.", 409);
           if (operationalTasks.some((task: any) => task.status !== "done")) throw fail("Clôture refusée : une ou plusieurs tâches opérationnelles ne sont pas au statut terminé.", 409);
           const expected = Array.isArray(mission.input_context?.cooTasks) ? mission.input_context.cooTasks : [];
-          const expectedIds = new Set(expected.map((t: any) => String(t.id)));
+          let expectedIds: Set<string>;
+          try { expectedIds = new Set(validateExpectedCooTaskIds(expected)); }
+          catch { throw fail("Clôture refusée : la liste des tâches attendues est vide, invalide ou contient des doublons.", 409); }
           const completed = taskResults.filter((t: any) => t.status === "done" && Number(t.progressPercent) === 100 && clean(t.deliverable, 4000).length >= 20);
           if (expectedIds.size !== completed.length || [...expectedIds].some(id => !completed.some((t: any) => String(t.taskId) === id))) throw fail("Clôture refusée : toutes les tâches attendues doivent être terminées à 100 % avec un livrable concret.", 409);
           if (!Array.isArray(result.deliverables) || result.deliverables.length < 1) throw fail("Clôture refusée : aucun livrable de mission n'est enregistré.", 409);
