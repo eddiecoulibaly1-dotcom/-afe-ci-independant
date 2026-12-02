@@ -33,3 +33,10 @@ test("COO maturity and dependency APIs also use the authoritative workspace owne
   assert.match(dependencies, /resolveCooWorkspaceRole\(workspace\.owner_id, user\.id, rows\[0\]\?\.role\)/);
   assert.doesNotMatch(dependencies, /rows\[0\]\?\.role as Role/);
 });
+
+test("COO maturity and dependency persistence failures never expose raw response bodies", () => {
+  assert.match(maturity, /COO_MATURITY_PERSISTENCE_FAILED/);
+  assert.doesNotMatch(maturity, /raw\.slice\(0,250\)/);
+  assert.match(dependencies, /COO_DEPENDENCY_PERSISTENCE_FAILED/);
+  assert.doesNotMatch(dependencies, /raw\.slice\(0,500\)/);
+});
