@@ -13,6 +13,7 @@ import { LAB_HTML, LAB_MANIFEST, LAB_SW, LAB_ICON } from "./lab-v106.js";
 import { authenticateRequest, publicAuthConfig } from "./auth.js";
 import { addWorkspaceMember, createWorkspace, getMe, getWorkspace, listDebateShares, listWorkspaces, removeDebateShare, removeWorkspaceMember, setDebateWorkspace, shareDebate, updateProfile, updateWorkspaceMember } from "./workspace-store.js";
 import { inviteWorkspaceUser, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, listAudit, createShareLink, listShareLinks, revokeShareLink, resolveShareLink, getSharedDebate } from "./v1-store.js";
+import { classifyDebateFailure, safeDebateFailureMessage } from "./execution-errors.js";
 import type { DebateConfig, Provider } from "./types.js";
 const VERSION="1.1.2",port=Number(process.env.PORT??8787);
 const json=(v:unknown)=>JSON.stringify(v,null,2);
@@ -51,7 +52,7 @@ else if(input.action==="refresh"){if(!input.refresh_token){send(res,400,{error:"
 else if(input.action==="logout"){if(!input.access_token){send(res,400,{error:"Session requise."});return;}endpoint="/auth/v1/logout";headers.Authorization="Bearer "+input.access_token;}
 else{send(res,400,{error:"Action d'authentification invalide."});return;}
 try{const upstream=await fetch(a.url+endpoint,{method:"POST",headers,body:input.action==="logout"?undefined:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});const raw=await upstream.text();let result:unknown={};try{result=JSON.parse(raw||"{}")}catch{result={error:"Réponse Auth Supabase illisible."}}send(res,upstream.status,result);}
-catch(e){console.error("[afe-ci-auth-proxy] Supabase Auth request failed",e);send(res,502,{error:"Le serveur AFE-CI n'arrive pas à joindre le service Auth Supabase."});}
+catch{console.error("[afe-ci-auth-proxy] Supabase Auth request failed",{code:"AUTH_UPSTREAM_UNAVAILABLE"});send(res,502,{error:"Le serveur AFE-CI n'arrive pas à joindre le service Auth Supabase."});}
 return;
 }
 const user=await authenticateRequest(req);if(!user){send(res,401,{error:"Authentication required"});return;}
@@ -135,15 +136,15 @@ if(advanceMatch&&req.method==="POST"){
    const latest=await listDebateExecutionSteps(id);
    send(res,200,{debate:next,complete:next.status!=="running",steps:latest});
  }catch(error){
-   const message=error instanceof Error?error.message:String(error);
-   await failDebateExecutionStep(claimed.id,claimed.claim_token!,/timeout|temporar|429|503/i.test(message)?"TRANSIENT_AGENT_ERROR":"AGENT_STEP_FAILED",message.slice(0,1000));
-   send(res,503,{error:"Cette étape n’a pas abouti. Le journal a conservé l’échec ; une nouvelle tentative pourra reprendre à cette étape.",code:"AGENT_STEP_FAILED",step:{round,role}});
+   const failureCode=classifyDebateFailure(error);
+   await failDebateExecutionStep(claimed.id,claimed.claim_token!,failureCode,safeDebateFailureMessage(failureCode));
+   send(res,503,{error:"Cette étape n’a pas abouti. Le journal a conservé un diagnostic expurgé ; une nouvelle tentative pourra reprendre à cette étape.",code:failureCode,step:{round,role}});
  }
  return;
 }
 if(req.method!=="POST"||(path!=="/debates/run"&&path!=="/api/debates/run")){send(res,404,{error:"Not found"});return;}
 const input=await body(req) as {question?:string;context?:string;workspaceId?:string|null;config?:Partial<DebateConfig>};if(!input.question?.trim()){send(res,400,{error:"question is required"});return;}if(!supabasePersistenceEnabled()){send(res,503,{error:"Le lancement progressif nécessite Supabase durablement configuré."});return;}await assertSupabaseSchemaReady();if(input.workspaceId){const workspace=await getWorkspace(input.workspaceId,user.id);if(!workspace||!["owner","admin","editor"].includes(workspace.role)){send(res,403,{error:"Tu ne disposes pas des droits nécessaires dans cet espace de travail."});return;}}const base=config();const cfg:DebateConfig={...base,...(input.config??{}),architect:{...base.architect,...(input.config?.architect??{})},redTeam:{...base.redTeam,...(input.config?.redTeam??{})},judge:{...base.judge,...(input.config?.judge??{})}};const created={id:randomUUID(),userId:user.id,workspaceId:input.workspaceId??null,question:input.question.trim(),context:input.context?.trim()??"",status:"running" as const,rounds:[],config:cfg};await saveDebate(created);send(res,202,{debate:created,complete:false,accepted:true});
-}catch(e){const msg=e instanceof Error?e.message:String(e);console.error("[afe-ci-debate-engine] request failed",e);const providerUnavailable=/DEBATE_PROVIDER_CHAIN_FAILED|_AGENT_FAILED|OPENAI_CONFIG_ERROR|GEMINI_CONFIG_ERROR|_AUTH_ERROR|_PROVIDER_ERROR|_EMPTY_RESPONSE/i.test(msg);const status=/too large/i.test(msg)?413:providerUnavailable?503:/required|invalid|insufficient|refus|not found|introuvable/i.test(msg)?400:500;send(res,status,{error:status===503?"Le service d’intelligence artificielle est indisponible : aucun agent n’a pu terminer son analyse. Réessaie après vérification des fournisseurs configurés.":status===500?"Erreur interne du serveur. Consultez les journaux du déploiement.":msg,code:status===503?"AI_PROVIDER_UNAVAILABLE":undefined});}}
+}catch(e){const msg=e instanceof Error?e.message:String(e);const failureCode=classifyDebateFailure(e);console.error("[afe-ci-debate-engine] request failed",{failureCode});const providerUnavailable=failureCode==="AI_PROVIDER_UNAVAILABLE";const status=/too large/i.test(msg)?413:providerUnavailable?503:/required|invalid|insufficient|refus|not found|introuvable/i.test(msg)?400:500;send(res,status,{error:status===503?"Le service d’intelligence artificielle est indisponible : aucun agent n’a pu terminer son analyse. Réessaie après vérification des fournisseurs configurés.":status===500?"Erreur interne du serveur. Consultez les journaux du déploiement.":msg,code:status===503?"AI_PROVIDER_UNAVAILABLE":undefined});}}
 
 export default handler;
 
