@@ -499,3 +499,19 @@ test("health register captures building, poultry type, application, vaccines and
   assert.match(html, /disease:v\.disease/);
   assert.match(html, /h\.building\?'Bâtiment '/);
 });
+
+test("schema v5 initializes client contacts and commercial reminders without losing existing data", () => {
+  const migrated = core.migrateFarmData({ schemaVersion: 4, orders: [{ id: "o1", customer: "Awa" }], lots: [{ id: "l1", birthDate: "2026-09-01" }] });
+  assert.equal(migrated.schemaVersion, 5);
+  assert.deepEqual(migrated.customers, []);
+  assert.deepEqual(migrated.reminders, []);
+  assert.equal(migrated.orders[0].customer, "Awa");
+  assert.equal(migrated.lots[0].birthDate, "2026-09-01");
+});
+test("client directory, WhatsApp contact and lot-based reminder planning are available", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  for (const token of ["id=\"clients\"", "Nom complet", "Téléphone / WhatsApp", "Ville / quartier", "Produits recherchés", "Écrire sur WhatsApp", "Planifier une relance", "data-reminder-done", "Contacté", "saleAgeDays", "leadDays", "readyDate", "contactDate"]) assert.ok(html.includes(token), "missing feature: " + token);
+  assert.match(html, /db\.customers\.unshift/);
+  assert.match(html, /db\.reminders\.unshift/);
+  assert.match(html, /r\.status!=='Contacté'/);
+});
