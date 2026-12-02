@@ -80,7 +80,7 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
     findings.push({ code: "OBJECTIVE_INVALID", severity: "blocking", message: "The mission objective must be a string." });
   }
   const objective = typeof rawObjective === "string" ? rawObjective : "";
-  const objectiveTerms = objective.toLocaleLowerCase().match(/[\\p{L}\\p{N}]{4,}/gu) ?? [];
+  const objectiveTerms = objective.toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
   const meaningfulTerms = [...new Set(objectiveTerms)].filter(term => !["pour","avec","dans","cette","cela","être","avoir","leur","plus","moins","afin","faire"].includes(term));
   const matchedTerms = meaningfulTerms.filter(term => combinedEvidence.includes(term));
   const rawAcceptanceCriteria: unknown = input.acceptanceCriteria;
