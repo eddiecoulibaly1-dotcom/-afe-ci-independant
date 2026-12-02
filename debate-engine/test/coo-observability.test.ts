@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCooRuntimeEvent, createCooRuntimeContext, logCooRuntimeEvent } from "../src/coo-observability.js";
+import { buildCooRuntimeEvent, createCooRuntimeContext, logCooRuntimeEvent, safeCooFailureMessage } from "../src/coo-observability.js";
 
 test("uses a valid request correlation ID and keeps workspace context", () => {
   const context = createCooRuntimeContext({ requestId: "request-20261201-abc123", workspaceId: "workspace-12345678", startedAt: 1000 });
@@ -137,4 +137,12 @@ test("worker awaiting COO validation is logged as a distinct safe outcome", () =
   });
   assert.equal(event.awaitingCooValidation, true);
   assert.equal(event.outcome, "awaiting_validation");
+});
+
+
+test("worker failure messages expose only allowlisted classification codes", () => {
+  assert.equal(safeCooFailureMessage("RATE_LIMITED"), "Worker execution failed (RATE_LIMITED).");
+  const unsafe = safeCooFailureMessage("Bearer SECRET_PROVIDER_KEY");
+  assert.equal(unsafe, "Worker execution failed (COO_REQUEST_FAILED).");
+  assert.equal(unsafe.includes("SECRET_PROVIDER_KEY"), false);
 });
