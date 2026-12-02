@@ -453,5 +453,5 @@ test("feed receipt and daily consumption offer five categories and eight buildin
   }
   assert.match(html, /id="cBuilding"/);
   assert.match(html, /"ABCDEFGH"\.split\(""\)/);
-  assert.match(html, /feedType,building,qty,date/);
+  assert.match(html, /feedType,building,qty:q,date/);
 });
