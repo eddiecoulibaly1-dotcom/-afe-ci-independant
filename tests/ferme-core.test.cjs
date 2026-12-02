@@ -459,3 +459,23 @@ test("feed receipt and consumption select a specific feed stock item, building a
   assert.match(html, /feedId:f\\.id,feed:f\\.name,feedType,building,qty:q,date,lot:lot\\?lot\\.name:'',lotId:lot\\?lot\\.id:''/);
   assert.doesNotMatch(html, /findFeedStockByCategory\\(feedType\\)/);
 });;
+test("finance interface provides farm expense categories and sales with partial-payment tracking", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  for (const category of [
+    "Main-d’œuvre / manœuvres", "Santé animale / médicaments", "Vaccins et prophylaxie",
+    "Alimentation / provende", "Mangeoires et abreuvoirs",
+    "Conditionnement des œufs / alvéoles / cordes", "Entretien et réparations",
+    "Eau et électricité", "Transport et livraison", "Achat d’animaux / poussins",
+    "Litière et hygiène", "Désinfection et biosécurité", "Autres dépenses"
+  ]) assert.ok(html.includes(category), "missing expense category: " + category);
+  for (const id of ["saleForm", "saleProduct", "saleQty", "saleUnitPrice", "salePaid", "saleDate", "salesTotal", "receivables", "expenseBreakdown"]) {
+    assert.ok(html.includes('id="' + id + '"'), "missing finance control: " + id);
+  }
+  assert.match(html, /balanceDue:total-paid/);
+  assert.match(html, /saleTotal:total/);
+  assert.match(html, /function updateSalePayment/);
+  assert.match(html, /category:'Encaissement vente à crédit'/);
+  assert.match(html, /Number\(f\.balanceDue\)\|\|0/);
+  assert.match(html, /document\.getElementById\('financeBalance'\)\.textContent=cash\(inc-exp\)/);
+  assert.match(html, /if\(!Number\.isSafeInteger\(paid\).*paid>total/);
+});
