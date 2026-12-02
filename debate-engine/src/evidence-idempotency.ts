@@ -16,7 +16,7 @@ export function debateEvidenceIdempotencyKey(roundId: string, claimId: string, s
 /** Recognize only the expected missing-column response; other DB failures must fail closed. */
 export function isMissingDebateEvidenceIdempotencyColumn(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /(?:42703|PGRST204|column[^\\n]*idempotency_key[^\\n]*does not exist|could not find[^\\n]*idempotency_key)/i.test(message);
+  return /(?:42703|PGRST204|idempotency_key.*(?:not found|does not exist)|could not find.*idempotency_key)/i.test(message);
 }
 
 function metadataRecord(value: unknown): Record<string, unknown> {
