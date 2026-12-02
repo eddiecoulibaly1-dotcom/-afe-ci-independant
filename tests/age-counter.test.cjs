@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const html = fs.readFileSync(new URL('../index.html', 'file://' + __filename), 'utf8');
-const helper = html.match(/function ageDaysFromHatch\\(date\\)\\{[\\s\\S]*?\\}function formatSubjectAge\\(date\\)\\{[\\s\\S]*?\\}/);
+const helper = html.match(/function ageDaysFromHatch\(date\)\{[\s\S]*?\}function formatSubjectAge\(date\)\{[\s\S]*?\}/);
 assert.ok(helper, 'age calculation helpers must exist in index.html');
 eval(helper[0] + '; globalThis.ageDaysFromHatch=ageDaysFromHatch; globalThis.formatSubjectAge=formatSubjectAge;');
 const localToday = new Date();
@@ -12,6 +12,6 @@ assert.equal(ageDaysFromHatch(date(8)), 8);
 assert.equal(ageDaysFromHatch('not-a-date'), null);
 assert.equal(ageDaysFromHatch('2026-02-30'), null);
 assert.equal(ageDaysFromHatch(date(-1)), null);
-assert.match(formatSubjectAge(date(8)), /1 semaine\\(s\\) et 1 jour\\(s\\)/);
+assert.match(formatSubjectAge(date(8)), /1 semaine\(s\) et 1 jour\(s\)/);
 assert.match(formatSubjectAge(''), /non renseignée/);
 console.log('Age counter tests passed');
