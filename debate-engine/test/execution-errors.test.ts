@@ -5,7 +5,8 @@ import {
   classifyDebateFailure,
   normalizeDebateFailureCode,
   safeDebateFailureMessage,
-  safeDebatePersistenceFailureMessage
+  safeDebatePersistenceFailureMessage,
+  safeAuthProxyFailure
 } from "../src/execution-errors.js";
 
 const serverUrl = new URL("../src/server.ts", import.meta.url);
@@ -44,4 +45,19 @@ test("server and durable store persist and log only bounded error diagnostics", 
   assert.match(store, /safeDebatePersistenceFailureMessage\(response\.status\)/);
   assert.match(store, /p_error_message:safeDebateFailureMessage\(safeCode\)/);
   assert.doesNotMatch(store, /Supabase \$\{response\.status\}: \$\{text\}/);
+});
+
+test("Auth proxy maps upstream failures to fixed client-safe codes and messages", () => {
+  assert.deepEqual(safeAuthProxyFailure(401), { code: "AUTH_CREDENTIALS_REJECTED", message: "Identifiants invalides ou demande d’authentification refusée." });
+  assert.equal(safeAuthProxyFailure(403).code, "AUTH_ACCESS_DENIED");
+  assert.equal(safeAuthProxyFailure(429).code, "AUTH_RATE_LIMITED");
+  assert.equal(safeAuthProxyFailure(503).code, "AUTH_UPSTREAM_UNAVAILABLE");
+  assert.equal(safeAuthProxyFailure("invalid").code, "AUTH_UPSTREAM_UNAVAILABLE");
+});
+
+test("Auth proxy never forwards a non-success Supabase response body", async () => {
+  const server = await readFile(serverUrl, "utf8");
+  assert.match(server, /if\(!upstream\.ok\)\{const safeFailure=safeAuthProxyFailure\(upstream\.status\);send\(res,upstream\.status,\{error:safeFailure\.message,code:safeFailure\.code\}\);return;\}/);
+  assert.match(server, /send\(res,upstream\.status,result\)/);
+  assert.match(server, /safeAuthProxyFailure\(502\)/);
 });
