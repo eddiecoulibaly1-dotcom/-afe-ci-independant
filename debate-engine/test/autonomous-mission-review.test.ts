@@ -133,3 +133,20 @@ test("non-string blocked reason is treated as missing instead of crashing review
   assert.equal(report.verdict, "revision_required");
   assert.ok(report.findings.some(x => x.code === "BLOCK_REASON_MISSING" && x.taskId === "task-1"));
 });
+
+test("objective alignment tokenizes accented Unicode words", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    objective: "Élevage avicole durable",
+    result: {
+      ...valid.result,
+      summary: "Élevage avicole durable : les risques et les résultats sont décrits.",
+      analysis: "Les faits et constats décrivent les impacts, les risques et les prochaines étapes de cet élevage avicole durable.",
+      deliverables: ["Rapport documenté sur l’élevage avicole durable, ses risques et ses résultats vérifiables."]
+    }
+  });
+  const alignment = report.qualityChecks.find(check => check.criterion === "objective_alignment");
+  assert.ok(alignment);
+  assert.equal(alignment.passed, true);
+  assert.match(alignment.detail, /3\/3 termes/);
+});
