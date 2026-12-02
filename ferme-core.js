@@ -4,7 +4,7 @@
   if (root) root.AfeCiFarmCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
   const DAY_MS = 86400000;
   const COLLECTIONS = ["products", "orders", "lots", "feeds", "health", "finance", "consumptions", "eggs"];
   function parseDateKey(value) {
@@ -76,6 +76,24 @@
     migrated.feeds = migrated.feeds.map(function (feed) {
       if (!feed || typeof feed !== "object" || Array.isArray(feed)) return feed;
       return Object.assign({ feedType: "Non précisé" }, feed);
+    });
+    migrated.orders = migrated.orders.map(function (order) {
+      if (!order || typeof order !== "object" || Array.isArray(order)) return order;
+      const next = Object.assign({}, order);
+      next.productId = next.productId === undefined || next.productId === null ? "" : String(next.productId);
+      return next;
+    });
+    migrated.eggs = migrated.eggs.map(function (egg) {
+      if (!egg || typeof egg !== "object" || Array.isArray(egg)) return egg;
+      const next = Object.assign({}, egg);
+      next.lotId = next.lotId === undefined || next.lotId === null ? "" : String(next.lotId);
+      return next;
+    });
+    migrated.health = migrated.health.map(function (event) {
+      if (!event || typeof event !== "object" || Array.isArray(event)) return event;
+      const next = Object.assign({}, event);
+      next.lotId = next.lotId === undefined || next.lotId === null ? "" : String(next.lotId);
+      return next;
     });
     migrated.schemaVersion = SCHEMA_VERSION;
     return migrated;

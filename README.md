@@ -62,3 +62,8 @@ New egg collections and health/mortality events resolve the selected lot by its 
 Les nouvelles commandes conservent l'identifiant stable du produit. Le passage à « Livrée » vérifie le stock disponible et déduit la quantité une seule fois. Le passage à « Payé » inscrit une recette unique ; un remboursement ultérieur inscrit une dépense liée à la commande. Les transitions terminales sont protégées contre les réécritures accidentelles.
 
 Limites : les anciennes commandes sans identifiant produit ne peuvent être livrées automatiquement que si leur nom correspond à un seul produit. Les commandes déjà marquées « Livrée » avant cette protection ne sont pas rétroactivement déduites du stock. La gestion du retour physique d'un produit après remboursement reste à ajouter.
+
+
+## Version 3 local-data migration
+
+The additive v3 migration initializes optional `productId` on historical orders and `lotId` on historical egg/health records to an empty string while preserving the original product/lot display names and all unknown extension fields. Existing records are not deleted or reinterpreted; old backups remain importable.

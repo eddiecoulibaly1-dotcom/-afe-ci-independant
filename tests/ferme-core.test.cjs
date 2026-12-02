@@ -56,16 +56,33 @@ test("migration preserves real hatch date and unknown extension fields", () => {
   assert.equal(migrated.lots[0].birthDate, "2026-11-01");
   assert.equal(migrated.lots[0].customField, "keep-me");
 });
-test("exported v2 backup can be imported and legacy backups remain supported", () => {
+test("exported v3 backup can be imported and legacy backups remain supported", () => {
   const oldBackup = { products: [{ id: "p1" }], orders: [], lots: [{ id: "l1", date: "2026-01-01" }] };
   const exported = core.prepareFarmBackup(oldBackup, "2026-12-02T12:00:00.000Z");
-  assert.equal(exported.schemaVersion, 2);
+  assert.equal(exported.schemaVersion, 3);
   assert.equal(exported.exportedAt, "2026-12-02T12:00:00.000Z");
   const restored = core.migrateFarmData(exported);
   assert.equal(restored.lots[0].birthDate, "");
   assert.deepEqual(restored.products, oldBackup.products);
   assert.throws(() => core.migrateFarmData({ schemaVersion: 99 }), /BACKUP_VERSION_NOT_SUPPORTED/);
 });
+test("v2 local data migrates additively to stable product and lot identities", () => {
+  const legacy = {
+    schemaVersion: 2,
+    orders: [{ id: "o1", product: "Poulet", customOrderField: "keep" }],
+    eggs: [{ id: "e1", lot: "Lot A", customEggField: 7 }],
+    health: [{ id: "h1", lot: "Lot A", type: "Mortalité", customHealthField: true }]
+  };
+  const migrated = core.migrateFarmData(legacy);
+  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.orders[0].productId, "");
+  assert.equal(migrated.orders[0].customOrderField, "keep");
+  assert.equal(migrated.eggs[0].lotId, "");
+  assert.equal(migrated.eggs[0].customEggField, 7);
+  assert.equal(migrated.health[0].lotId, "");
+  assert.equal(migrated.health[0].customHealthField, true);
+});
+
 test("egg collection validation rejects invalid, future and fractional entries", () => {
   assert.deepEqual(core.validateEggCollection("2026-12-02", 6, "2026-12-02"), {
     status: "valid", date: "2026-12-02", quantity: 6
