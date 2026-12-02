@@ -62,8 +62,8 @@ export function restoreDebateSnapshotFromStepJournal<T>(
     .filter((step): step is RecoverableStep => step !== null && belongsToInitialDebate(initial, step.snapshot))
     .sort((a, b) =>
       a.round_number - b.round_number
-      || a.timestamp - b.timestamp
       || ROLE_ORDER.get(a.role)! - ROLE_ORDER.get(b.role)!
+      || a.timestamp - b.timestamp
     );
   let recovered = initial;
   for (const step of ordered) recovered = step.snapshot as T;
