@@ -14,3 +14,7 @@ La clôture humaine exige séparément :
 Toute identité d'auteur manquante, tout conflit d'intérêts, toute liste de tâches absente/incohérente ou toute preuve de revue incomplète entraîne un refus fermé. Le contrôle ne modifie aucune donnée métier avant que ces conditions soient satisfaites.
 
 La validation des tâches attendues est pure et locale : aucune migration ou écriture DB supplémentaire n'est requise.
+
+## Agent-level reviewer independence
+
+The independent evidence reviewer agent must be distinct from the mission's primary agent and from every agent assigned to an operational task in that mission. The closure route reads `assigned_agent_id` for all operational tasks and fails closed if the reviewer agent appears in that execution set. This is separate from the human decision-maker check: a human approver must also be distinct from the mission author, operational owner, task executors and prior final decision maker.
