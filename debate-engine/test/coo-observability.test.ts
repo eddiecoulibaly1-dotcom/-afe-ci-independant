@@ -99,3 +99,28 @@ test("logger writes one JSON record through the selected level", () => {
   assert.deepEqual(JSON.parse(seen[0]), event);
   assert.equal(event.processed, 2);
 });
+
+
+test("task result events preserve safe run, mission, task and agent correlation", () => {
+  const context = createCooRuntimeContext({ requestId: "request-correlation-123" });
+  const event = buildCooRuntimeEvent("coo.worker.task.result", context, {
+    runId: "run-12345678",
+    missionId: "mission-12345678",
+    taskId: "task-12345678",
+    agentId: "agent-12345678",
+    attempt: 2,
+    retryCount: 1,
+    taskCount: 3,
+    outcome: "blocked",
+    deliverable: "must not be logged"
+  });
+  assert.equal(event.runId, "run-12345678");
+  assert.equal(event.missionId, "mission-12345678");
+  assert.equal(event.taskId, "task-12345678");
+  assert.equal(event.agentId, "agent-12345678");
+  assert.equal(event.attempt, 2);
+  assert.equal(event.retryCount, 1);
+  assert.equal(event.taskCount, 3);
+  assert.equal(event.outcome, "blocked");
+  assert.equal("deliverable" in event, false);
+});
