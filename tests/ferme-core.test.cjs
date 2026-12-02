@@ -446,12 +446,16 @@ test("finds the matching feed for each lot without substituting another category
   assert.equal(core.findFeedForLot({ role: "reproducteurs" }, feeds.slice(0, 2), "2026-12-02").feed, null);
 });
 
-test("feed receipt and daily consumption offer five categories and eight buildings", () => {
+test("feed receipt and consumption select a specific feed stock item, building and lot", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   for (const category of ["Pré-démarrage", "Démarrage", "Croissance", "Ponte", "Finition"]) {
     assert.ok(html.includes(category), "missing feed category: " + category);
   }
   assert.match(html, /id="cBuilding"/);
-  assert.match(html, /"ABCDEFGH"\.split\(""\)/);
-  assert.match(html, /feedType,building,qty:q,date/);
-});
+  assert.match(html, /"ABCDEFGH"\\.split\\("\\\""/);
+  assert.match(html, /db\\.feeds\\.map\\(f=>/);
+  assert.match(html, /db\\.feeds\\.find\\(x=>x\\.id===document\\.getElementById\\('rFeed'\\)\\.value\\)/);
+  assert.match(html, /db\\.feeds\\.find\\(x=>x\\.id===document\\.getElementById\\('cFeed'\\)\\.value\\)/);
+  assert.match(html, /feedId:f\\.id,feed:f\\.name,feedType,building,qty:q,date,lot:lot\\?lot\\.name:'',lotId:lot\\?lot\\.id:''/);
+  assert.doesNotMatch(html, /findFeedStockByCategory\\(feedType\\)/);
+});;
