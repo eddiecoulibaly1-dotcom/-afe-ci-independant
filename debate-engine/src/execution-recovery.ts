@@ -70,6 +70,17 @@ export function restoreDebateSnapshotFromStepJournal<T>(
   return recovered;
 }
 
+export function hasInvalidCompletedDebateStepSnapshots(
+  initial: unknown,
+  steps: readonly DebateStepJournalRecord[]
+): boolean {
+  return steps.some(step => {
+    if (step.status !== "completed") return false;
+    const recoverable = toRecoverableStep(step);
+    return !recoverable || !belongsToInitialDebate(initial, recoverable.snapshot);
+  });
+}
+
 export function selectNextDebateExecutionStep(
   steps: readonly Pick<DebateStepJournalRecord, "round_number" | "agent_role" | "status">[],
   maxRounds: number
