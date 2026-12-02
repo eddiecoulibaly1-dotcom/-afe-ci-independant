@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "../src/execution-recovery.js";
+import { hasInvalidCompletedDebateStepSnapshots, restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "../src/execution-recovery.js";
 
 const snapshot = (marker: string, status: "running" | "completed" | "converged" | "provisional" | "unresolved" = "running") => ({
   id: "debate-12345678",
@@ -126,4 +126,33 @@ test("no next step is returned when all configured steps are completed", () => {
   const steps = ["architect", "red_team", "judge"].map(agent_role => ({ round_number: 1, agent_role, status: "completed" }));
   assert.equal(selectNextDebateExecutionStep(steps, 1), null);
   assert.equal(selectNextDebateExecutionStep(steps, 0), null);
+});
+
+
+test("completed journal rows with invalid or foreign snapshots fail closed", () => {
+  const initial = {
+    ...snapshot("initial"),
+    userId: "user-12345678",
+    workspaceId: "workspace-12345678"
+  };
+  const valid = {
+    ...snapshot("valid"),
+    userId: "user-12345678",
+    workspaceId: "workspace-12345678"
+  };
+  assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [
+    completed(1, "architect", "2026-12-02T00:00:00.000Z", valid)
+  ]), false);
+  assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [
+    completed(1, "architect", "2026-12-02T00:00:00.000Z", null)
+  ]), true);
+  assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [
+    completed(1, "red_team", "2026-12-02T00:00:00.000Z", {
+      ...valid,
+      workspaceId: "workspace-other-123456"
+    })
+  ]), true);
+  assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [
+    { round_number: 1, agent_role: "judge", status: "failed", created_at: "invalid", output_payload: null }
+  ]), false);
 });
