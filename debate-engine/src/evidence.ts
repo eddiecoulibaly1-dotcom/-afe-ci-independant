@@ -43,7 +43,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     const rawConfidence: unknown = claim.confidence;
     const confidenceValid = typeof rawConfidence === "number" &&
       Number.isFinite(rawConfidence) && rawConfidence >= 0 && rawConfidence <= 1;
-    const confidence = confidenceValid ? rawConfidence : 0;
+    const confidence = confidenceValid ? rawConfidence as number : 0;
     const impact = impactForClaim(claim, confidenceValid);
 
     if (claim.type === "opinion" || !claim.evidenceRequired) {
