@@ -452,7 +452,7 @@ test("feed receipt and consumption select a specific feed stock item, building a
     assert.ok(html.includes(category), "missing feed category: " + category);
   }
   assert.match(html, /id="cBuilding"/);
-  assert.match(html, /"ABCDEFGH"\.split\(""/);
+  assert.match(html, /"ABCDEFGH"\.split\("")/);
   assert.match(html, /db\\.feeds\\.map\\(f=>/);
   assert.match(html, /db\\.feeds\\.find\\(x=>x\\.id===document\\.getElementById\\('rFeed'\\)\\.value\\)/);
   assert.match(html, /db\\.feeds\\.find\\(x=>x\\.id===document\\.getElementById\\('cFeed'\\)\\.value\\)/);
