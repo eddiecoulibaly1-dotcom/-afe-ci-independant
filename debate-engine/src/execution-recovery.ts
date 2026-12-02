@@ -94,3 +94,41 @@ export function selectNextDebateExecutionStep(
   }
   return null;
 }
+
+
+/**
+ * Detects a completed journal step that appears after an earlier configured
+ * step is missing. A later completed role/round must never make recovery
+ * silently replay a predecessor that the journal claims to have passed.
+ */
+export function hasDebateJournalProgressionGap(
+  steps: readonly Pick<DebateStepJournalRecord, "round_number" | "agent_role" | "status">[],
+  maxRounds: number
+): boolean {
+  const rounds = Number.isInteger(maxRounds) ? Math.min(100, Math.max(0, maxRounds)) : 0;
+  const completed = new Set<string>();
+
+  for (const step of steps) {
+    if (step.status !== "completed") continue;
+    if (
+      !Number.isInteger(step.round_number)
+      || step.round_number < 1
+      || step.round_number > rounds
+      || !isDebateAgentRole(step.agent_role)
+    ) return true;
+
+    const key = `${step.round_number}:${step.agent_role}`;
+    if (completed.has(key)) return true;
+    completed.add(key);
+  }
+
+  let missingPredecessor = false;
+  for (let round = 1; round <= rounds; round++) {
+    for (const role of ROLES) {
+      const isCompleted = completed.has(`${round}:${role}`);
+      if (!isCompleted) missingPredecessor = true;
+      else if (missingPredecessor) return true;
+    }
+  }
+  return false;
+}
