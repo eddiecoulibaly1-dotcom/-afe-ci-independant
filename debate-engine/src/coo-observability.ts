@@ -45,9 +45,12 @@ const SAFE_ERROR_CODES = new Set([
   "REMOTE_CLIENT_ERROR", "WORKER_VALIDATION_OR_CONFIGURATION", "UNCLASSIFIED_TRANSIENT",
   "DELIBERATION_INCOMPLETE"
 ]);
+export function safeCooFailureCode(code: unknown): string {
+  return typeof code === "string" && SAFE_ERROR_CODES.has(code) ? code : "COO_REQUEST_FAILED";
+}
+
 export function safeCooFailureMessage(code: unknown): string {
-  const safeCode = typeof code === "string" && SAFE_ERROR_CODES.has(code) ? code : "COO_REQUEST_FAILED";
-  return `Worker execution failed (${safeCode}).`;
+  return `Worker execution failed (${safeCooFailureCode(code)}).`;
 }
 const SAFE_WORKER_MODES = new Set(["cron", "manual_preview", "manual"]);
 const ID_FIELDS = new Set(["runId", "missionId", "taskId", "agentId"]);
