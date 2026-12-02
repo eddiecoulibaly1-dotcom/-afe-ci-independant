@@ -115,7 +115,7 @@ test("both publication events use read-before-write idempotency keys", () => {
     "utf8"
   );
   assert.equal((worker.match(/recordCooMissionEventOnce\(claim,/g) ?? []).length, 2);
-  assert.match(worker, /payload\.idempotency_key===idempotencyKey/);
+  assert.ok(worker.includes("payload->>idempotency_key=eq."));
   assert.match(worker, /mission\.deliverables\.submitted/);
   assert.match(worker, /mission\.evidence\.reviewed/);
 });
