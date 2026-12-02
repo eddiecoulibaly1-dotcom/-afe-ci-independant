@@ -1,8 +1,23 @@
+import { createHash } from "node:crypto";
+
 export type DebateEvidenceReplayRow = {
   round_id: string | null;
   url: string | null;
   metadata?: unknown;
 };
+
+/** Stable database uniqueness key for one debate-round/claim/source tuple. */
+export function debateEvidenceIdempotencyKey(roundId: string, claimId: string, sourceRef: string): string {
+  const parts = [roundId, claimId, sourceRef].map(value => value.trim());
+  if (parts.some(value => !value)) throw new Error("Debate evidence idempotency identity is incomplete.");
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
+/** Recognize only the expected missing-column response; other DB failures must fail closed. */
+export function isMissingDebateEvidenceIdempotencyColumn(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /(?:42703|PGRST204|column[^\\n]*idempotency_key[^\\n]*does not exist|could not find[^\\n]*idempotency_key)/i.test(message);
+}
 
 function metadataRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
