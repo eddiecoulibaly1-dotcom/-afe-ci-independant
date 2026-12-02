@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   MAX_PROVIDER_CHAIN_BUDGET_MS,
+  DEFAULT_PROVIDER_TIMEOUT_MS,
   MAX_PROVIDER_TIMEOUT_MS,
   MAX_PROVIDER_CALLS_PER_STEP,
   MIN_PROVIDER_TIMEOUT_MS,
@@ -25,6 +26,15 @@ test("provider timeout env values are finite and capped to the supported budget"
   assert.equal(normalizeProviderTimeout("999999", 25_000), MAX_PROVIDER_TIMEOUT_MS);
   assert.equal(normalizeProviderTimeout("1", 25_000), MIN_PROVIDER_TIMEOUT_MS);
   assert.equal(normalizeProviderTimeout("45000", 25_000), 45_000);
+});
+
+test("provider timeout always falls back to a finite bounded value", () => {
+  assert.equal(DEFAULT_PROVIDER_TIMEOUT_MS, 30_000);
+  assert.equal(normalizeProviderTimeout(undefined, Number.NaN), DEFAULT_PROVIDER_TIMEOUT_MS);
+  assert.equal(normalizeProviderTimeout("", Number.POSITIVE_INFINITY), DEFAULT_PROVIDER_TIMEOUT_MS);
+  assert.equal(normalizeProviderTimeout("invalid", Number.NEGATIVE_INFINITY), DEFAULT_PROVIDER_TIMEOUT_MS);
+  assert.equal(normalizeProviderTimeout(undefined, 5), MIN_PROVIDER_TIMEOUT_MS);
+  assert.equal(normalizeProviderTimeout(undefined, 999_999), MAX_PROVIDER_TIMEOUT_MS);
 });
 
 test("server passes the bounded lease to the atomic step-claim RPC", () => {
