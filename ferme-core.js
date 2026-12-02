@@ -302,5 +302,96 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
+
+  function sumAmounts(records, predicate) {
+    return (Array.isArray(records) ? records : []).reduce(function (sum, item) {
+      if (!item || typeof item !== "object" || (predicate && !predicate(item))) return sum;
+      const amount = Number(item.amount);
+      return Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
+    }, 0);
+  }
+  function calculateFarmDashboard(data, todayKey) {
+    const source = data && typeof data === "object" ? data : {};
+    const lots = Array.isArray(source.lots) ? source.lots : [];
+    const feeds = Array.isArray(source.feeds) ? source.feeds : [];
+    const orders = Array.isArray(source.orders) ? source.orders : [];
+    const health = Array.isArray(source.health) ? source.health : [];
+    const finance = Array.isArray(source.finance) ? source.finance : [];
+    const animals = lots.reduce((sum, lot) => sum + (Number.isSafeInteger(Number(lot && lot.current)) && Number(lot.current) > 0 ? Number(lot.current) : 0), 0);
+    const openOrders = orders.filter(order => order && !["Livrée", "Annulée"].includes(order.status || "Reçue")).length;
+    const feedKg = feeds.reduce((sum, feed) => sum + (Number.isFinite(Number(feed && feed.qty)) && Number(feed.qty) > 0 ? Number(feed.qty) : 0), 0);
+    const income = sumAmounts(finance, item => item.type === "Recette");
+    const expenses = sumAmounts(finance, item => item.type === "Dépense");
+    const overdueHealth = health.filter(event => event && event.nextDate && parseDateKey(event.nextDate) && parseDateKey(event.nextDate).dayNumber < (parseDateKey(todayKey || localDateKey()) || {}).dayNumber).length;
+    const bySpecies = {};
+    lots.forEach(lot => {
+      if (!lot || typeof lot !== "object") return;
+      const species = String(lot.species || lot.type || lot.name || "Non précisé");
+      bySpecies[species] = (bySpecies[species] || 0) + (Number.isSafeInteger(Number(lot.current)) && Number(lot.current) > 0 ? Number(lot.current) : 0);
+    });
+    return { animals, openOrders, feedKg: Math.round(feedKg * 100) / 100, income, expenses, cashNet: income - expenses, overdueHealth, lotCount: lots.length, bySpecies };
+  }
+  function forecastLotReadiness(lot, todayKey, horizonDays) {
+    if (!lot || typeof lot !== "object") return { status: "missing_lot" };
+    const ageTarget = Number(lot.saleAgeDays);
+    if (!Number.isSafeInteger(ageTarget) || ageTarget < 0) return { status: "missing_target_age" };
+    const age = calculateAge(lot.birthDate, todayKey);
+    if (age.status !== "valid") return { status: age.status, ageDays: null, daysUntilReady: null, readyDate: "" };
+    const daysUntilReady = Math.max(0, ageTarget - age.days);
+    const readyDate = addDaysToDateKey(todayKey || localDateKey(), daysUntilReady);
+    const horizon = horizonDays === undefined ? 30 : horizonDays;
+    return { status: "valid", ageDays: age.days, targetAgeDays: ageTarget, daysUntilReady, readyDate, withinHorizon: daysUntilReady <= horizon, current: Number(lot.current) || 0 };
+  }
+  function listHealthSchedule(events, todayKey) {
+    const reference = parseDateKey(todayKey || localDateKey());
+    if (!reference) return [];
+    return (Array.isArray(events) ? events : []).filter(event => event && parseDateKey(event.nextDate))
+      .map(event => {
+        const date = parseDateKey(event.nextDate);
+        const delta = date.dayNumber - reference.dayNumber;
+        return { id: event.id || "", lotId: event.lotId || "", lot: event.lot || "", type: event.type || "Intervention", nextDate: event.nextDate, daysRemaining: delta, status: delta < 0 ? "overdue" : delta === 0 ? "due" : "upcoming" };
+      }).sort((a,b) => a.daysRemaining - b.daysRemaining);
+  }
+  function calculateLotUnitCost(costs, liveAnimals) {
+    const count = Number(liveAnimals);
+    if (!Number.isSafeInteger(count) || count <= 0) return { status: "invalid_live_count", totalCost: 0, costPerAnimal: null };
+    const categories = {};
+    let totalCost = 0;
+    (Array.isArray(costs) ? costs : []).forEach(item => {
+      if (!item || typeof item !== "object") return;
+      const amount = Number(item.amount);
+      if (!Number.isFinite(amount) || amount < 0) return;
+      const category = String(item.category || "Autres");
+      categories[category] = (categories[category] || 0) + amount;
+      totalCost += amount;
+    });
+    return { status: "valid", totalCost, costPerAnimal: totalCost / count, liveAnimals: count, categories };
+  }
+  function calculateGrowthMetrics(weights, targetWeight) {
+    const records = (Array.isArray(weights) ? weights : []).filter(item => item && parseDateKey(item.date) && Number.isFinite(Number(item.weightKg)) && Number(item.weightKg) > 0)
+      .slice().sort((a,b) => parseDateKey(a.date).dayNumber - parseDateKey(b.date).dayNumber);
+    if (!records.length) return { status: "no_weight_data", latestWeightKg: null, averageDailyGainKg: null, targetGapKg: null };
+    const first = records[0], last = records[records.length - 1];
+    const elapsed = parseDateKey(last.date).dayNumber - parseDateKey(first.date).dayNumber;
+    const gain = Number(last.weightKg) - Number(first.weightKg);
+    const target = Number(targetWeight);
+    return { status: "valid", latestWeightKg: Number(last.weightKg), firstWeightKg: Number(first.weightKg), averageDailyGainKg: elapsed > 0 ? gain / elapsed : null, targetWeightKg: Number.isFinite(target) && target > 0 ? target : null, targetGapKg: Number.isFinite(target) && target > 0 ? target - Number(last.weightKg) : null, daysBetween: elapsed, records: records.length };
+  }
+  function forecastCashflow(finance, orders, days, todayKey) {
+    const reference = parseDateKey(todayKey || localDateKey());
+    if (!reference) return { status: "invalid_reference_date" };
+    const horizon = days === undefined ? 30 : days;
+    if (!Number.isSafeInteger(horizon) || horizon < 1 || horizon > 365) return { status: "invalid_horizon" };
+    const entries = Array.isArray(finance) ? finance : [];
+    const income = sumAmounts(entries, item => item.type === "Recette");
+    const expenses = sumAmounts(entries, item => item.type === "Dépense");
+    const receivables = (Array.isArray(orders) ? orders : []).reduce((sum, order) => {
+      const due = Number(order && order.balanceDue);
+      return sum + (Number.isFinite(due) && due > 0 && !["Annulée", "Livrée"].includes(order.status) ? due : 0);
+    }, 0);
+    const datedExpenses = entries.filter(item => item && item.type === "Dépense" && parseDateKey(item.date) && parseDateKey(item.date).dayNumber >= reference.dayNumber && parseDateKey(item.date).dayNumber <= reference.dayNumber + horizon).reduce((sum,item)=>sum + Math.max(0,Number(item.amount)||0),0);
+    const projectedReceipts = (Array.isArray(orders) ? orders : []).filter(order => order && order.expectedPaymentDate && parseDateKey(order.expectedPaymentDate) && parseDateKey(order.expectedPaymentDate).dayNumber <= reference.dayNumber + horizon).reduce((sum,order)=>sum + Math.max(0,Number(order.balanceDue)||0),0);
+    return { status: "valid", horizonDays: horizon, recordedIncome: income, recordedExpenses: expenses, recordedNet: income - expenses, receivables, projectedReceipts, plannedExpenses: datedExpenses, projectedNet: income - expenses + projectedReceipts - datedExpenses };
+  }
+  return { SCHEMA_VERSION, calculateFarmDashboard, forecastLotReadiness, listHealthSchedule, calculateLotUnitCost, calculateGrowthMetrics, forecastCashflow, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });
