@@ -1,22 +1,51 @@
-const COO_OWNED_PATHS = [
-  /^\\.github\\/workflows\\/afe-ci-agent-checks\\.yml$/i,
-  /^debate-engine\\/src\\/(?:coo(?:\\/|[-_.])|organization(?:\\/|[-_.])|autonomous-organization(?:\\/|[-_.])|mission-(?:coordination|dispatch|recovery|dependency)(?:\\/|[-_.])|autonomous-agents\\/)/i,
-  /^debate-engine\\/test\\/(?:coo(?:\\/|[-_.])|organization(?:\\/|[-_.])|autonomous-organization(?:\\/|[-_.])|mission-(?:coordination|dispatch|recovery|dependency)(?:\\/|[-_.])|autonomous-agents\\/)/i,
-  /^debate-engine\\/docs\\/(?:coo[-_].*|organization(?:\\/|$))/i,
-  /^docs\\/organization(?:\\/|$)/i,
-  /^debate-engine\\/supabase\\/migrations\\/[^/]*(?:coo|autonomous[_-]organization|mission[_-]coordination)[^/]*\\.sql$/i,
-  /^supabase\\/migrations\\/[^/]*(?:coo|autonomous[_-]organization|mission[_-]coordination)[^/]*\\.sql$/i,
-  /^debate-engine\\/scripts\\/check-coo-pr-scope\\.mjs$/i,
-];
-
 const APPROVED_INTEGRATION = {
   prNumber: "245",
   headRef: "fix/ci-debate-engine-branch-scope-20261202-0407",
   path: ".github/workflows/debate-engine-ci.yml"
 };
 
+function under(path, root) {
+  return path.startsWith(root + "/");
+}
+
+function matchesNamedPath(path, root, prefixes) {
+  if (!under(path, root)) return false;
+  const relative = path.slice(root.length + 1).toLowerCase();
+  return prefixes.some(prefix =>
+    relative === prefix ||
+    relative.startsWith(prefix + "/") ||
+    relative.startsWith(prefix + "-") ||
+    relative.startsWith(prefix "_") ||
+    relative.startsWith(prefix ".")
+  );
+}
+
 export function isCooOwnedPath(path) {
-  return COO_OWNED_PATHS.some(pattern => pattern.test(path));
+  if (path === ".github/workflows/afe-ci-agent-checks.yml") return true;
+  if (path === "debate-engine/scripts/check-coo-pr-scope.mjs") return true;
+  if (under(path, "docs/organization")) return true;
+
+  const cooModules = [
+    "coo",
+    "organization",
+    "autonomous-organization",
+    "mission-coordination",
+    "mission-dispatch",
+    "mission-recovery",
+    "mission-dependency",
+    "autonomous-agents"
+  ];
+  if (matchesNamedPath(path, "debate-engine/src", cooModules)) return true;
+  if (matchesNamedPath(path, "debate-engine/test", cooModules)) return true;
+  if (matchesNamedPath(path, "debate-engine/docs", ["coo", "organization"])) return true;
+
+  const migrationRoots = ["debate-engine/supabase/migrations", "supabase/migrations"];
+  const migrationTokens = ["coo", "autonomous_organization", "autonomous-organization", "mission_coordination", "mission-coordination"];
+  return migrationRoots.some(root => {
+    if (!under(path, root)) return false;
+    const filename = path.slice(root.length + 1).toLowerCase();
+    return migrationTokens.some(token => filename.includes(token));
+  });
 }
 
 // The single integration exception is tied to PR #245 and its exact head branch.
@@ -40,7 +69,10 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     process.exit(2);
   }
   const { readFileSync } = await import("node:fs");
-  const changedPaths = readFileSync(pathFile, "utf8").split(/\\r?\\n/).filter(Boolean);
+  const changedPaths = readFileSync(pathFile, "utf8")
+    .split("\n")
+    .map(path => path.replaceAll("\r", ""))
+    .filter(Boolean);
   const forbidden = findForbiddenCooPrPaths(baseBranch, changedPaths, { prNumber, headRef });
   if (forbidden.length) {
     console.error("COO PR scope violation: Debate Engine, shared or unclassified paths changed:");
