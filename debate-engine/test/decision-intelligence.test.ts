@@ -125,3 +125,24 @@ test("evidence references are trimmed and duplicate references are collapsed", (
   assert.equal(audit.records[0].status, "supported");
   assert.deepEqual(audit.records[0].evidenceRefs, ["https://example.org/source"]);
 });
+
+
+test("rejects evidence-required claims with malformed confidence even when references exist", () => {
+  const invalidValues = [Number.NaN, Number.POSITIVE_INFINITY, -0.01, 1.01, "0.9"] as unknown[];
+  for (const confidence of invalidValues) {
+    const audit = auditClaims([{
+      id: "claim-invalid-confidence",
+      statement: "A testable hypothesis with a supplied reference",
+      type: "hypothesis",
+      confidence: confidence as number,
+      evidenceRequired: true,
+      evidenceRefs: ["https://example.test/source"]
+    }]);
+    const record = audit.records[0];
+    assert.equal(record.status, "unsupported");
+    assert.equal(record.confidence, 0);
+    assert.equal(record.impact, "high");
+    assert.equal(audit.blocking, true);
+    assert.equal(Number.isFinite(audit.confidence), true);
+  }
+});
