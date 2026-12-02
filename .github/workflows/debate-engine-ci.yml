@@ -8,7 +8,8 @@ on:
     paths:
       - "debate-engine/**"
       - "!debate-engine/src/coo-*"
-      - "!debate-engine/src/autonomous-agents/**"
+      - "!debate-engine/src/autonomous-agents/review.ts"
+      - "!debate-engine/test/autonomous-mission-review.test.ts"
       - "!debate-engine/src/mission-coordination.ts"
       - "!debate-engine/test/coo-*.test.ts"
       - "!debate-engine/test/mission-coordination.test.ts"
@@ -22,7 +23,8 @@ on:
     paths:
       - "debate-engine/**"
       - "!debate-engine/src/coo-*"
-      - "!debate-engine/src/autonomous-agents/**"
+      - "!debate-engine/src/autonomous-agents/review.ts"
+      - "!debate-engine/test/autonomous-mission-review.test.ts"
       - "!debate-engine/src/mission-coordination.ts"
       - "!debate-engine/test/coo-*.test.ts"
       - "!debate-engine/test/mission-coordination.test.ts"
