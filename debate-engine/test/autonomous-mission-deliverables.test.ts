@@ -24,7 +24,7 @@ test("a completed operational task must provide a concrete task-level deliverabl
 test("worker records deliverable evidence before task synchronization and COO review", async () => {
   const source = await readFile(workerUrl, "utf8");
   assert.match(source, /async function recordMissionDeliverables/);
-  assert.match(source, /recordCooMissionEventOnce\(claim,"mission\.deliverables\.submitted"/);
+  assert.ok(source.includes("recordCooMissionEventOnce(claim,\"mission.deliverables.submitted\""));
   assert.match(source, /taskDeliverables:/);
   assert.ok((source.match(/await recordMissionDeliverables\(claim,output\)/g) ?? []).length >= 2);
   assert.equal(source.includes("finish_afe_agent_mission"), false);
@@ -50,8 +50,8 @@ test("independent evidence review is recorded before task synchronization in bot
   const source = await readFile(workerUrl, "utf8");
   assert.match(source, /import \{ reviewMissionEvidence \} from "\.\/review\.js"/);
   assert.match(source, /const INDEPENDENT_REVIEWER_ID = "system:independent-evidence-gate"/);
-  assert.match(source, /recordCooMissionEventOnce\(claim,"mission\.evidence\.reviewed"/);
-  assert.match(source, /payload:\{\.\.\.payload,idempotency_key:idempotencyKey\}/);
+  assert.ok(source.includes("recordCooMissionEventOnce(claim,\"mission.evidence.reviewed\""));
+  assert.ok(source.includes('payload:{...payload,idempotency_key:idempotencyKey}'));
   assert.match(source, /semanticReviewerType:"independent_ai_semantic_reviewer"/);
   assert.equal((source.match(/await recordMissionReview\(claim,mission,output,provider\)/g) ?? []).length, 2);
   assert.match(source, /AI review is advisory evidence/);
