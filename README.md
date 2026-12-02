@@ -71,3 +71,6 @@ Limites : les anciennes commandes sans identifiant produit ne peuvent être livr
 ## Version 3 local-data migration
 
 The additive v3 migration initializes optional `productId` on historical orders and `lotId` on historical egg/health records to an empty string while preserving the original product/lot display names and all unknown extension fields. Existing records are not deleted or reinterpreted; old backups remain importable.
+
+
+When local storage contains malformed or newer-version data, mutation dialogs are blocked and the original raw JSON can still be exported without parsing. A compatible import or an explicit user-confirmed reset is required before writes resume.

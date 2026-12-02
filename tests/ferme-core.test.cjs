@@ -150,7 +150,9 @@ test("unsupported or corrupt local data blocks overwrite until explicit restore/
   assert.match(html, /function save\(\)\{if\(storageWriteBlocked\)/);
   assert.match(html, /storageWriteBlocked=true/);
   assert.match(html, /storageWriteBlocked=false;storageBlockReason='';db=restored/);
-  assert.match(html, /function exportData\(\)\{if\(storageWriteBlocked\)/);
+  assert.match(html, /function ask\(title,fields,fn\)\{if\(storageWriteBlocked\)/);
+  assert.match(html, /localStorage\.getItem\(KEY\)/);
+  assert.match(html, /afe-ci-sauvegarde-brute-/);
 });
 
 test("offline service worker caches only same-origin GET shell assets and provides navigation fallback", () => {
