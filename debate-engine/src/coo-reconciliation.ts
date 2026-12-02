@@ -203,6 +203,26 @@ export function buildCooRunReconciliation(input: {
       const linkedTasks = tasksByMission.get(mission.id) ?? [];
       const expectedTasks = dispatchByMission.get(mission.id) ?? (Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null);
       const missionEvents = eventsByMission.get(mission.id) ?? [];
+      const keyedEventCounts = new Map<string, { eventType: string; count: number }>();
+      for (const event of missionEvents) {
+        const key = typeof event.payload?.idempotency_key === "string" ? event.payload.idempotency_key.trim() : "";
+        if (!key) continue;
+        const identity = JSON.stringify([event.event_type, key]);
+        const previous = keyedEventCounts.get(identity);
+        keyedEventCounts.set(identity, { eventType: event.event_type, count: (previous?.count ?? 0) + 1 });
+      }
+      for (const duplicate of keyedEventCounts.values()) {
+        if (duplicate.count < 2) continue;
+        add({
+          code: "MISSION_EVENT_IDEMPOTENCY_DUPLICATE",
+          severity: coverage.eventsTruncated ? "medium" : "high",
+          runId: run.id,
+          missionId: mission.id,
+          title: "Événement métier dupliqué malgré sa clé d’idempotence",
+          details: `${duplicate.count} événements « ${duplicate.eventType} » partagent la même clé d’idempotence dans le journal récupéré.`,
+          recommendation: "Contrôler les workers concurrents, les retries et l’absence de contrainte unique atomique; ne pas supprimer les événements d’audit automatiquement."
+        });
+      }
       const hasEvent = (type: string) => missionEvents.some(e => e.event_type === type);
       const resultTasks = Array.isArray(mission.result?.task_results) ? mission.result!.task_results! : [];
       const evidenceByTaskId = new Map<string, typeof resultTasks[number]>();
