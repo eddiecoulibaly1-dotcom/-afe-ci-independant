@@ -21,3 +21,8 @@ The unit suite exercises allowed values, redaction, invalid enum values, invalid
 ## Worker/task correlation
 
 Each authenticated Preview worker invocation creates a fresh runId while retaining the request correlationId. The worker emits bounded metadata for the claimed mission and agent, attempt/retry counters, task count, and one coo.worker.task.result event per returned task result. Only task IDs and the normalized outcome are logged; summaries, prompts and deliverable text are never copied into runtime logs. The internal taskTrace metadata is removed before the HTTP response is returned.
+
+
+## Worker validation outcome
+
+A worker result with `awaitingCooValidation=true` is emitted as the normalized outcome `awaiting_validation`, distinct from `claimed`, `paused` and `completed`. The boolean is allowlisted and type-checked like the other operational fields. This describes the hand-off to the COO review gate; it does not close the mission or imply that a human/COO validation has occurred.
