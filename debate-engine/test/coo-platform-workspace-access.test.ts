@@ -23,7 +23,7 @@ test("COO reviewer agent must be distinct from the mission agent and every task 
   assert.equal(canUseIndependentCooReviewerAgent("task-agent", "mission-agent", ["other-agent", "task-agent"]), false);
   assert.equal(canUseIndependentCooReviewerAgent("reviewer-agent", null, []), false);
   assert.equal(canUseIndependentCooReviewerAgent(" ", "mission-agent", []), false);
-  const compact = platform.replace(/\\s+/g, "");
+  const compact = platform.replace(/\s+/g, "");
   assert.ok(compact.includes("select=id,status,assigned_user_id,assigned_agent_id"));
   assert.ok(compact.includes("canUseIndependentCooReviewerAgent(independentReviewerAgentId,mission.agent_id,taskExecutorAgentIds)"));
 });
