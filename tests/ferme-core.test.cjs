@@ -140,6 +140,18 @@ test("mortality and egg collection resolve lots by stable id, preserving display
   assert.ok(html.includes("option value=\"'+esc(l.id)+'\""));
 });
 
+test("farm workflow avoids duplicate push and pull-request runs on the feature branch", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "..", ".github", "workflows", "afe-ci-ferme-boutique.yml"), "utf8");
+  const pushStart = workflow.indexOf("  push:");
+  const pullRequestStart = workflow.indexOf("  pull_request:");
+  assert.ok(pushStart >= 0 && pullRequestStart > pushStart);
+  const pushBlock = workflow.slice(pushStart, pullRequestStart);
+  const pullRequestBlock = workflow.slice(pullRequestStart);
+  assert.ok(pushBlock.includes("- main"));
+  assert.ok(!pushBlock.includes("ferme/hatch-date-age-v1"));
+  assert.ok(pullRequestBlock.includes("- main"));
+});
+
 test("dynamic farm lists use escaped data attributes instead of inline event handlers", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const start = html.indexOf("function render(){");

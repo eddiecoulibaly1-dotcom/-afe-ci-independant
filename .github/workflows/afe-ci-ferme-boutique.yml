@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - main
-      - ferme/hatch-date-age-v1
     paths:
       - "index.html"
       - "ferme-core.js"
