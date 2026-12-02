@@ -93,6 +93,23 @@ test("detects duplicate dispatch mission references and extra task evidence IDs"
   assert.ok(report.findings.some(f => f.code === "MISSION_TASK_EVIDENCE_COVERAGE_GAP"));
 });
 
+test("detects duplicate mission events that reuse the same idempotency key", () => {
+  const duplicatedEvents = [
+    ...events,
+    { mission_id: "mission-1", event_type: "mission.deliverables.submitted", payload: { idempotency_key: "coo:deliverables:abc" } },
+    { mission_id: "mission-1", event_type: "mission.deliverables.submitted", payload: { idempotency_key: "coo:deliverables:abc" } }
+  ];
+  const report = buildCooRunReconciliation({ runs: [run], missions: [mission], tasks: [task], events: duplicatedEvents });
+  const finding = report.findings.find(item => item.code === "MISSION_EVENT_IDEMPOTENCY_DUPLICATE");
+  assert.equal(finding?.severity, "high");
+  assert.match(finding?.details ?? "", /2 événements/);
+});
+
+test("legacy events without idempotency keys remain readable and are not falsely flagged", () => {
+  const report = buildCooRunReconciliation({ runs: [run], missions: [mission], tasks: [task], events });
+  assert.equal(report.findings.some(item => item.code === "MISSION_EVENT_IDEMPOTENCY_DUPLICATE"), false);
+});
+
 test("finding cap is surfaced as partial coverage", () => {
   const orphanTasks = Array.from({ length: 501 }, (_, i) => ({ id: `orphan-${i}`, mission_id: `missing-${i}`, status: "queued" }));
   const report = buildCooRunReconciliation({ runs: [], missions: [], tasks: orphanTasks, events: [] });
