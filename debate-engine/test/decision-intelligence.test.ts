@@ -146,3 +146,27 @@ test("rejects evidence-required claims with malformed confidence even when refer
     assert.equal(Number.isFinite(audit.confidence), true);
   }
 });
+test("blank and duplicate claim identifiers block evidence audit", () => {
+  const base: Claim = {
+    id: "duplicate-fact",
+    statement: "A factual claim with a stable identity.",
+    type: "fact",
+    confidence: 0.9,
+    evidenceRequired: true,
+    evidenceRefs: ["https://example.test/source"]
+  };
+  const duplicateAudit = auditClaims([
+    base,
+    { ...base, statement: "A second claim reuses the same identity." }
+  ]);
+  assert.equal(duplicateAudit.records.every(record => record.status === "unsupported"), true);
+  assert.equal(duplicateAudit.blocking, true);
+  assert.deepEqual(duplicateAudit.unsupportedHighImpactClaims, ["duplicate-fact"]);
+  assert.ok(duplicateAudit.nextTests.every(item => item.includes("identifiant")));
+
+  const blankAudit = auditClaims([{ ...base, id: "   " }]);
+  assert.equal(blankAudit.records[0].claimId, "");
+  assert.equal(blankAudit.records[0].status, "unsupported");
+  assert.equal(blankAudit.blocking, true);
+  assert.match(blankAudit.nextTests[0], /identifiant/);
+});
