@@ -99,6 +99,26 @@ test("egg collection validation rejects invalid, future and fractional entries",
   assert.equal(core.validateEggCollection("2026-12-02", "", "2026-12-02").status, "invalid_quantity");
   assert.equal(core.validateEggCollection("2026-12-02", 1, "invalid").status, "invalid_reference_date");
 });
+test("health events reject invalid, future and non-whole counts before recording", () => {
+  assert.deepEqual(core.validateHealthEvent("Vaccination", "2026-12-02", 4, "2026-12-02"), {
+    status: "valid", date: "2026-12-02", count: 4
+  });
+  assert.equal(core.validateHealthEvent("Observation", "2026-02-30", 1, "2026-12-02").status, "invalid_date");
+  assert.equal(core.validateHealthEvent("Maladie / symptômes", "2026-12-03", 1, "2026-12-02").status, "future_date");
+  assert.equal(core.validateHealthEvent("Observation", "2026-12-02", 1.5, "2026-12-02").status, "invalid_count");
+  assert.equal(core.validateHealthEvent("Observation", "2026-12-02", -1, "2026-12-02").status, "invalid_count");
+  assert.equal(core.validateHealthEvent("Observation", "2026-12-02", "", "2026-12-02").status, "invalid_count");
+  assert.equal(core.validateHealthEvent("Mortalité", "2026-12-02", 0, "2026-12-02").status, "invalid_count");
+  assert.equal(core.validateHealthEvent("", "2026-12-02", 1, "2026-12-02").status, "invalid_type");
+});
+
+test("schema migration rejects malformed and future schema versions instead of guessing", () => {
+  assert.throws(() => core.migrateFarmData({ schemaVersion: "not-a-version" }), /BACKUP_VERSION_INVALID/);
+  assert.throws(() => core.migrateFarmData({ schemaVersion: 3.5 }), /BACKUP_VERSION_INVALID/);
+  assert.throws(() => core.migrateFarmData({ schemaVersion: 0 }), /BACKUP_VERSION_INVALID/);
+  assert.throws(() => core.migrateFarmData({ schemaVersion: 99 }), /BACKUP_VERSION_NOT_SUPPORTED/);
+});
+
 test("feed consumption cannot create negative stock", () => {
   const feed = { qty: 10 };
   assert.equal(core.applyFeedConsumption(feed, 2.35), 7.65);
@@ -113,6 +133,36 @@ test("mortality cannot exceed current lot headcount", () => {
   assert.throws(() => core.applyMortalityToLot(lot, 1.5), /INVALID_MORTALITY_COUNT/);
   assert.equal(lot.current, 9);
 });
+test("health entry point validates date and count before mortality or event writes", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const start = html.indexOf("function addHealth()");
+  const end = html.indexOf("function addFinance()", start);
+  assert.ok(start >= 0 && end > start);
+  const health = html.slice(start, end);
+  assert.match(health, /validateHealthEvent\(v\.type,v\.date,v\.count,today\(\)\)/);
+  assert.ok(health.indexOf("validateHealthEvent") < health.indexOf("applyMortalityToLot"));
+  assert.ok(health.indexOf("validateHealthEvent") < health.indexOf("db.health.unshift"));
+});
+
+test("unsupported or corrupt local data blocks overwrite until explicit restore/reset", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /storageWriteBlocked=false/);
+  assert.match(html, /function save\(\)\{if\(storageWriteBlocked\)/);
+  assert.match(html, /storageWriteBlocked=true/);
+  assert.match(html, /storageWriteBlocked=false;storageBlockReason='';db=restored/);
+  assert.match(html, /function exportData\(\)\{if\(storageWriteBlocked\)/);
+});
+
+test("offline service worker caches only same-origin GET shell assets and provides navigation fallback", () => {
+  const worker = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(worker, /request\.method !== "GET"/);
+  assert.match(worker, /url\.origin !== self\.location\.origin/);
+  assert.match(worker, /caches\.match\(FALLBACK_URL\)/);
+  assert.match(worker, /index\.html/);
+  assert.match(html, /navigator\.serviceWorker\.register\('\.\/sw\.js'/);
+});
+
 test("inline application JavaScript remains syntactically valid", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];

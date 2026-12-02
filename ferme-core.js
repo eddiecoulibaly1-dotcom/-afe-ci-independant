@@ -57,11 +57,27 @@
     }
     return { status: "valid", date, quantity: count };
   }
+  function validateHealthEvent(type, date, count, todayKey) {
+    if (typeof type !== "string" || !type.trim()) return { status: "invalid_type", date: null, count: null };
+    const eventDate = parseDateKey(date);
+    if (!eventDate) return { status: "invalid_date", date: null, count: null };
+    const reference = parseDateKey(todayKey === undefined ? localDateKey() : todayKey);
+    if (!reference) return { status: "invalid_reference_date", date: null, count: null };
+    if (eventDate.dayNumber > reference.dayNumber) return { status: "future_date", date: null, count: null };
+    const quantity = Number(count);
+    if ((typeof count === "string" && count.trim() === "") || !Number.isSafeInteger(quantity) || quantity < 0 ||
+      (type === "Mortalité" && quantity === 0)) {
+      return { status: "invalid_count", date: null, count: null };
+    }
+    return { status: "valid", date, count: quantity };
+  }
   function cloneJson(value) { return JSON.parse(JSON.stringify(value)); }
   function migrateFarmData(input, defaults) {
     const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
-    const incomingVersion = Number(source.schemaVersion || 1);
-    if (Number.isFinite(incomingVersion) && incomingVersion > SCHEMA_VERSION) throw new RangeError("BACKUP_VERSION_NOT_SUPPORTED");
+    const hasVersion = Object.prototype.hasOwnProperty.call(source, "schemaVersion") && source.schemaVersion !== null && source.schemaVersion !== "";
+    const incomingVersion = hasVersion ? Number(source.schemaVersion) : 1;
+    if (!Number.isSafeInteger(incomingVersion) || incomingVersion < 1) throw new RangeError("BACKUP_VERSION_INVALID");
+    if (incomingVersion > SCHEMA_VERSION) throw new RangeError("BACKUP_VERSION_NOT_SUPPORTED");
     const base = defaults && typeof defaults === "object" ? cloneJson(defaults) : {};
     const migrated = Object.assign(base, source);
     for (const key of COLLECTIONS) {
@@ -183,5 +199,5 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, validateEggCollection, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
+  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, validateEggCollection, validateHealthEvent, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });

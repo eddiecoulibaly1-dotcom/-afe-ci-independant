@@ -23,7 +23,7 @@ La date réelle d'éclosion (\`birthDate\`) est distincte de la date de mise en 
 - La fenêtre de collecte des œufs sur sept jours utilise elle aussi les jours calendaires locaux ; les dates futures et les quantités non entières sont refusées.
 - Le calcul utilise des jours calendaires, sans dérive liée aux changements d'heure.
 - L'âge est recalculé au chargement, au retour sur l'onglet et après le passage à minuit local.
-- Le stockage local est migré de façon additive vers \`schemaVersion: 2\`.
+- Le stockage local est migré de façon additive vers \`schemaVersion: 3\`.
 - Les sauvegardes JSON historiques sans version restent importables ; les champs inconnus sont préservés.
 
 ## Tests
@@ -46,6 +46,10 @@ Le workflow GitHub Actions \`AFE-CI Ferme & Boutique CI\` exécute les tests de 
 ## Démarrage
 
 Ouvrir \`index.html\` dans un navigateur moderne. Pour installer l'application comme PWA, servir le dossier en HTTPS et vérifier le manifeste. L'hébergement public ne rend pas les données locales partagées.
+
+## Offline / PWA
+
+A same-origin service worker caches the application shell (HTML, core module, manifest and icons) and serves the cached entry page when navigation is offline. Only same-origin GET shell resources are cached; POST requests, Supabase calls and other remote APIs are never intercepted or cached. On the first visit, the app must be opened online over HTTPS (or localhost) once so the shell can be installed in the cache. Bump the shell cache version in `sw.js` when publishing a new incompatible shell.
 
 ## DOM, accessibility and mobile
 

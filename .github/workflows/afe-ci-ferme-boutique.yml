@@ -29,7 +29,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Check core syntax
-        run: node --check ferme-core.js
+      - name: Check core and offline worker syntax
+        run: |
+          node --check ferme-core.js
+          node --check sw.js
       - name: Run farm and shop regression tests
         run: node --test tests/*.test.cjs
