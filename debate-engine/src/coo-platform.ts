@@ -1212,12 +1212,34 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
       const cfg = await settings(workspaceId);
       if (!cfg.coo_enabled || cfg.coo_kill_switch) throw fail("Le COO IA est désactivé ou son arrêt d'urgence est activé.", 423);
       const result = await runAgentWorkerForWorkspace(workspaceId);
-      logCooRuntimeEvent("coo.worker.tick.completed", runtimeContext, { operation: "execute-next", workerMode: cooWorkerMode(), workerExecutionAllowed: cooWorkerExecutionAllowed(), outcome: (result as any).completed ? "completed" : (result as any).paused ? "paused" : (result as any).claimed ? "claimed" : "idle", missionId: (result as any).missionId ?? null, claimed: Boolean((result as any).claimed), completed: Boolean((result as any).completed), paused: Boolean((result as any).paused) });
-      await audit(workspaceId, user.id, "coo.execution.worker_triggered", "workspace", workspaceId, {
-        claimed: Boolean((result as any).claimed), missionId: (result as any).missionId ?? null,
-        completed: Boolean((result as any).completed), paused: Boolean((result as any).paused)
+      const resultRecord = result as unknown as Record<string, unknown>;
+      const workerRunId = randomUUID();
+      const taskTrace = Array.isArray(resultRecord.taskTrace)
+        ? resultRecord.taskTrace as Array<{ taskId?: unknown; status?: unknown }>
+        : [];
+      const attempt = typeof resultRecord.attempt === "number" ? resultRecord.attempt : undefined;
+      const retryCount = attempt === undefined ? undefined : Math.max(0, attempt - 1);
+      logCooRuntimeEvent("coo.worker.tick.completed", runtimeContext, {
+        operation: "execute-next", workerMode: cooWorkerMode(), workerExecutionAllowed: cooWorkerExecutionAllowed(),
+        runId: workerRunId, missionId: resultRecord.missionId ?? null, agentId: resultRecord.agentId,
+        attempt, retryCount, taskCount: taskTrace.length,
+        outcome: resultRecord.completed ? "completed" : resultRecord.paused ? "paused" : resultRecord.claimed ? "claimed" : "idle",
+        claimed: Boolean(resultRecord.claimed), completed: Boolean(resultRecord.completed), paused: Boolean(resultRecord.paused)
       });
-      send(res, 200, { ok: true, environment: "preview", workspaceId, ...result }); return true;
+      for (const task of taskTrace) {
+        const outcome = task.status === "done" ? "completed" : task.status === "blocked" ? "blocked" : "paused";
+        logCooRuntimeEvent("coo.worker.task.result", runtimeContext, {
+          runId: workerRunId, missionId: resultRecord.missionId ?? null, agentId: resultRecord.agentId,
+          taskId: task.taskId, attempt, retryCount, outcome
+        }, outcome === "blocked" ? "warn" : "info");
+      }
+      await audit(workspaceId, user.id, "coo.execution.worker_triggered", "workspace", workspaceId, {
+        claimed: Boolean(resultRecord.claimed), missionId: resultRecord.missionId ?? null,
+        completed: Boolean(resultRecord.completed), paused: Boolean(resultRecord.paused), runId: workerRunId
+      });
+      const responseResult = { ...resultRecord };
+      delete responseResult.taskTrace;
+      send(res, 200, { ok: true, environment: "preview", workspaceId, ...responseResult }); return true;
     }
     if (resource === "dashboard" && method === "GET") { send(res, 200, await handleDashboard(workspaceId, user)); return true; }
     if (resource === "supervision" && method === "GET" && p.length === 6) { send(res, 200, await handleSupervision(workspaceId, user)); return true; }
