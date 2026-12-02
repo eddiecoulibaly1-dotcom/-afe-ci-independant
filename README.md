@@ -20,6 +20,7 @@ La date réelle d'éclosion (\`birthDate\`) est distincte de la date de mise en 
 
 - Une date absente sur un lot historique reste absente : aucune déduction à partir de la date d'arrivée ou de l'ancien champ \`age\`.
 - Les dates invalides et futures sont signalées et ne produisent pas d'âge.
+- La fenêtre de collecte des œufs sur sept jours utilise elle aussi les jours calendaires locaux ; les dates futures et les quantités non entières sont refusées.
 - Le calcul utilise des jours calendaires, sans dérive liée aux changements d'heure.
 - L'âge est recalculé au chargement, au retour sur l'onglet et après le passage à minuit local.
 - Le stockage local est migré de façon additive vers \`schemaVersion: 2\`.
