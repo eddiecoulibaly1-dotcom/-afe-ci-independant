@@ -42,10 +42,14 @@ test("COO PR scope guard rejects Debate Engine and shared server/build paths", (
 });
 
 test("only PR #245 on its exact integration branch may change the Debate Engine workflow", () => {
-  const path = ".github/workflows/debate-engine-ci.yml";
-  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [path], INTEGRATION_CONTEXT), []);
-  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [path], { ...INTEGRATION_CONTEXT, prNumber: "246" }), [path]);
-  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [path], { ...INTEGRATION_CONTEXT, headRef: "other-branch" }), [path]);
+  const workflowPath = ".github/workflows/debate-engine-ci.yml";
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [workflowPath], INTEGRATION_CONTEXT), []);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [workflowPath], { ...INTEGRATION_CONTEXT, prNumber: "246" }), [workflowPath]);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [workflowPath], { ...INTEGRATION_CONTEXT, headRef: "other-branch" }), [workflowPath]);
+  assert.deepEqual(
+    findForbiddenCooPrPaths(COO_BASE, [workflowPath, "debate-engine/src/server.ts"], INTEGRATION_CONTEXT),
+    ["debate-engine/src/server.ts"]
+  );
 });
 
 test("scope guard only evaluates PRs targeting the COO reference branch", () => {
