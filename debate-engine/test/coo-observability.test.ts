@@ -124,3 +124,17 @@ test("task result events preserve safe run, mission, task and agent correlation"
   assert.equal(event.outcome, "blocked");
   assert.equal("deliverable" in event, false);
 });
+
+
+test("worker awaiting COO validation is logged as a distinct safe outcome", () => {
+  const context = createCooRuntimeContext({ requestId: "correlation-awaiting-123" });
+  const event = buildCooRuntimeEvent("coo.worker.tick.completed", context, {
+    claimed: true,
+    completed: false,
+    paused: false,
+    awaitingCooValidation: true,
+    outcome: "awaiting_validation"
+  });
+  assert.equal(event.awaitingCooValidation, true);
+  assert.equal(event.outcome, "awaiting_validation");
+});
