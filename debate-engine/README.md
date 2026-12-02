@@ -216,3 +216,8 @@ Server-side Supabase credentials are required. Browser clients receive no write 
 are made by the authenticated API after validating the user's bearer token. The service key
 must never be exposed to the browser. The current view returns only latest versions, while the
 base table retains the complete audit trail.
+
+
+## Evidence confidence contract
+
+For every evidence-required claim, confidence must be a finite number in the inclusive range 0–1. Missing, non-numeric, non-finite or out-of-range confidence makes the claim unsupported even when reference strings are present. An invalid hypothesis confidence is treated as high impact so malformed model output cannot lower the evidence gate. Reference normalization does not authenticate the external source; source verification remains a separate step.

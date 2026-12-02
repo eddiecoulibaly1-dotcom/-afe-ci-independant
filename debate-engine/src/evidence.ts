@@ -23,33 +23,79 @@ export interface EvidenceAudit {
   nextTests: string[];
 }
 
-function impactForClaim(claim: Claim): EvidenceImpact {
+function impactForClaim(claim: Claim, confidenceValid: boolean): EvidenceImpact {
   if (claim.type === "fact") return "high";
-  if (claim.type === "hypothesis" && claim.confidence >= 0.7) return "high";
+  // Invalid model confidence must never downgrade a hypothesis to medium impact.
+  if (claim.type === "hypothesis" && (!confidenceValid || claim.confidence >= 0.7)) return "high";
   if (claim.type === "hypothesis") return "medium";
   return "low";
 }
 
 export function auditClaims(claims: Claim[]): EvidenceAudit {
-  const records: EvidenceRecord[] = claims.map((claim) => {
-    const refs = claim.evidenceRefs ?? [];
-    const impact = impactForClaim(claim);
+  const sourceClaims = Array.isArray(claims) ? claims : [];
+  const claimIdCounts = new Map<string, number>();
+  sourceClaims.forEach(claim => {
+    const id = claim && typeof claim.id === "string" ? claim.id.trim() : "";
+    if (id) claimIdCounts.set(id, (claimIdCounts.get(id) ?? 0) + 1);
+  });
+  const records: EvidenceRecord[] = sourceClaims.map((claim) => {
+    const rawClaimId: unknown = claim && claim.id;
+    const claimId = typeof rawClaimId === "string" ? rawClaimId.trim() : "";
+    const invalidIdentity = !claimId || (claimIdCounts.get(claimId) ?? 0) > 1;
+    const rawRefs: unknown = claim.evidenceRefs;
+    const refs = Array.isArray(rawRefs)
+      ? [...new Set(rawRefs
+          .filter((ref): ref is string => typeof ref === "string")
+          .map(ref => ref.trim())
+          .filter(ref => ref.length > 0))]
+      : [];
+    const rawConfidence: unknown = claim.confidence;
+    const confidenceValid = typeof rawConfidence === "number" &&
+      Number.isFinite(rawConfidence) && rawConfidence >= 0 && rawConfidence <= 1;
+    const confidence = confidenceValid ? rawConfidence as number : 0;
+    const impact = invalidIdentity ? "high" : impactForClaim(claim, confidenceValid);
+
+    if (invalidIdentity) {
+      return {
+        claimId,
+        classification: claim.type,
+        status: "unsupported",
+        evidenceRefs: refs,
+        rationale: claimId
+          ? "Identifiant d’affirmation dupliqué : chaque affirmation doit avoir un identifiant unique."
+          : "Identifiant d’affirmation manquant ou vide : une identité stable est nécessaire à l’audit.",
+        confidence: 0,
+        impact: "high"
+      };
+    }
 
     if (claim.type === "opinion" || !claim.evidenceRequired) {
       return {
-        claimId: claim.id,
+        claimId,
         classification: claim.type,
         status: "not_required",
         evidenceRefs: refs,
         rationale: "Cette affirmation est une opinion ou ne nécessite explicitement pas de preuve externe.",
-        confidence: claim.confidence,
+        confidence,
         impact: "low"
+      };
+    }
+
+    if (!confidenceValid) {
+      return {
+        claimId,
+        classification: claim.type,
+        status: "unsupported",
+        evidenceRefs: refs,
+        rationale: "Le niveau de confiance fourni est invalide : il doit être un nombre fini compris entre 0 et 1.",
+        confidence: 0,
+        impact
       };
     }
 
     if (refs.length === 0) {
       return {
-        claimId: claim.id,
+        claimId,
         classification: claim.type,
         status: "unsupported",
         evidenceRefs: [],
@@ -60,12 +106,12 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     }
 
     return {
-      claimId: claim.id,
+      claimId,
       classification: claim.type,
       status: "supported",
       evidenceRefs: refs,
       rationale: "La proposition déclare des références justificatives ; leur vérification externe reste une étape distincte.",
-      confidence: claim.confidence,
+      confidence,
       impact
     };
   });
@@ -84,6 +130,10 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     unsupportedHighImpactClaims: [...new Set(unsupportedHighImpactClaims)],
     confidence,
     blocking: unsupportedCriticalClaims.length > 0 || unsupportedHighImpactClaims.length > 0,
-    nextTests: unsupported.map((record) => `Obtenir ou vérifier une preuve pour l'affirmation ${record.claimId}.`)
+    nextTests: unsupported.map((record) =>
+      record.rationale.startsWith("Identifiant d’affirmation")
+        ? "Corriger l’identifiant de l’affirmation " + (record.claimId || "(vide)") + " avant l’audit."
+        : "Obtenir ou vérifier une preuve pour l’affirmation " + record.claimId + "."
+    )
   };
 }
