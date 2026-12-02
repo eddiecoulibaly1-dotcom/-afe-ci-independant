@@ -5,6 +5,8 @@ on:
     branches:
       - feature/autonomous-organization-v1
   pull_request:
+    branches:
+      - feature/autonomous-organization-v1
     paths:
       - "debate-engine/**"
       - ".github/workflows/**"
@@ -25,11 +27,13 @@ jobs:
         if: github.event_name == 'pull_request' && github.base_ref == 'feature/autonomous-organization-v1'
         env:
           PR_BASE_BRANCH: ${{ github.base_ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.head_ref }}
         shell: bash
         run: |
           git fetch --no-tags origin "$PR_BASE_BRANCH" --depth=1
           git diff --name-only FETCH_HEAD HEAD > /tmp/coo-pr-paths.txt
-          node scripts/check-coo-pr-scope.mjs "$PR_BASE_BRANCH" /tmp/coo-pr-paths.txt
+          node scripts/check-coo-pr-scope.mjs "$PR_BASE_BRANCH" /tmp/coo-pr-paths.txt "$PR_NUMBER" "$PR_HEAD_REF"
       - uses: actions/setup-node@v6
         with:
           node-version: 24
