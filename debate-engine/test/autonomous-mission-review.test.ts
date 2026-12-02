@@ -104,3 +104,32 @@ test("malformed task identifiers and progress cannot pass independent review", (
   assert.equal(report.verdict, "rejected");
   assert.ok(report.findings.some(x => x.code === "TASK_PROGRESS_INVALID" && x.severity === "blocking"));
 });
+
+
+test("malformed objective and acceptance criteria reject review without throwing", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    objective: 42 as unknown as string,
+    acceptanceCriteria: [null as unknown as string]
+  });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "OBJECTIVE_INVALID" && x.severity === "blocking"));
+  assert.ok(report.findings.some(x => x.code === "ACCEPTANCE_CRITERIA_INVALID" && x.severity === "blocking"));
+});
+
+test("non-string blocked reason is treated as missing instead of crashing review", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    result: {
+      ...valid.result,
+      task_results: [{
+        taskId: "task-1",
+        status: "blocked",
+        progressPercent: 50,
+        blockedReason: 123 as unknown as string
+      }]
+    }
+  });
+  assert.equal(report.verdict, "revision_required");
+  assert.ok(report.findings.some(x => x.code === "BLOCK_REASON_MISSING" && x.taskId === "task-1"));
+});
