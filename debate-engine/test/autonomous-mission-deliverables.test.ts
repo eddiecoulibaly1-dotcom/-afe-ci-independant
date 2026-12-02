@@ -24,7 +24,7 @@ test("a completed operational task must provide a concrete task-level deliverabl
 test("worker records deliverable evidence before task synchronization and COO review", async () => {
   const source = await readFile(workerUrl, "utf8");
   assert.match(source, /async function recordMissionDeliverables/);
-  assert.match(source, /event_type:"mission\.deliverables\.submitted"/);
+  assert.ok(source.includes("recordCooMissionEventOnce(claim,\"mission.deliverables.submitted\""));
   assert.match(source, /taskDeliverables:/);
   assert.ok((source.match(/await recordMissionDeliverables\(claim,output\)/g) ?? []).length >= 2);
   assert.equal(source.includes("finish_afe_agent_mission"), false);
@@ -37,7 +37,9 @@ test("incomplete or blocked COO tasks cannot be silently marked as completed", a
   const source = await readFile(workerUrl, "utf8");
   const migrationUrl = new URL("../supabase/migrations/20261126100000_coo_orchestration_atomicity_and_resume.sql", import.meta.url);
   const migration = await readFile(migrationUrl, "utf8");
-  assert.match(source, /Le résultat de mission ne couvre pas toutes les tâches COO attendues/);
+  const idempotency = await readFile(new URL("../src/coo-idempotency.ts", import.meta.url), "utf8");
+  assert.match(idempotency, /Le résultat de mission ne couvre pas toutes les tâches COO attendues/);
+  assert.match(source, /validateCooTaskResultPreflight/);
   assert.match(source, /rpc\/apply_coo_task_results_atomic/);
   assert.match(migration, /status='paused'/);
   assert.match(migration, /coo\.tasks\.incomplete/);
@@ -48,7 +50,8 @@ test("independent evidence review is recorded before task synchronization in bot
   const source = await readFile(workerUrl, "utf8");
   assert.match(source, /import \{ reviewMissionEvidence \} from "\.\/review\.js"/);
   assert.match(source, /const INDEPENDENT_REVIEWER_ID = "system:independent-evidence-gate"/);
-  assert.match(source, /event_type:"mission\.evidence\.reviewed"/);
+  assert.ok(source.includes("recordCooMissionEventOnce(claim,\"mission.evidence.reviewed\""));
+  assert.ok(source.includes('payload:{...payload,idempotency_key:idempotencyKey}'));
   assert.match(source, /semanticReviewerType:"independent_ai_semantic_reviewer"/);
   assert.equal((source.match(/await recordMissionReview\(claim,mission,output,provider\)/g) ?? []).length, 2);
   assert.match(source, /AI review is advisory evidence/);
