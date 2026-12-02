@@ -43,7 +43,7 @@ test("versioned migration preserves legacy data and never guesses hatch date", (
     finance: [{ id: "m1", amount: 1000 }], consumptions: [{ id: "c1", qty: 1 }], eggs: [{ id: "e1", qty: 5 }]
   };
   const migrated = core.migrateFarmData(legacy, { products: [], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] });
-  assert.equal(migrated.schemaVersion, 4);
+  assert.equal(migrated.schemaVersion, 5);
   assert.equal(migrated.lots[0].birthDate, "");
   assert.equal(migrated.lots[0].date, "2026-10-01");
   assert.equal(migrated.lots[0].age, 12);
@@ -60,10 +60,10 @@ test("migration preserves real hatch date and unknown extension fields", () => {
   assert.equal(migrated.lots[0].birthDate, "2026-11-01");
   assert.equal(migrated.lots[0].customField, "keep-me");
 });
-test("exported v3 backup can be imported and legacy backups remain supported", () => {
+test("exported schema v5 backup remains backward-compatible with legacy backups", () => {
   const oldBackup = { products: [{ id: "p1" }], orders: [], lots: [{ id: "l1", date: "2026-01-01" }] };
   const exported = core.prepareFarmBackup(oldBackup, "2026-12-02T12:00:00.000Z");
-  assert.equal(exported.schemaVersion, 4);
+  assert.equal(exported.schemaVersion, 5);
   assert.equal(exported.exportedAt, "2026-12-02T12:00:00.000Z");
   const restored = core.migrateFarmData(exported);
   assert.equal(restored.lots[0].birthDate, "");
@@ -78,7 +78,7 @@ test("v2 local data migrates additively to stable product and lot identities", (
     health: [{ id: "h1", lot: "Lot A", type: "Mortalité", customHealthField: true }]
   };
   const migrated = core.migrateFarmData(legacy);
-  assert.equal(migrated.schemaVersion, 4);
+  assert.equal(migrated.schemaVersion, 5);
   assert.equal(migrated.orders[0].productId, "");
   assert.equal(migrated.orders[0].customOrderField, "keep");
   assert.equal(migrated.eggs[0].lotId, "");
@@ -139,7 +139,7 @@ test("health entry point validates date and count before mortality or event writ
   const end = html.indexOf("function addFinance()", start);
   assert.ok(start >= 0 && end > start);
   const health = html.slice(start, end);
-  assert.match(health, /validateHealthEvent\(v\.type,v\.date,v\.count,today\(\)\)/);
+  assert.match(health, /validateHealthEvent\(eventType,v\.date,v\.count,today\(\)\)/);
   assert.ok(health.indexOf("validateHealthEvent") < health.indexOf("applyMortalityToLot"));
   assert.ok(health.indexOf("validateHealthEvent") < health.indexOf("db.health.unshift"));
 });
@@ -202,7 +202,7 @@ test("mortality and egg collection resolve lots by stable id, preserving display
   const health = html.slice(healthStart, healthEnd);
   const eggDialog = html.slice(eggStart, eggEnd);
   const eggForm = html.slice(eggFormStart, eggFormEnd);
-  assert.ok(health.includes("lotSelect('lotId','Lot concerné'"));
+  assert.ok(health.includes("lotSelect('lotId','Lot concerné (facultatif)'"));
   assert.ok(health.includes("db.lots.find(l=>l.id===v.lotId)"));
   assert.ok(health.includes("lotId:lot?lot.id:''"));
   assert.ok(!health.includes("db.lots.find(l=>l.name===v.lot)"));
@@ -362,13 +362,13 @@ test("lot list and lot sheet display years, months and total elapsed days", () =
   assert.match(html, /Âge calculé à la date locale du jour : '\+esc\(ageText\)/);
 });
 
-test("schema v4 initializes feed receipt history without discarding existing feed and consumption data", () => {
+test("schema v5 initializes feed receipt history without discarding existing feed and consumption data", () => {
   const migrated = core.migrateFarmData({
     schemaVersion: 3,
     feeds: [{ id: "f1", name: "Croissance", qty: 500 }],
     consumptions: [{ id: "c1", feed: "Croissance", qty: 10, date: "2026-12-02" }]
   });
-  assert.equal(migrated.schemaVersion, 4);
+  assert.equal(migrated.schemaVersion, 5);
   assert.deepEqual(migrated.feedReceipts, []);
   assert.equal(migrated.feeds[0].qty, 500);
   assert.equal(migrated.consumptions[0].qty, 10);
@@ -479,7 +479,7 @@ test("finance interface provides farm expense categories and sales with partial-
   assert.match(html, /category:'Encaissement vente à crédit'/);
   assert.match(html, /Number\(f\.balanceDue\)\|\|0/);
   assert.match(html, /document\.getElementById\('financeBalance'\)\.textContent=cash\(inc-exp\)/);
-  assert.match(html, /if\(!Number\.isSafeInteger\(paid\).*paid>total/);
+  assert.match(html, /!Number\.isSafeInteger\(paid\).*paid>total/);
 });
 
 test("health register captures building, poultry type, application, vaccines and diseases", () => {
