@@ -1,4 +1,5 @@
 import type { Debate, DebateRound, JudgeDecision } from "./types.js";
+import { selectMissingDebateEvidenceRows, type DebateEvidenceReplayRow } from "./evidence-idempotency.js";
 
 function getConfig(){
   const url=process.env.SUPABASE_URL?.replace(/\/$/,"");
@@ -106,8 +107,12 @@ export async function saveDebateToSupabase(debate:Debate):Promise<void>{
     const missingEvents=eventRows.filter(event=>!existingTypes.has(event.event_type));
     if(missingEvents.length)await request("debate_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(missingEvents)});
     if(round.evidenceAudit?.records.length){
-      const evidenceRows=round.evidenceAudit.records.flatMap(record=>record.evidenceRefs.map(ref=>({debate_id:debate.id,round_id:roundId,kind:"source",title:`${record.claimId} evidence reference`,url:ref.startsWith("http://")||ref.startsWith("https://")?ref:null,excerpt:null,strength:Math.round(record.confidence*100),metadata:{claim_id:record.claimId,classification:record.classification,status:record.status,rationale:record.rationale}})));
-      if(evidenceRows.length)await request("debate_evidence",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(evidenceRows)});
+      const evidenceRows=round.evidenceAudit.records.flatMap(record=>record.evidenceRefs.map(ref=>({debate_id:debate.id,round_id:roundId,kind:"source",title:`${record.claimId} evidence reference`,url:ref.startsWith("http://")||ref.startsWith("https://")?ref:null,excerpt:null,strength:Math.round(record.confidence*100),metadata:{claim_id:record.claimId,source_ref:ref,classification:record.classification,status:record.status,rationale:record.rationale}})));
+      if(evidenceRows.length){
+        const existingEvidence=await request<DebateEvidenceReplayRow[]>(`debate_evidence?debate_id=eq.${encodeURIComponent(debate.id)}&round_id=eq.${encodeURIComponent(roundId)}&select=round_id,url,metadata`);
+        const missingEvidence=selectMissingDebateEvidenceRows(evidenceRows,existingEvidence);
+        if(missingEvidence.length)await request("debate_evidence",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(missingEvidence)});
+      }
     }
     const hypotheses=round.architect.claims.filter(c=>c.type==="hypothesis").map(c=>({debate_id:debate.id,statement:c.statement,status:"open",confidence:c.confidence,source_round:round.round}));
     if(hypotheses.length){
