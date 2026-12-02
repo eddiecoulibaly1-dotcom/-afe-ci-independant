@@ -53,3 +53,11 @@ Ces modules seront spécifiés et livrés progressivement après validation de l
 - Les encaissements projetés proviennent uniquement des commandes encore ouvertes, avec une date de paiement attendue comprise dans l'horizon. Les commandes annulées ou livrées ne sont pas recomptées.
 - Le solde prévisionnel est une estimation de pilotage (`trésorerie enregistrée + encaissements projetés - dépenses prévisionnelles`). Il ne remplace ni un rapprochement bancaire ni une comptabilité certifiée.
 - Une date d'éclosion absente, invalide ou future ne doit jamais être remplacée par la date d'achat ou de mise en lot. L'âge reste alors explicitement indisponible.
+
+
+## Complément — créances et prévision d'encaissement
+
+- Les ventes partiellement encaissées du journal financier (saleTotal / balanceDue) sont incluses dans les créances, en complément des commandes ouvertes.
+- Le champ facultatif expectedPaymentDate est saisi uniquement lorsqu'une échéance est connue. Seules les créances dotées d'une date valide comprise dans l'horizon sont intégrées aux encaissements projetés.
+- Une créance sans date prévue reste visible dans le total des créances mais n'est pas supposée encaissée dans le solde prévisionnel.
+- Les anciennes sauvegardes sans expectedPaymentDate restent compatibles ; aucune date n'est inventée.
