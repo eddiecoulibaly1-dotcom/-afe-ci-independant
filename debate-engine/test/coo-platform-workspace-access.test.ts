@@ -56,9 +56,9 @@ test("COO closure requires a non-empty, unique list of expected task IDs", () =>
 test("COO closure route requires an advisory independent review and a distinct reviewer agent", () => {
   const compact = platform.replace(/\s+/g, "");
   assert.ok(compact.includes("canPerformIndependentCooReview(access.role,user.id,{"));
-  assert.ok(compact.includes("select=id,status,assigned_user_id"));
+  assert.ok(compact.includes("select=id,status,assigned_user_id,assigned_agent_id"));
   assert.ok(compact.includes("independentReview?.closureEligible!==false"));
-  assert.ok(compact.includes("independentReviewerAgentId===mission.agent_id"));
+  assert.ok(compact.includes("canUseIndependentCooReviewerAgent(independentReviewerAgentId,mission.agent_id,taskExecutorAgentIds)"));
 });
 
 test("COO persistence failures never include raw PostgREST response bodies", () => {
