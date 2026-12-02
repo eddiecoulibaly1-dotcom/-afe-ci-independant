@@ -46,3 +46,7 @@ Le workflow GitHub Actions \`AFE-CI Ferme & Boutique CI\` exécute les tests de 
 ## Démarrage
 
 Ouvrir \`index.html\` dans un navigateur moderne. Pour installer l'application comme PWA, servir le dossier en HTTPS et vérifier le manifeste. L'hébergement public ne rend pas les données locales partagées.
+
+## DOM, accessibility and mobile
+
+Dynamic lot, product, order, feed, egg, health and finance actions use escaped data attributes rather than interpolated inline JavaScript handlers. Dialog titles are escaped, labels are associated with controls, and opening/closing a dialog manages keyboard focus. Native details elements expose the lot sheet to keyboard users. A full screen-reader and physical-device audit is still required.
