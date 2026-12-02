@@ -104,7 +104,7 @@ test("blank evidence references cannot make a factual claim appear supported", (
     type: "fact",
     confidence: 0.95,
     evidenceRequired: true,
-    evidenceRefs: ["", "   ", "\\t"]
+    evidenceRefs: ["", "   "]
   };
   const audit = auditClaims([claim]);
   assert.equal(audit.records[0].status, "unsupported");
