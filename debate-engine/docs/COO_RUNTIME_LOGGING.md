@@ -16,3 +16,8 @@ Unknown fields, invalid values and unregistered event names are omitted or mappe
 ## Verification
 
 The unit suite exercises allowed values, redaction, invalid enum values, invalid numeric values, malformed identifiers, timestamp boundaries and event-name rejection. CI is the authoritative test/build gate; runtime logs being absent is not proof that an endpoint was exercised.
+
+
+## Worker/task correlation
+
+Each authenticated Preview worker invocation creates a fresh runId while retaining the request correlationId. The worker emits bounded metadata for the claimed mission and agent, attempt/retry counters, task count, and one coo.worker.task.result event per returned task result. Only task IDs and the normalized outcome are logged; summaries, prompts and deliverable text are never copied into runtime logs. The internal taskTrace metadata is removed before the HTTP response is returned.
