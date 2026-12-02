@@ -481,3 +481,21 @@ test("finance interface provides farm expense categories and sales with partial-
   assert.match(html, /document\.getElementById\('financeBalance'\)\.textContent=cash\(inc-exp\)/);
   assert.match(html, /if\(!Number\.isSafeInteger\(paid\).*paid>total/);
 });
+
+test("health register captures building, poultry type, application, vaccines and diseases", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  for (const item of [
+    "Bâtiment A", "Bâtiment H", "Poulet de chair", "Pintade",
+    "Vaccination préventive", "Maladie / symptômes", "Newcastle — HB1 / Hitchner B1",
+    "Newcastle — LaSota", "Gumboro (maladie de bursite infectieuse / IBD)",
+    "Influenza aviaire (H5/H5N1 ou H9 — selon autorisation)",
+    "Coccidiose", "Coryza infectieux", "Syndrome respiratoire / rhume",
+    "Mycoplasmose", "Marek", "Pasteurellose / choléra aviaire",
+    "Poux rouges / acariens", "nextDate", "symptoms"
+  ]) assert.ok(html.includes(item), "missing health register item: " + item);
+  assert.match(html, /applicationType:v\.applicationType/);
+  assert.match(html, /building:v\.building\.replace/);
+  assert.match(html, /vaccine:v\.vaccine/);
+  assert.match(html, /disease:v\.disease/);
+  assert.match(html, /h\.building\?'Bâtiment '/);
+});
