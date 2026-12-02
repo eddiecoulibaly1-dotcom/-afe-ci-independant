@@ -30,3 +30,8 @@ Tests cover valid recovery, failed/running records, null and string payloads, ar
 ## Fail-closed journal integrity
 
 Before advancing a running debate, the server checks every row marked completed. If a completed row has a malformed or absent snapshot, an invalid timestamp or role, or a snapshot whose debate, question, user or workspace identity differs from the persisted debate, advancement stops with HTTP 409 and JOURNAL_STATE_INCONSISTENCY. The engine does not skip that row and execute a later agent from stale state. Reconciliation is required before resuming.
+
+
+## Progression integrity
+
+Before selecting the next step, recovery checks that completed entries form a contiguous prefix of the configured Architect → Red Team → Judge sequence across rounds. A completed role after a missing predecessor, duplicate completed role/round entry, invalid role, or completed round outside the configured bound is treated as journal inconsistency. The API returns `409 JOURNAL_STATE_INCONSISTENCY` and does not replay a predecessor or start another provider step. Failed/running entries without a later completed step remain eligible for the existing retry/claim path.
