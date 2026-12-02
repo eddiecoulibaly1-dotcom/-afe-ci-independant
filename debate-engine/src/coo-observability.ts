@@ -50,9 +50,8 @@ const NUMBER_FIELDS = new Set([
 ]);
 
 function safeId(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return SAFE_ID.test(trimmed) ? trimmed : undefined;
+  if (typeof value !== "string" || value !== value.trim()) return undefined;
+  return SAFE_ID.test(value) ? value : undefined;
 }
 
 function safeField(key: string, value: unknown): string | number | boolean | null | undefined {
@@ -79,9 +78,12 @@ function safeField(key: string, value: unknown): string | number | boolean | nul
 export function createCooRuntimeContext(input: CooRuntimeContextInput = {}): CooRuntimeContext {
   const supplied = Array.isArray(input.requestId) ? input.requestId[0] : input.requestId;
   const workspaceId = safeId(input.workspaceId);
-  const requestedStart = Number(input.startedAt);
+  const requestedStart = input.startedAt;
   const now = Date.now();
-  const startedAt = Number.isFinite(requestedStart) && requestedStart >= 0 && requestedStart <= now + 60_000
+  const startedAt = typeof requestedStart === "number"
+    && Number.isSafeInteger(requestedStart)
+    && requestedStart >= 0
+    && requestedStart <= now
     ? requestedStart
     : now;
   return {
