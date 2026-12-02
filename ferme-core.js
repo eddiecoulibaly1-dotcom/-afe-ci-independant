@@ -43,6 +43,20 @@
     if (days < 0) return { status: "future", days: null, weeks: null, remainingDays: null };
     return { status: "valid", days, weeks: Math.floor(days / 7), remainingDays: days % 7 };
   }
+  function validateEggCollection(date, quantity, todayKey) {
+    const collection = parseDateKey(date);
+    if (!collection) return { status: "invalid_date", date: null, quantity: null };
+    const reference = parseDateKey(todayKey === undefined ? localDateKey() : todayKey);
+    if (!reference) return { status: "invalid_reference_date", date: null, quantity: null };
+    if (collection.dayNumber > reference.dayNumber) {
+      return { status: "future_date", date: null, quantity: null };
+    }
+    const count = Number(quantity);
+    if ((typeof quantity === "string" && quantity.trim() === "") || !Number.isSafeInteger(count) || count < 0) {
+      return { status: "invalid_quantity", date: null, quantity: null };
+    }
+    return { status: "valid", date, quantity: count };
+  }
   function cloneJson(value) { return JSON.parse(JSON.stringify(value)); }
   function migrateFarmData(input, defaults) {
     const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
@@ -89,5 +103,5 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot };
+  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, validateEggCollection, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot };
 });

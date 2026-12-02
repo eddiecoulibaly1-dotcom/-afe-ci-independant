@@ -66,6 +66,18 @@ test("exported v2 backup can be imported and legacy backups remain supported", (
   assert.deepEqual(restored.products, oldBackup.products);
   assert.throws(() => core.migrateFarmData({ schemaVersion: 99 }), /BACKUP_VERSION_NOT_SUPPORTED/);
 });
+test("egg collection validation rejects invalid, future and fractional entries", () => {
+  assert.deepEqual(core.validateEggCollection("2026-12-02", 6, "2026-12-02"), {
+    status: "valid", date: "2026-12-02", quantity: 6
+  });
+  assert.equal(core.validateEggCollection("2026-12-02", 0, "2026-12-02").status, "valid");
+  assert.equal(core.validateEggCollection("2026-02-30", 1, "2026-12-02").status, "invalid_date");
+  assert.equal(core.validateEggCollection("2026-12-03", 1, "2026-12-02").status, "future_date");
+  assert.equal(core.validateEggCollection("2026-12-02", 1.5, "2026-12-02").status, "invalid_quantity");
+  assert.equal(core.validateEggCollection("2026-12-02", -1, "2026-12-02").status, "invalid_quantity");
+  assert.equal(core.validateEggCollection("2026-12-02", "", "2026-12-02").status, "invalid_quantity");
+  assert.equal(core.validateEggCollection("2026-12-02", 1, "invalid").status, "invalid_reference_date");
+});
 test("feed consumption cannot create negative stock", () => {
   const feed = { qty: 10 };
   assert.equal(core.applyFeedConsumption(feed, 2.35), 7.65);
@@ -88,11 +100,18 @@ test("inline application JavaScript remains syntactically valid", () => {
 });
 
 
-test("egg collection uses local calendar windows and validates whole non-negative quantities", () => {
+test("both egg entry points share strict local-date and whole-quantity validation", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.match(html, /addDaysToDateKey\(td,-6\)/);
-  assert.match(html, /Number\.isSafeInteger\(qty\)/);
-  assert.match(html, /calculateAge\(v\.date,today\(\)\)\.status==='future'/);
+  const dialogStart = html.indexOf("function addEgg()");
+  const dialogEnd = html.indexOf("function renderEggs()", dialogStart);
+  const formStart = html.indexOf("document.getElementById('eggForm').onsubmit");
+  const formEnd = html.indexOf("function exportData()", formStart);
+  assert.ok(dialogStart >= 0 && dialogEnd > dialogStart);
+  assert.ok(formStart >= 0 && formEnd > formStart);
+  assert.match(html, /addDaysToDateKey\\(td,-6\\)/);
+  assert.match(html.slice(dialogStart, dialogEnd), /validateEggCollection/);
+  assert.match(html.slice(formStart, formEnd), /validateEggCollection/);
+  assert.match(html, /document\\.getElementById\\('eDate'\\)\\.max=today\\(\\)/);
   assert.match(html, /data-egg-action="remove"/);
 });
 
@@ -113,8 +132,8 @@ test("dynamic farm lists use escaped data attributes instead of inline event han
 test("dynamic dialogs escape titles, associate labels and restore keyboard focus", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /aria-modal="true"/);
-  assert.match(html, /<h3 id="dialogTitle">\\$\\{esc\(title\)\\}<\\/h3>/);
-  assert.match(html, /<label for="\\$\\{esc\(name\)\\}">\\$\\{esc\(label\)\\}<\\/label>/);
+  assert.ok(html.includes('<h3 id="dialogTitle">${esc(title)}</h3>'));
+  assert.ok(html.includes('<label for="${esc(name)}">${esc(label)}</label>'));
   assert.match(html, /const first=box\.querySelector\('input,select,textarea'\)/);
   assert.match(html, /opener\.focus\(\)/);
 });
