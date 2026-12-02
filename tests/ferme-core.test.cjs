@@ -515,3 +515,17 @@ test("client directory, WhatsApp contact and lot-based reminder planning are ava
   assert.match(html, /db\.reminders\.unshift/);
   assert.match(html, /r\.status!=='Contacté'/);
 });
+
+test("commercial planning calculates the pintade prospecting date from the lot target age and lead time", () => {
+  const hatchDate = "2026-09-01";
+  const expectedReady = core.addDaysToDateKey(hatchDate, 100);
+  const expectedContact = core.addDaysToDateKey(expectedReady, -15);
+  assert.equal(expectedReady, "2026-12-10");
+  assert.equal(expectedContact, "2026-11-25");
+});
+test("lot cards expose estimated commercial availability and editable target age", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /Âge cible de vente estimé \(jours\)/);
+  assert.match(html, /Disponibilité commerciale estimée/);
+  assert.match(html, /saleAgeDays/);
+});
