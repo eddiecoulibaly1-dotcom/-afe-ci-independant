@@ -43,8 +43,8 @@ async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: { apikey: c.key, Authorization: "Bearer " + c.key, "Content-Type": "application/json", ...(init.headers ?? {}) }
   });
+  if (!r.ok) throw Object.assign(new Error("COO_PERSISTENCE_FAILED"), { status: r.status });
   const raw = await r.text();
-  if (!r.ok) throw Object.assign(new Error("Supabase " + r.status + ": " + raw.slice(0, 350)), { status: r.status });
   return raw ? JSON.parse(raw) as T : undefined as T;
 }
 /** Fail readiness when the COO atomic RPCs are absent from the PostgREST schema cache.
@@ -52,16 +52,16 @@ async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
  * and an impossible lease for result publication.
  */
 async function assertCooRpcProbe(path: string, payload: Record<string, unknown>, expectedValidationMessage: string): Promise<void> {
-  let failure: unknown;
-  try {
-    await db(path, { method: "POST", body: JSON.stringify(payload) });
-  } catch (error) {
-    failure = error;
-  }
-  if (!failure) throw new Error("COO RPC readiness probe unexpectedly succeeded: " + path);
-  const message = failure instanceof Error ? failure.message : String(failure);
-  if (!message.includes("Supabase 400:") || !message.includes(expectedValidationMessage) || message.includes("PGRST202")) {
-    throw new Error("COO RPC schema is not ready for " + path + ": " + message.slice(0, 260));
+  const c = config();
+  const response = await fetch(c.url + "/rest/v1/" + path, {
+    method: "POST",
+    headers: { apikey: c.key, Authorization: "Bearer " + c.key, "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (response.ok) throw new Error("COO RPC readiness probe unexpectedly succeeded: " + path);
+  const raw = await response.text();
+  if (response.status !== 400 || !raw.includes(expectedValidationMessage) || raw.includes("PGRST202")) {
+    throw new Error("COO RPC schema is not ready for " + path + ": " + (response.status === 404 ? "RPC_NOT_FOUND" : "RPC_VALIDATION_MISMATCH"));
   }
 }
 
