@@ -327,7 +327,9 @@
     lots.forEach(lot => {
       if (!lot || typeof lot !== "object") return;
       const species = String(lot.species || lot.type || lot.name || "Non précisé");
-      bySpecies[species] = (bySpecies[species] || 0) + (Number.isSafeInteger(Number(lot.current)) && Number(lot.current) > 0 ? Number(lot.current) : 0);
+      const count = Number.isSafeInteger(Number(lot.current)) && Number(lot.current) > 0 ? Number(lot.current) : 0;
+      const currentCount = Object.prototype.hasOwnProperty.call(bySpecies, species) ? bySpecies[species] : 0;
+      Object.defineProperty(bySpecies, species, { value: currentCount + count, enumerable: true, configurable: true, writable: true });
     });
     return { animals, openOrders, feedKg: Math.round(feedKg * 100) / 100, income, expenses, cashNet: income - expenses, overdueHealth, lotCount: lots.length, bySpecies };
   }
@@ -362,7 +364,8 @@
       const amount = Number(item.amount);
       if (!Number.isFinite(amount) || amount < 0) return;
       const category = String(item.category || "Autres");
-      categories[category] = (categories[category] || 0) + amount;
+      const currentCategoryTotal = Object.prototype.hasOwnProperty.call(categories, category) ? categories[category] : 0;
+      Object.defineProperty(categories, category, { value: currentCategoryTotal + amount, enumerable: true, configurable: true, writable: true });
       totalCost += amount;
     });
     return { status: "valid", totalCost, costPerAnimal: totalCost / count, liveAnimals: count, categories };
