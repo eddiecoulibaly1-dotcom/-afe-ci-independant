@@ -45,7 +45,7 @@ test("E13.4 closure route invokes duplicate guard before completed-result matchi
  const source = await readFile(new URL("../src/coo-platform.ts", import.meta.url), "utf8");
  const start = source.indexOf('if (action === "accept_closure")');
  assert.notEqual(start, -1, "accept_closure route must exist");
- const closure = source.slice(start, start + 2200);
+ const closure = source.slice(start);
  const guard = closure.indexOf("validateUniqueCooTaskResults(taskResults)");
  const completed = closure.indexOf("const completed = taskResults.filter");
  assert.ok(guard >= 0, "closure must invoke the unique task-result guard");

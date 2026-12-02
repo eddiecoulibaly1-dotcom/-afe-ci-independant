@@ -15,6 +15,21 @@ export function validateUniqueCooTaskResults<T extends { taskId: unknown }>(resu
   return ids;
 }
 
+/** Closure requires a non-empty, well-formed, unique expected-task list. */
+export function validateExpectedCooTaskIds(tasks: unknown): string[] {
+  if (!Array.isArray(tasks) || tasks.length === 0) {
+    throw new Error("COO mission closure requires at least one expected task.");
+  }
+  const ids = tasks.map(task => {
+    if (!task || typeof task !== "object" || Array.isArray(task)) return "";
+    const id = (task as { id?: unknown }).id;
+    return typeof id === "string" ? id.trim() : "";
+  });
+  if (ids.some(id => !id)) throw new Error("COO expected task contains an empty or invalid id.");
+  if (new Set(ids).size !== ids.length) throw new Error("Duplicate COO expected task id detected.");
+  return ids;
+}
+
 /** Publication must be fenced to the current claim; stale claims never publish. */
 export function assertCooPublicationFence(claim: { mission_id: string; workspace_id: string; lease_token: string }, expected: { missionId: string; workspaceId: string; leaseToken: string }): void {
   if (claim.mission_id !== expected.missionId || claim.workspace_id !== expected.workspaceId || claim.lease_token !== expected.leaseToken) {

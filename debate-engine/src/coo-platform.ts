@@ -7,12 +7,14 @@ import { buildCooDataQuality, buildCooReportActivity, buildCooReportIdempotencyK
 import { consolidateDepartmentWorkstreams, reconcileCooRun, createCooDecisionRegister, applyCooDecisionRegister, hasPendingRequiredCooDecisions, hasRejectedRequiredCooDecisions, validateCooPlan, type CooDecisionRegisterEntry } from "./coo-planning.js";
 import { assertDependencyAddition, evaluateDependencyReadiness } from "./mission-coordination.js";
 import { validateAmbiguousCooDispatchRecovery } from "./coo-dispatch-recovery.js";
-import { validateUniqueCooTaskResults } from "./coo-idempotency.js";
+import { validateExpectedCooTaskIds, validateUniqueCooTaskResults } from "./coo-idempotency.js";
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { detectStaleCooWorkerHeartbeat } from "./coo-worker-heartbeat.js";
 import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
+import { canPerformIndependentCooReview, canUseIndependentCooReviewerAgent, resolveCooWorkspaceRole, type CooWorkspaceRole } from "./coo-permissions.js";
+import { classifyCooFailure, makeCooSafeHttpError, safeCooFailureMessage, toSafeCooHttpError } from "./coo-error-safety.js";
 
-type Role = "owner" | "admin" | "editor" | "viewer";
+type Role = CooWorkspaceRole;
 const rank: Record<Role, number> = { owner: 4, admin: 3, editor: 2, viewer: 1 };
 const enc = (v: string) => encodeURIComponent(v);
 const nowIso = () => new Date().toISOString();
@@ -41,8 +43,8 @@ async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
     ...init,
     headers: { apikey: c.key, Authorization: "Bearer " + c.key, "Content-Type": "application/json", ...(init.headers ?? {}) }
   });
+  if (!r.ok) throw Object.assign(new Error("COO_PERSISTENCE_FAILED"), { status: r.status });
   const raw = await r.text();
-  if (!r.ok) throw Object.assign(new Error("Supabase " + r.status + ": " + raw.slice(0, 350)), { status: r.status });
   return raw ? JSON.parse(raw) as T : undefined as T;
 }
 /** Fail readiness when the COO atomic RPCs are absent from the PostgREST schema cache.
@@ -50,16 +52,16 @@ async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
  * and an impossible lease for result publication.
  */
 async function assertCooRpcProbe(path: string, payload: Record<string, unknown>, expectedValidationMessage: string): Promise<void> {
-  let failure: unknown;
-  try {
-    await db(path, { method: "POST", body: JSON.stringify(payload) });
-  } catch (error) {
-    failure = error;
-  }
-  if (!failure) throw new Error("COO RPC readiness probe unexpectedly succeeded: " + path);
-  const message = failure instanceof Error ? failure.message : String(failure);
-  if (!message.includes("Supabase 400:") || !message.includes(expectedValidationMessage) || message.includes("PGRST202")) {
-    throw new Error("COO RPC schema is not ready for " + path + ": " + message.slice(0, 260));
+  const c = config();
+  const response = await fetch(c.url + "/rest/v1/" + path, {
+    method: "POST",
+    headers: { apikey: c.key, Authorization: "Bearer " + c.key, "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (response.ok) throw new Error("COO RPC readiness probe unexpectedly succeeded: " + path);
+  const raw = await response.text();
+  if (response.status !== 400 || !raw.includes(expectedValidationMessage) || raw.includes("PGRST202")) {
+    throw new Error("COO RPC schema is not ready for " + path + ": " + (response.status === 404 ? "RPC_NOT_FOUND" : "RPC_VALIDATION_MISMATCH"));
   }
 }
 
@@ -79,16 +81,16 @@ async function readBody(req: IncomingMessage) {
   let raw = "";
   for await (const chunk of req) {
     raw += chunk;
-    if (Buffer.byteLength(raw) > 250000) throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
+    if (Buffer.byteLength(raw) > 250000) throw makeCooSafeHttpError("Requête trop volumineuse.", 413);
   }
   try { return JSON.parse(raw || "{}"); }
-  catch { throw Object.assign(new Error("JSON invalide."), { status: 400 }); }
+  catch { throw makeCooSafeHttpError("JSON invalide.", 400); }
 }
 function send(res: ServerResponse, status: number, data: unknown) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
   res.end(JSON.stringify(data));
 }
-function fail(message: string, status = 400) { return Object.assign(new Error(message), { status }); }
+function fail(message: string, status = 400) { return makeCooSafeHttpError(message, status); }
 
 /** Read back a workstream after an ambiguous atomic-dispatch RPC outcome. */
 async function recoverAmbiguousCooDispatch(workspaceId: string, missionKey: string, expectedTaskCount: number): Promise<{ missionId: string; taskCount: number } | null> {
@@ -123,8 +125,8 @@ async function access(workspaceId: string, userId: string): Promise<WorkspaceAcc
   if (!ws[0]) return null;
   if (ws[0].owner_id === userId) return { workspace: ws[0], role: "owner" };
   const members = await db<any[]>("debate_workspace_members?workspace_id=eq." + enc(workspaceId) + "&user_id=eq." + enc(userId) + "&limit=1");
-  const role = members[0]?.role as Role | undefined;
-  return role && Object.prototype.hasOwnProperty.call(rank, role) ? { workspace: ws[0], role } : null;
+  const role = resolveCooWorkspaceRole(ws[0].owner_id, userId, members[0]?.role);
+  return role ? { workspace: ws[0], role } : null;
 }
 async function requireAccess(workspaceId: string, user: AuthUser, min: Role = "viewer") {
   const a = await access(workspaceId, user.id);
@@ -1043,19 +1045,22 @@ async function orchestrateCooInstruction(workspaceId: string, user: AuthUser, in
     return { run: updated[0] ?? { ...run, status, plan, missions_created: createdMissions.length }, plan, dispatched: createdMissions };
   } catch (error) {
     const partial = createdMissions.length > 0 || Number(run.missions_created) > 0;
+    const failureCode = classifyCooFailure(error);
+    const safeMessage = safeCooFailureMessage(failureCode);
     await db("afe_coo_runs?id=eq." + enc(run.id) + "&workspace_id=eq." + enc(workspaceId), {
       method: "PATCH", headers: { Prefer: "return=minimal" },
       body: JSON.stringify({
         status: partial ? "partial" : "failed",
         plan: generatedPlan ? { ...generatedPlan, dispatched: createdMissions } : {},
         missions_created: createdMissions.length,
-        error_message: (error instanceof Error ? error.message : String(error)).slice(0, 3000),        completed_at: nowIso()
+        error_message: safeMessage,
+        completed_at: nowIso()
       })
     });
     await audit(workspaceId, user.id, partial ? "coo.orchestration.partial_failure" : "coo.orchestration.failed", "coo_run", run.id, {
-      cooAgentId: coo.id, missionsCreated: createdMissions.length,      error: (error instanceof Error ? error.message : String(error)).slice(0, 1000)
+      cooAgentId: coo.id, missionsCreated: createdMissions.length, failureCode
     });
-    throw error;
+    throw makeCooSafeHttpError(safeMessage, 502);
   }
 }
 export async function handleCooRequest(req: IncomingMessage, res: ServerResponse, path: string, user: AuthUser): Promise<boolean> {
@@ -1405,10 +1410,22 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           const taskResults = Array.isArray(result.task_results) ? result.task_results : [];
           try { validateUniqueCooTaskResults(taskResults); }
           catch { throw fail("Clôture refusée : résultats de tâches dupliqués ou identifiants vides.", 409); }
-          const operationalTasks = await db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&select=id,status");
+          const operationalTasks = await db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&select=id,status,assigned_user_id,assigned_agent_id");
+          if (!canPerformIndependentCooReview(access.role, user.id, {
+            missionAuthorId: mission.created_by,
+            operationalOwnerId: mission.operational_owner_user_id,
+            taskExecutorId: operationalTasks.find((task: any) => task.assigned_user_id === user.id)?.assigned_user_id ?? null,
+            finalDecisionMakerId: mission.result?.coo_review?.decidedBy ?? null
+          })) throw fail("Clôture refusée : le décideur doit être distinct de l’auteur, du responsable opérationnel, des exécutants et de toute décision finale précédente.", 403);
+          if (independentReview?.closureEligible !== false) throw fail("Clôture refusée : le contrôle indépendant est une preuve consultative et ne peut pas autoriser seul la clôture.", 409);
+          const independentReviewerAgentId = clean(independentReview?.reviewerAgentId, 128);
+          const taskExecutorAgentIds = operationalTasks.map((task: any) => clean(task.assigned_agent_id, 128)).filter(Boolean);
+          if (!canUseIndependentCooReviewerAgent(independentReviewerAgentId, mission.agent_id, taskExecutorAgentIds)) throw fail("Clôture refusée : le contrôleur doit être distinct de l’agent de mission et de tous les agents exécutants des tâches.", 409);
           if (operationalTasks.some((task: any) => task.status !== "done")) throw fail("Clôture refusée : une ou plusieurs tâches opérationnelles ne sont pas au statut terminé.", 409);
           const expected = Array.isArray(mission.input_context?.cooTasks) ? mission.input_context.cooTasks : [];
-          const expectedIds = new Set(expected.map((t: any) => String(t.id)));
+          let expectedIds: Set<string>;
+          try { expectedIds = new Set(validateExpectedCooTaskIds(expected)); }
+          catch { throw fail("Clôture refusée : la liste des tâches attendues est vide, invalide ou contient des doublons.", 409); }
           const completed = taskResults.filter((t: any) => t.status === "done" && Number(t.progressPercent) === 100 && clean(t.deliverable, 4000).length >= 20);
           if (expectedIds.size !== completed.length || [...expectedIds].some(id => !completed.some((t: any) => String(t.taskId) === id))) throw fail("Clôture refusée : toutes les tâches attendues doivent être terminées à 100 % avec un livrable concret.", 409);
           if (!Array.isArray(result.deliverables) || result.deliverables.length < 1) throw fail("Clôture refusée : aucun livrable de mission n'est enregistré.", 409);
@@ -1505,7 +1522,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
     }
     return false;
   } catch (error) {
-    send(res, Number((error as any)?.status) || 500, { error: error instanceof Error ? error.message : "Erreur du système COO." });
+    const safe = toSafeCooHttpError(error);
+    send(res, safe.status, { error: safe.message, code: safe.code });
     return true;
   }
 }
@@ -1536,7 +1554,8 @@ export async function handleCooReportWorker(req: IncomingMessage, res: ServerRes
     send(res, 200, { ok: true, processed: results.length, results });
     return true;
   } catch (error) {
-    send(res, 503, { error: error instanceof Error ? error.message : "COO report worker unavailable" });
+    const safe = toSafeCooHttpError(error);
+    send(res, safe.status, { error: safe.message, code: safe.code });
     return true;
   }
 }
