@@ -68,9 +68,14 @@ Les nouvelles commandes conservent l'identifiant stable du produit. Le passage �
 Limites : les anciennes commandes sans identifiant produit ne peuvent être livrées automatiquement que si leur nom correspond à un seul produit. Les commandes déjà marquées « Livrée » avant cette protection ne sont pas rétroactivement déduites du stock. La gestion du retour physique d'un produit après remboursement reste à ajouter.
 
 
-## Version 3 local-data migration
+## Version 3 migration historique et schéma courant v5
 
 The additive v3 migration initializes optional `productId` on historical orders and `lotId` on historical egg/health records to an empty string while preserving the original product/lot display names and all unknown extension fields. Existing records are not deleted or reinterpreted; old backups remain importable.
 
 
 When local storage contains malformed or newer-version data, mutation dialogs are blocked and the original raw JSON can still be exported without parsing. A compatible import or an explicit user-confirmed reset is required before writes resume.
+
+
+## Prévisions de trésorerie et ventes à crédit
+
+Les ventes partiellement encaissées conservent leur solde dans le journal financier (saleTotal / balanceDue). Ce solde alimente les créances clients. Une date facultative expectedPaymentDate permet de l'inclure dans les encaissements prévus lorsqu'elle tombe dans l'horizon demandé. Sans date prévue valide, la créance reste visible mais n'est pas supposée encaissée. Les sauvegardes antérieures sans ce champ restent compatibles : il est facultatif et aucune date n'est déduite automatiquement.
