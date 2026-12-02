@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { auditClaims } from "../src/evidence.js";
+import type { Claim } from "../src/types.js";
 import {
   auditRoundContinuity,
   calculateOptionEconomics,
@@ -92,4 +94,34 @@ test("requires the arbiter to explain changes in winner between rounds", () => {
   assert.equal(audit.requiresExplanation, true);
   assert.equal(audit.winnerChanges.length, 1);
   assert.equal(audit.winnerChanges[0].explanationRequired, true);
+});
+
+
+test("blank evidence references cannot make a factual claim appear supported", () => {
+  const claim: Claim = {
+    id: "fact-blank-refs",
+    statement: "A factual claim with blank references.",
+    type: "fact",
+    confidence: 0.95,
+    evidenceRequired: true,
+    evidenceRefs: ["", "   ", "\\t"]
+  };
+  const audit = auditClaims([claim]);
+  assert.equal(audit.records[0].status, "unsupported");
+  assert.deepEqual(audit.records[0].evidenceRefs, []);
+  assert.equal(audit.blocking, true);
+});
+
+test("evidence references are trimmed and duplicate references are collapsed", () => {
+  const claim: Claim = {
+    id: "fact-normalized-refs",
+    statement: "A factual claim with a declared reference.",
+    type: "fact",
+    confidence: 0.8,
+    evidenceRequired: true,
+    evidenceRefs: [" https://example.org/source ", "https://example.org/source", "  "]
+  };
+  const audit = auditClaims([claim]);
+  assert.equal(audit.records[0].status, "supported");
+  assert.deepEqual(audit.records[0].evidenceRefs, ["https://example.org/source"]);
 });
