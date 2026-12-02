@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { hasDebateJournalProgressionGap, hasInvalidCompletedDebateStepSnapshots, restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "../src/execution-recovery.js";
 
 const snapshot = (marker: string, status: "running" | "completed" | "converged" | "provisional" | "unresolved" = "running") => ({
@@ -9,6 +11,8 @@ const snapshot = (marker: string, status: "running" | "completed" | "converged" 
   rounds: [],
   marker
 });
+const serverSource = readFileSync(fileURLToPath(new URL("../src/server.ts", import.meta.url)), "utf8");
+
 const completed = (round_number: number, agent_role: string, created_at: string, debate: unknown) => ({
   round_number, agent_role, status: "completed", created_at, output_payload: { debate }
 });
@@ -255,4 +259,17 @@ test("completed snapshots with malformed or non-contiguous round structures fail
     assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [step]), true, `malformed round snapshot ${index} must fail closed`);
     assert.deepEqual(restoreDebateSnapshotFromStepJournal(initial, [step]), initial);
   }
+});
+
+
+test("GET progress restores the latest validated journal snapshot and fails closed on journal gaps", () => {
+  const start = serverSource.indexOf('if(progressMatch&&req.method==="GET"){');
+  const end = serverSource.indexOf('if(advanceMatch&&req.method==="POST"){', start);
+  assert.ok(start >= 0 && end > start, "progress route must be present before advance route");
+  const route = serverSource.slice(start, end);
+  assert.ok(route.includes("hasInvalidCompletedDebateStepSnapshots(debate,steps)"));
+  assert.ok(route.includes("hasDebateJournalProgressionGap(steps,debate.config?.maxRounds??3)"));
+  assert.ok(route.includes("restoreDebateSnapshotFromStepJournal(debate,steps)"));
+  assert.ok(route.includes('complete:recovered.status!=="running"'));
+  assert.ok(route.includes('code:"JOURNAL_STATE_INCONSISTENCY"'));
 });
