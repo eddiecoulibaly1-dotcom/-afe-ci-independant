@@ -199,6 +199,8 @@ test("order transitions preserve terminal states and require recorded payment be
   assert.throws(() => core.applyOrderTransition(delivered, null, [], "Annulée", "À vérifier", "2026-12-02", () => "f"), /DELIVERED_ORDER_IS_FINAL/);
   const legacyPaid = { id: "o-5", qty: 1, total: 1000, status: "Reçue", paymentStatus: "Payé" };
   assert.throws(() => core.applyOrderTransition(legacyPaid, null, [], "Reçue", "Remboursé", "2026-12-02", () => "f"), /REFUND_REQUIRES_RECORDED_PAYMENT/);
+  const unpaid = { id: "o-6", qty: 1, total: 1000, status: "Prête", paymentStatus: "À vérifier" };
+  assert.throws(() => core.applyOrderTransition(unpaid, null, [], "Annulée", "Payé", "2026-12-02", () => "f"), /CANCELLED_ORDER_CANNOT_BE_PAID/);
 });
 
 test("new orders retain product ids and order edits preserve current select values", () => {

@@ -106,7 +106,7 @@
     if (currentStatus === "Annulée" && nextStatus !== "Annulée") throw new RangeError("CANCELLED_ORDER_IS_FINAL");
     if (currentPayment === "Payé" && !["Payé", "Remboursé"].includes(nextPaymentStatus)) throw new RangeError("PAID_ORDER_REQUIRES_REFUND");
     if (currentPayment === "Remboursé" && nextPaymentStatus !== "Remboursé") throw new RangeError("REFUNDED_ORDER_IS_FINAL");
-    if (currentStatus === "Annulée" && nextPaymentStatus === "Payé") throw new RangeError("CANCELLED_ORDER_CANNOT_BE_PAID");
+    if (nextStatus === "Annulée" && nextPaymentStatus === "Payé") throw new RangeError("CANCELLED_ORDER_CANNOT_BE_PAID");
 
     const deliverNow = nextStatus === "Livrée" && currentStatus !== "Livrée" && !order.stockDeductedAt;
     const payNow = nextPaymentStatus === "Payé" && currentPayment !== "Payé" && !order.revenueRecordedAt;
