@@ -4,9 +4,9 @@
   if (root) root.AfeCiFarmCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
   const DAY_MS = 86400000;
-  const COLLECTIONS = ["products", "orders", "lots", "feeds", "health", "finance", "consumptions", "eggs"];
+  const COLLECTIONS = ["products", "orders", "lots", "feeds", "health", "finance", "consumptions", "feedReceipts", "eggs"];
   function parseDateKey(value) {
     if (typeof value !== "string") return null;
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -152,6 +152,52 @@
     const source = data && typeof data === "object" && !Array.isArray(data) ? data : {};
     return Object.assign({}, source, { schemaVersion: SCHEMA_VERSION, exportedAt: exportedAt || new Date().toISOString() });
   }
+  function validateFeedReceipt(sackCount, kgPerSack) {
+    const sacks = Number(sackCount), weight = Number(kgPerSack);
+    if ((typeof sackCount === "string" && sackCount.trim() === "") ||
+        (typeof kgPerSack === "string" && kgPerSack.trim() === "") ||
+        !Number.isSafeInteger(sacks) || sacks <= 0 || !Number.isFinite(weight) || weight <= 0) {
+      return { status: "invalid_quantity", sacks: null, kgPerSack: null, quantity: null };
+    }
+    const quantity = Math.round((sacks * weight + Number.EPSILON) * 100) / 100;
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      return { status: "invalid_quantity", sacks: null, kgPerSack: null, quantity: null };
+    }
+    return { status: "valid", sacks, kgPerSack: weight, quantity };
+  }
+  function calculateFeedForecast(feed, consumptions, todayKey, leadDays) {
+    const reference = parseDateKey(todayKey === undefined ? localDateKey() : todayKey);
+    if (!reference) return { status: "invalid_reference_date" };
+    const stock = Number(feed && feed.qty);
+    if (!Number.isFinite(stock) || stock < 0) return { status: "invalid_stock" };
+    const lead = leadDays === undefined ? 3 : leadDays;
+    if (!Number.isSafeInteger(lead) || lead < 0) return { status: "invalid_lead_time" };
+    const records = Array.isArray(consumptions) ? consumptions : [];
+    const relevant = records.filter(function (entry) {
+      if (!entry || typeof entry !== "object") return false;
+      const sameFeed = entry.feedId ? String(entry.feedId) === String(feed.id) : String(entry.feed || "") === String(feed.name || "");
+      const date = parseDateKey(entry.date);
+      const qty = Number(entry.qty);
+      return sameFeed && date && date.dayNumber <= reference.dayNumber && date.dayNumber >= reference.dayNumber - 6 && Number.isFinite(qty) && qty > 0;
+    });
+    const total = relevant.reduce((sum, entry) => sum + Number(entry.qty), 0);
+    const firstDay = relevant.reduce((min, entry) => Math.min(min, parseDateKey(entry.date).dayNumber), reference.dayNumber);
+    const observedDays = relevant.length ? Math.max(1, Math.min(7, reference.dayNumber - firstDay + 1)) : 0;
+    const dailyAverage = observedDays ? total / observedDays : 0;
+    if (!dailyAverage) {
+      return { status: stock <= 0 ? "empty" : "no_consumption_data", stock, dailyAverage: null, daysRemaining: null, depletionDate: "", orderDate: "", daysUntilOrder: null, observedDays, consumedInWindow: total, leadDays: lead };
+    }
+    const daysRemaining = stock <= 0 ? 0 : Math.ceil(stock / dailyAverage);
+    const depletionDate = stock <= 0 ? reference && todayKey : addDaysToDateKey(todayKey === undefined ? localDateKey() : todayKey, Math.max(0, daysRemaining - 1));
+    const orderDate = depletionDate ? addDaysToDateKey(depletionDate, -lead) : "";
+    const orderDay = parseDateKey(orderDate);
+    const daysUntilOrder = orderDay ? orderDay.dayNumber - reference.dayNumber : 0;
+    return {
+      status: stock <= 0 ? "empty" : daysUntilOrder <= 0 ? "order_now" : daysUntilOrder <= lead ? "order_soon" : "ok",
+      stock, dailyAverage, daysRemaining, depletionDate, orderDate, daysUntilOrder,
+      observedDays, consumedInWindow: total, leadDays: lead
+    };
+  }
   function applyFeedConsumption(feed, quantity) {
     if (!feed || typeof feed !== "object") throw new TypeError("FEED_NOT_FOUND");
     const stock = Number(feed.qty), consumed = Number(quantity);
@@ -233,5 +279,5 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
+  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });
