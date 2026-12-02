@@ -28,7 +28,7 @@ const SAFE_FIELDS = new Set([
   "method", "resource", "operation", "outcome", "statusCode", "durationMs",
   "errorCode", "workerMode", "workerExecutionAllowed", "runId", "missionId",
   "taskId", "agentId", "retryCount", "attempt", "step", "taskCount", "processed", "claimed",
-  "completed", "paused", "blockedCount", "reapedCount"
+  "completed", "paused", "awaitingCooValidation", "blockedCount", "reapedCount"
 ]);
 const SAFE_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
 const SAFE_RESOURCES = new Set([
@@ -37,14 +37,14 @@ const SAFE_RESOURCES = new Set([
   "reports", "settings", "report-worker"
 ]);
 const SAFE_OPERATIONS = new Set(["execute-next", "report-worker"]);
-const SAFE_OUTCOMES = new Set(["blocked", "error", "rejected", "success", "completed", "paused", "claimed", "idle"]);
+const SAFE_OUTCOMES = new Set(["blocked", "error", "rejected", "success", "completed", "awaiting_validation", "paused", "claimed", "idle"]);
 const SAFE_ERROR_CODES = new Set([
   "PREVIEW_DB_ISOLATION_REQUIRED", "PREVIEW_DATABASE_ISOLATION_REQUIRED",
   "REPORT_WORKER_FAILED", "COO_REQUEST_FAILED"
 ]);
 const SAFE_WORKER_MODES = new Set(["cron", "manual_preview", "manual"]);
 const ID_FIELDS = new Set(["runId", "missionId", "taskId", "agentId"]);
-const BOOLEAN_FIELDS = new Set(["workerExecutionAllowed", "claimed", "completed", "paused"]);
+const BOOLEAN_FIELDS = new Set(["workerExecutionAllowed", "claimed", "completed", "paused", "awaitingCooValidation"]);
 const NUMBER_FIELDS = new Set([
   "statusCode", "durationMs", "retryCount", "attempt", "step", "taskCount", "processed",
   "blockedCount", "reapedCount"
