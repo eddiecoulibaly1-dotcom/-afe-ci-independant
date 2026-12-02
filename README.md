@@ -1,19 +1,47 @@
-# AFE-CI Indépendant — prototype initial
+# AFE-CI Ferme & Boutique
 
-Cette application est indépendante de Lovable. Elle fonctionne dans un navigateur moderne et conserve ses données dans le stockage local du navigateur sur cet appareil.
+Prototype autonome de gestion de la ferme et de la boutique AGRO FERME ELÉLY. L'application fonctionne dans un navigateur moderne et conserve les données métier dans le stockage local de l'appareil.
 
-## Inclus
-- Boutique avec produits et prix modifiables
-- Commandes, statut de préparation et statut de paiement manuel
-- Lots et effectifs d'élevage
-- Stocks d'aliments et saisie de consommation
-- Incidents de santé et mortalité
+## Modules disponibles
+
+- Tableau de bord et alertes
+- Boutique et catalogue de produits
+- Commandes, préparation et paiement manuel
+- Lots d'élevage et effectifs
+- Aliments, stocks et consommations
+- Collecte des œufs
+- Santé et mortalité
 - Recettes et dépenses
-- Tableau de bord et alertes simples
-- Export/import JSON pour sauvegarder et restaurer
+- Export/import JSON
 
-## Limites à connaître
-Ce prototype ne synchronise pas les données entre plusieurs téléphones et ne contient pas encore de base de données en ligne, de comptes utilisateurs, de contrôle d'accès ou de paiement Mobile Money automatique. Avant l'usage commercial, il faudra ajouter un backend sécurisé et tester les flux.
+## Dates d'éclosion et âge des sujets
+
+La date réelle d'éclosion (\`birthDate\`) est distincte de la date de mise en lot/arrivée (\`date\`). L'âge est calculé à partir de \`birthDate\` et de la date locale du navigateur, en jours et en semaines + jours.
+
+- Une date absente sur un lot historique reste absente : aucune déduction à partir de la date d'arrivée ou de l'ancien champ \`age\`.
+- Les dates invalides et futures sont signalées et ne produisent pas d'âge.
+- Le calcul utilise des jours calendaires, sans dérive liée aux changements d'heure.
+- L'âge est recalculé au chargement, au retour sur l'onglet et après le passage à minuit local.
+- Le stockage local est migré de façon additive vers \`schemaVersion: 2\`.
+- Les sauvegardes JSON historiques sans version restent importables ; les champs inconnus sont préservés.
+
+## Tests
+
+Aucune dépendance npm n'est requise :
+
+    node --check ferme-core.js
+    node --test tests/*.test.cjs
+
+Le workflow GitHub Actions \`AFE-CI Ferme & Boutique CI\` exécute les tests de régression et vérifie la syntaxe du JavaScript embarqué dans \`index.html\`.
+
+## Limites et sécurité
+
+- Les données sont locales à l'appareil et ne sont pas synchronisées entre plusieurs téléphones.
+- Le catalogue peut encore être lu depuis la configuration Supabase historique du prototype ; cette évolution n'ajoute aucune écriture Supabase et ne modifie aucune configuration ou donnée distante.
+- Le calcul d'âge ne constitue pas une preuve vétérinaire de la date d'éclosion : la date doit être saisie à partir du registre réel de l'élevage.
+- Les sauvegardes JSON contiennent des données opérationnelles : conservez-les dans un emplacement privé.
+- Les flux de stock, ventes, mortalité et restauration nécessitent encore des tests métier élargis avant un usage commercial multi-utilisateur.
 
 ## Démarrage
-Ouvrir `index.html` dans un navigateur. Pour publier en HTTPS, le dossier peut ensuite être placé sur un hébergement statique tel que GitHub Pages. L'hébergement public ne rend pas les données locales partagées.
+
+Ouvrir \`index.html\` dans un navigateur moderne. Pour installer l'application comme PWA, servir le dossier en HTTPS et vérifier le manifeste. L'hébergement public ne rend pas les données locales partagées.
