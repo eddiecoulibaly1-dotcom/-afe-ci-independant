@@ -12,7 +12,7 @@ Debate Engine pull requests target `feature/debate-engine-v2-1` and remain limit
 
 ## Explicit CI integration exception
 
-The only cross-application workflow exception is PR #245 from `fix/ci-debate-engine-branch-scope-20261202-0407`. It may modify only `.github/workflows/debate-engine-ci.yml` to remove the COO push trigger and scope Debate Engine pull-request paths. The COO guard verifies both the exact PR number and exact head branch; the exception does not permit Debate Engine application source, tests, migrations or docs.
+The only cross-application workflow exception is PR #245 from `fix/ci-debate-engine-branch-scope-20261202-0407`. It may modify only `.github/workflows/debate-engine-ci.yml` and the dedicated `debate-engine/test/debate-engine-ci-scope.test.ts` workflow-scope test. The COO guard verifies the exact PR number and exact head branch; it rejects every other Debate Engine source, test, migration, script or documentation path.
 
 ## Default-deny policy
 
