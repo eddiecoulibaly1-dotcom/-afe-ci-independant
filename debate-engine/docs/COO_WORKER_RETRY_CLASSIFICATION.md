@@ -1,6 +1,6 @@
 # COO worker transport failure classification
 
-The autonomous worker's Supabase adapter emits fixed internal error sentinels for transport and response failures. The retry classifier must preserve their operational meaning without needing raw exception text.
+The worker error-redaction contract proposed separately in PR #252 replaces raw transport exceptions with fixed internal sentinels. This PR adds retry-classification support for those sentinels so their operational meaning is preserved without needing raw exception text. Until PR #252 is integrated, this mapping is dormant on the reference branch; the unit tests exercise the contract independently.
 
 | Internal sentinel | Retryable | Classification |
 | --- | --- | --- |
