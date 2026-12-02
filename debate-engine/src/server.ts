@@ -104,8 +104,14 @@ const progressMatch=path.match(/^\/debates\/([^/]+)\/progress$/);
 if(progressMatch&&req.method==="GET"){
  const id=decodeURIComponent(progressMatch[1]),debate=await getDebate(id,user.id);
  if(!debate){send(res,404,{error:"Débat introuvable"});return;}
- const steps=supabasePersistenceEnabled()?await listDebateExecutionSteps(id):[];
- send(res,200,{debate,steps,complete:debate.status!=="running"});
+ const durable=supabasePersistenceEnabled();
+ const steps=durable?await listDebateExecutionSteps(id):[];
+ if(durable&&(hasInvalidCompletedDebateStepSnapshots(debate,steps)||hasDebateJournalProgressionGap(steps,debate.config?.maxRounds??3))){
+  send(res,409,{error:"Le journal contient une étape completed invalide ou une progression non contiguë. Une réconciliation est nécessaire avant toute reprise.",code:"JOURNAL_STATE_INCONSISTENCY",steps});
+  return;
+ }
+ const recovered=durable?restoreDebateSnapshotFromStepJournal(debate,steps):debate;
+ send(res,200,{debate:recovered,steps,complete:recovered.status!=="running"});
  return;
 }
 if(advanceMatch&&req.method==="POST"){
