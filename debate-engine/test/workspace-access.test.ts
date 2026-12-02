@@ -30,3 +30,10 @@ test("workspace lookup, listing and member display all use the safe resolver", (
   assert.match(source, /resolveWorkspaceRole\(access\.workspace\.owner_id,m\.user_id,m\.role\)/);
   assert.doesNotMatch(source, /role:w\.owner_id===userId\?"owner":\(memberships\.find/);
 });
+
+test("workspace persistence and admin-auth failures do not expose raw response bodies", () => {
+  assert.match(source, /WORKSPACE_PERSISTENCE_FAILED/);
+  assert.match(source, /WORKSPACE_AUTH_ADMIN_REQUEST_FAILED/);
+  assert.doesNotMatch(source, /Supabase \$\{response\.status\}: \$\{text\}/);
+  assert.doesNotMatch(source, /Supabase Auth \$\{response\.status\}: \$\{text\}/);
+});
