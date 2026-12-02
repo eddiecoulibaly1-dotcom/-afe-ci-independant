@@ -22,7 +22,7 @@ async function touchWorkerTick(tickId:string){
  const stamp=new Date().toISOString();
  await db("afe_coo_worker_ticks?id=eq."+encodeURIComponent(tickId),{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({heartbeat_at:stamp})});
 }
-async function finishWorkerTick(tick:WorkerTick,status:"idle"|"awaiting_validation"|"paused"|"retry_scheduled"|"failed",extra:{missionId?:string;error?:string;reapedCount?:number;dispatchedCount?:number}={}){
+async function finishWorkerTick(tick:WorkerTick,status:"idle"|"awaiting_validation"|"paused"|"retry_scheduled"|"failed",extra:{missionId?:string;errorCode?:string;reapedCount?:number;dispatchedCount?:number}={}){
  const stamp=new Date().toISOString();
  try{
   await db("afe_coo_worker_ticks?id=eq."+encodeURIComponent(tick.id),{method:"PATCH",headers:{"Prefer":"return=minimal"},body:JSON.stringify({
