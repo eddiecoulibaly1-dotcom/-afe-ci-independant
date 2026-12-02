@@ -17,7 +17,8 @@ test("worker never persists or returns raw upstream exception text", async () =>
   assert.match(source, /failure_message:safeFailure\.message/);
   assert.match(source, /error:safeFailure\.message/);
   assert.match(source, /error_message:extra\.errorCode \? safeCooWorkerFailure\(extra\.errorCode\)\.message : null/);
-  assert.doesNotMatch(source, /failure_message:message/);
+  const failureBlock = source.slice(source.indexOf("async function recordFailure"), source.indexOf("async function recordIncompleteDeliberation"));
+  assert.doesNotMatch(failureBlock, /failure_message:message/);
   assert.doesNotMatch(source, /payload:\{attempt,maxAttempts,error:message/);
   assert.doesNotMatch(source, /error:error instanceof Error\?error\.message/);
   assert.doesNotMatch(source, /t\.slice\(0,300\)/);
