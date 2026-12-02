@@ -50,7 +50,8 @@ test("independent evidence review is recorded before task synchronization in bot
   const source = await readFile(workerUrl, "utf8");
   assert.match(source, /import \{ reviewMissionEvidence \} from "\.\/review\.js"/);
   assert.match(source, /const INDEPENDENT_REVIEWER_ID = "system:independent-evidence-gate"/);
-  assert.match(source, /recordCooMissionEventOnce\(claim,"mission\.evidence\.reviewed"/);\n  assert.match(source, /payload:\{\.\.\.payload,idempotency_key:idempotencyKey\}/);
+  assert.match(source, /recordCooMissionEventOnce\(claim,"mission\.evidence\.reviewed"/);
+  assert.match(source, /payload:\{\.\.\.payload,idempotency_key:idempotencyKey\}/);
   assert.match(source, /semanticReviewerType:"independent_ai_semantic_reviewer"/);
   assert.equal((source.match(/await recordMissionReview\(claim,mission,output,provider\)/g) ?? []).length, 2);
   assert.match(source, /AI review is advisory evidence/);
