@@ -424,3 +424,23 @@ test("feed receipt and consumption forms update stock, keep stable feed ids and 
   assert.match(html, /calculateFeedForecast\(f,db\.consumptions,today\(\),3\)/);
   assert.match(html, /Commander au plus tard le/);
 });
+
+test("assigns starter, growth and layer feed according to flock purpose and age", () => {
+  assert.deepEqual(core.recommendedFeedType({ role: "poussins", birthDate: "2026-10-01" }, "2026-12-02").feedType, "Démarrage");
+  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-10" }, "2026-12-02").feedType, "Croissance");
+  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-01" }, "2026-12-02").feedType, "Croissance");
+  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-02" }, "2026-12-02").feedType, "Croissance");
+  assert.equal(core.recommendedFeedType({ role: "reproducteurs" }, "2026-12-02").feedType, "Ponte");
+  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "" }, "2026-12-02").feedType, "Croissance");
+});
+test("finds the matching feed for each lot without substituting another category", () => {
+  const feeds = [
+    { id: "f1", feedType: "Démarrage" },
+    { id: "f2", feedType: "Croissance" },
+    { id: "f3", feedType: "Ponte 1" }
+  ];
+  assert.equal(core.findFeedForLot({ role: "poussins" }, feeds, "2026-12-02").feed.id, "f1");
+  assert.equal(core.findFeedForLot({ role: "vente" }, feeds, "2026-12-02").feed.id, "f2");
+  assert.equal(core.findFeedForLot({ role: "reproducteurs" }, feeds, "2026-12-02").feed.id, "f3");
+  assert.equal(core.findFeedForLot({ role: "reproducteurs" }, feeds.slice(0, 2), "2026-12-02").feed, null);
+});
