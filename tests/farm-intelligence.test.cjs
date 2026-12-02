@@ -81,3 +81,22 @@ test("cashflow forecast separates recorded totals from future receivables and da
   assert.equal(result.plannedExpenses, 12000);
   assert.equal(result.projectedNet, 83000);
 });
+
+
+test("cashflow forecast includes partial-sale receivables and only dated sale receipts", () => {
+  const result = core.forecastCashflow([
+    {
+      type: "Recette", amount: 10000, saleTotal: 20000, balanceDue: 10000,
+      date: "2026-12-01", expectedPaymentDate: "2026-12-20"
+    },
+    {
+      type: "Recette", amount: 5000, saleTotal: 15000, balanceDue: 10000,
+      date: "2026-12-01"
+    }
+  ], [], 30, "2026-12-02");
+  assert.equal(result.recordedIncome, 15000);
+  assert.equal(result.recordedNet, 15000);
+  assert.equal(result.receivables, 20000);
+  assert.equal(result.projectedReceipts, 10000);
+  assert.equal(result.projectedNet, 25000);
+});
