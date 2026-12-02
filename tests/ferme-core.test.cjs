@@ -540,3 +540,13 @@ test("commercial reminders resolve composite select values to stable customer an
   assert.match(html, /function whatsappNumber\(value\)/);
   assert.match(html, /whatsappNumber\(r\.phone\)/);
 });
+test("dedicated farm Preview is isolated from production Supabase reads", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /const isIsolatedPreview=location\.hostname\.startsWith\('afe-ci-ferme-boutique-preview-'\)\|\|new URLSearchParams\(location\.search\)\.get\('afe-ci-preview'\)==='1'/);
+  assert.match(html, /const supa=isIsolatedPreview\?null:window\.supabase\.createClient\(SUPABASE_URL,SUPABASE_KEY\)/);
+  const connectStart = html.indexOf("async function connectCloud()");
+  const guardIndex = html.indexOf("if(isIsolatedPreview||!supa)", connectStart);
+  const queryIndex = html.indexOf("supa.from('products')", connectStart);
+  assert.ok(connectStart >= 0 && guardIndex > connectStart && queryIndex > guardIndex);
+  assert.match(html, /box\.textContent='🧪 Mode Preview isolé : aucune connexion Supabase\.'/);
+});
