@@ -40,3 +40,8 @@ Before selecting the next step, recovery checks that completed entries form a co
 ## Execution-configuration continuity
 
 A completed journal snapshot must preserve the initial debate's execution controls before it can be restored. Recovery compares `maxRounds`, `convergenceScore`, and each configured agent's provider/model pair (Architect, Red Team and Judge). A mismatch or a missing snapshot configuration when the initial debate has one is treated as `JOURNAL_STATE_INCONSISTENCY`; recovery must not silently expand the round budget or switch provider/model settings. This check is local and read-only: it performs no provider call and applies no database migration.
+
+
+## Recovered round-shape validation
+
+A journal entry marked `completed` is recoverable only when its debate snapshot contains a structurally valid, contiguous round list. Each round must have the expected one-based index, a valid timestamp, an Architect proposal, a Red Team critique with a known verdict, and a Judge decision with a known status and winner. The list cannot exceed the snapshot's configured maximum rounds. A malformed, duplicated, out-of-order, or over-budget round causes recovery to fail closed with `JOURNAL_STATE_INCONSISTENCY`; the server must not restore that snapshot or launch another agent from it.
