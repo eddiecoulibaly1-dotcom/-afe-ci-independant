@@ -28,11 +28,19 @@ export function validateCooTaskResultCoverage<T extends { taskId: unknown }>(
   expectedTaskIds: unknown[],
   results: T[]
 ): string[] {
-  const expected = expectedTaskIds.map(id => String(id ?? "").trim());
+  const rawExpected = expectedTaskIds.map(id => String(id ?? ""));
+  const expected = rawExpected.map(id => id.trim());
   if (expected.some(id => !id) || new Set(expected).size !== expected.length) {
     throw new Error("COO expected task list contains an empty or duplicate taskId.");
   }
+  if (rawExpected.some((id, index) => id !== expected[index])) {
+    throw new Error("COO expected taskId contains surrounding whitespace.");
+  }
+  const rawActual = results.map(result => String(result.taskId ?? ""));
   const actual = validateUniqueCooTaskResults(results);
+  if (rawActual.some((id, index) => id !== actual[index])) {
+    throw new Error("COO task result taskId contains surrounding whitespace.");
+  }
   const expectedSet = new Set(expected);
   const actualSet = new Set(actual);
   if (
