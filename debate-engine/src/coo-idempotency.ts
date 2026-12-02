@@ -21,3 +21,26 @@ export function assertCooPublicationFence(claim: { mission_id: string; workspace
     throw new Error("COO publication fence mismatch: stale or foreign claim.");
   }
 }
+
+
+/** Require an exact one-to-one mapping between expected COO tasks and model results. */
+export function validateCooTaskResultCoverage<T extends { taskId: unknown }>(
+  expectedTaskIds: unknown[],
+  results: T[]
+): string[] {
+  const expected = expectedTaskIds.map(id => String(id ?? "").trim());
+  if (expected.some(id => !id) || new Set(expected).size !== expected.length) {
+    throw new Error("COO expected task list contains an empty or duplicate taskId.");
+  }
+  const actual = validateUniqueCooTaskResults(results);
+  const expectedSet = new Set(expected);
+  const actualSet = new Set(actual);
+  if (
+    expected.length !== actual.length ||
+    expected.some(id => !actualSet.has(id)) ||
+    actual.some(id => !expectedSet.has(id))
+  ) {
+    throw new Error("Le résultat de mission ne couvre pas toutes les tâches COO attendues.");
+  }
+  return actual;
+}
