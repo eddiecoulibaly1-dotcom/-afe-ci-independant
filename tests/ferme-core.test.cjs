@@ -43,12 +43,16 @@ test("versioned migration preserves legacy data and never guesses hatch date", (
     finance: [{ id: "m1", amount: 1000 }], consumptions: [{ id: "c1", qty: 1 }], eggs: [{ id: "e1", qty: 5 }]
   };
   const migrated = core.migrateFarmData(legacy, { products: [], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] });
-  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.schemaVersion, 3);
   assert.equal(migrated.lots[0].birthDate, "");
   assert.equal(migrated.lots[0].date, "2026-10-01");
   assert.equal(migrated.lots[0].age, 12);
-  assert.deepEqual(migrated.orders, legacy.orders);
-  assert.deepEqual(migrated.eggs, legacy.eggs);
+  assert.equal(migrated.orders[0].id, legacy.orders[0].id);
+  assert.equal(migrated.orders[0].productId, "");
+  assert.equal(migrated.eggs[0].qty, legacy.eggs[0].qty);
+  assert.equal(migrated.eggs[0].lotId, "");
+  assert.equal(migrated.health[0].type, legacy.health[0].type);
+  assert.equal(migrated.health[0].lotId, "");
   assert.equal(migrated.feeds[0].feedType, "Non précisé");
 });
 test("migration preserves real hatch date and unknown extension fields", () => {
