@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { resolveWorkspaceRole } from "../src/workspace-store.js";
+import { canManageWorkspaceRole, resolveWorkspaceRole } from "../src/workspace-store.js";
 
 const source = readFileSync(fileURLToPath(new URL("../src/workspace-store.ts", import.meta.url)), "utf8");
 
@@ -36,4 +36,29 @@ test("workspace persistence and admin-auth failures do not expose raw response b
   assert.match(source, /WORKSPACE_AUTH_ADMIN_REQUEST_FAILED/);
   assert.doesNotMatch(source, /Supabase \$\{response\.status\}: \$\{text\}/);
   assert.doesNotMatch(source, /Supabase Auth \$\{response\.status\}: \$\{text\}/);
+});
+
+test("workspace role delegation prevents admins from granting or managing admin roles", () => {
+  assert.equal(canManageWorkspaceRole("owner", "admin", "editor"), true);
+  assert.equal(canManageWorkspaceRole("owner", "viewer", "admin"), true);
+  assert.equal(canManageWorkspaceRole("owner", "owner", "viewer"), false);
+  assert.equal(canManageWorkspaceRole("admin", "viewer", "editor"), true);
+  assert.equal(canManageWorkspaceRole("admin", "editor", "viewer"), true);
+  assert.equal(canManageWorkspaceRole("admin", "viewer", "admin"), false);
+  assert.equal(canManageWorkspaceRole("admin", "admin", "viewer"), false);
+  assert.equal(canManageWorkspaceRole("admin", "admin"), false);
+  assert.equal(canManageWorkspaceRole("editor", "viewer", "editor"), false);
+  assert.equal(canManageWorkspaceRole("viewer", "editor"), false);
+});
+
+test("member add, update, removal and invitations enforce the same role policy", () => {
+  const compact = source.replace(/\s+/g, "");
+  assert.ok(compact.includes("canManageWorkspaceRole(access.role,currentRole,role)"));
+  assert.ok(compact.includes("canManageWorkspaceRole(access.role,targetRole,role)"));
+  assert.ok(compact.includes("canManageWorkspaceRole(access.role,targetRole)"));
+  assert.ok(compact.includes("resolveWorkspaceRole(access.workspace.owner_id,targetId,target[0].role)"));
+  const inviteSource = readFileSync(fileURLToPath(new URL("../src/v1-store.ts", import.meta.url)), "utf8").replace(/\s+/g, "");
+  const serverSource = readFileSync(fileURLToPath(new URL("../src/server.ts", import.meta.url)), "utf8").replace(/\s+/g, "");
+  assert.ok(inviteSource.includes("canManageWorkspaceRole(actorRole,role,role)"));
+  assert.ok(serverSource.includes('inviteWorkspaceUser(wid,user.id,w.role,i.email,i.role??"viewer")'));
 });
