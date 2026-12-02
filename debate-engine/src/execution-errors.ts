@@ -30,7 +30,7 @@ export function classifyDebateFailure(error: unknown): DebateFailureCode {
     return "AI_PROVIDER_UNAVAILABLE";
   }
   if (/supabase|postgrest|PGRST|database|schema|SQL/i.test(message)) return "PERSISTENCE_ERROR";
-  if (/timeout|timed out|temporar|429|503|ECONNRESET|ECONNREFUSED|fetch failed|network|AbortError|aborted/i.test(message)) {
+  if (/timeout|timed out|ETIMEDOUT|temporar|429|503|ECONNRESET|ECONNREFUSED|fetch failed|network|AbortError|aborted/i.test(message)) {
     return "TRANSIENT_AGENT_ERROR";
   }
   return "AGENT_STEP_FAILED";
