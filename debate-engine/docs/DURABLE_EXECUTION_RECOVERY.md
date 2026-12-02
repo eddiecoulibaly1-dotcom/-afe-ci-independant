@@ -45,3 +45,8 @@ A completed journal snapshot must preserve the initial debate's execution contro
 ## Recovered round-shape validation
 
 A journal entry marked `completed` is recoverable only when its debate snapshot contains a structurally valid, contiguous round list. Each round must have the expected one-based index, a valid timestamp, an Architect proposal, a Red Team critique with a known verdict, and a Judge decision with a known status and winner. The list cannot exceed the snapshot's configured maximum rounds. A malformed, duplicated, out-of-order, or over-budget round causes recovery to fail closed with `JOURNAL_STATE_INCONSISTENCY`; the server must not restore that snapshot or launch another agent from it.
+
+
+## Progress endpoint consistency
+
+The read-only `GET /debates/:id/progress` endpoint applies the same completed-snapshot validation and progression-gap checks as `POST /advance`. When the journal contains a valid completed snapshot that was committed before a process interruption, progress returns the recovered snapshot rather than the older persisted debate row. Invalid completed entries or progression gaps return `409 JOURNAL_STATE_INCONSISTENCY`; the endpoint never presents an unvalidated journal payload as current state.
