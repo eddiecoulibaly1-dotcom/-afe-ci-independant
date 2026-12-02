@@ -6,7 +6,7 @@ import { reviewMissionEvidence } from "./review.js";
 import { reviewMissionSemantics } from "./semantic-review.js";
 import { classifyRetryFailure, computeRetryDelaySeconds } from "./retry-policy.js";
 import { isCooWorkerExecutionAllowed } from "../coo-worker-safety.js";
-import { validateCooTaskResultCoverage, assertCooPublicationFence, cooMissionEventIdempotencyKey } from "../coo-idempotency.js";
+import { validateCooTaskResultPreflight, assertCooPublicationFence, cooMissionEventIdempotencyKey } from "../coo-idempotency.js";
 
 type Claim={mission_id:string;workspace_id:string;agent_id:string;lease_token:string;attempt_count:number};
 type WorkerTick={id:string;startedAt:number;reapedCount:number;dispatchedCount:number};
@@ -82,7 +82,7 @@ function validateMissionTaskCoverage(mission:any, output:MissionResult):string[]
  const tasks=mission.input_context?.cooTasks;
  if(!Array.isArray(tasks)||tasks.length===0)return [];
  const results=Array.isArray(output.task_results)?output.task_results:[];
- return validateCooTaskResultCoverage(tasks.map((task:any)=>task?.id),results);
+ return validateCooTaskResultPreflight(tasks.map((task:any)=>task?.id),results).taskIds;
 }
 
 async function recordCooMissionEventOnce(claim:Claim,eventType:string,payload:Record<string,unknown>):Promise<boolean>{
@@ -146,17 +146,11 @@ async function syncCooTaskResults(claim:Claim,mission:any,output:MissionResult,h
  const tasks=mission.input_context?.cooTasks;
  if(!Array.isArray(tasks)||tasks.length===0)return{complete:true,blockedCount:0,reason:""};
  const results=Array.isArray(output.task_results)?output.task_results:[];
- validateCooTaskResultCoverage(tasks.map((task:any)=>task?.id),results);
- const byId=new Map(results.map(x=>[x.taskId,x]));
- let blockedCount=0;
+ const preflight=validateCooTaskResultPreflight(tasks.map((task:any)=>task?.id),results);
+ const byId=new Map(results.map(x=>[String(x.taskId),x]));
+ const blockedCount=preflight.blockedCount;
  for(const task of tasks){
-  const result=byId.get(task.id) as MissionTaskResult;
-  if(!["done","in_progress","blocked"].includes(result.status))throw new Error("Statut de tâche invalide : "+task.id);
-  const progress=Math.max(0,Math.min(100,Math.trunc(Number(result.progressPercent)||0)));
-  if(result.status==="done"&&progress!==100)throw new Error("Une tâche déclarée terminée doit être à 100 % : "+task.id);
-  if(result.status==="done"&&(!result.deliverable||result.deliverable.trim().length<20))throw new Error("Une tâche terminée doit fournir un livrable concret : "+task.id);
-  if(result.status==="blocked"&&!result.blockedReason.trim())throw new Error("Une tâche bloquée doit avoir un motif : "+task.id);
-  if(result.status==="blocked")blockedCount++;
+  if(!byId.has(String(task.id)))throw new Error("COO_TASK_RESULT_MISSING: "+String(task.id));
  }
  await heartbeat.assertOwned();
  const applied=await db<any>("rpc/apply_coo_task_results_atomic",{

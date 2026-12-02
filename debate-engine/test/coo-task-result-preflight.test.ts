@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { validateCooTaskResultCoverage, cooMissionEventIdempotencyKey } from "../src/coo-idempotency.js";
+import { validateCooTaskResultCoverage, validateCooTaskResultPreflight, cooMissionEventIdempotencyKey } from "../src/coo-idempotency.js";
 
 test("COO task coverage accepts an exact set independent of model ordering", () => {
   assert.deepEqual(
@@ -55,7 +55,19 @@ test("COO expected task definitions must also be unique and non-empty", () => {
   );
 });
 
-test("both COO worker paths validate task coverage before writing deliverables or review events", () => {
+test("task-result preflight rejects invalid status, progress, deliverables and blocked reasons", () => {
+  const base = { taskId: "task-a", status: "in_progress", progressPercent: 40, deliverable: "", blockedReason: "" };
+  assert.deepEqual(validateCooTaskResultPreflight(["task-a"], [base]), { taskIds: ["task-a"], blockedCount: 0 });
+  assert.throws(() => validateCooTaskResultPreflight(["task-a"], [{ ...base, status: "unknown" }]), /COO_TASK_STATUS_INVALID/);
+  assert.throws(() => validateCooTaskResultPreflight(["task-a"], [{ ...base, progressPercent: Number.NaN }]), /COO_TASK_PROGRESS_INVALID/);
+  assert.throws(() => validateCooTaskResultPreflight(["task-a"], [{ ...base, progressPercent: 101 }]), /COO_TASK_PROGRESS_INVALID/);
+  assert.throws(() => validateCooTaskResultPreflight(["task-a"], [{ ...base, status: "done", progressPercent: 99, deliverable: "A sufficiently long deliverable" }]), /COO_TASK_DONE_PROGRESS_INVALID/);
+  assert.throws(() => validateCooTaskResultPreflight(["task-a"], [{ ...base, status: "done", progressPercent: 100, deliverable: "short" }]), /COO_TASK_DONE_DELIVERABLE_MISSING/);
+  assert.throws(() => validateCooTaskResultPreflight(["task-a"], [{ ...base, status: "blocked", blockedReason: "   " }]), /COO_TASK_BLOCKED_REASON_MISSING/);
+  assert.equal(validateCooTaskResultPreflight(["task-a"], [{ ...base, status: "blocked", blockedReason: "Dépendance externe", progressPercent: 25 }]).blockedCount, 1);
+});
+
+test("both COO worker paths validate complete task-result semantics before writing deliverables or review events", () => {
   const worker = readFileSync(
     fileURLToPath(new URL("../src/autonomous-agents/worker.ts", import.meta.url)),
     "utf8"
@@ -65,6 +77,7 @@ test("both COO worker paths validate task coverage before writing deliverables o
   const reviewWrites = [...worker.matchAll(/await recordMissionReview\(claim,mission,output,provider\)/g)].map(match => match.index ?? -1);
   assert.equal(preflights.length, 2);
   assert.equal(deliverableWrites.length, 2);
+  assert.ok(worker.includes("validateCooTaskResultPreflight(tasks.map((task:any)=>task?.id),results).taskIds"));
   assert.equal(reviewWrites.length, 2);
   for (let index = 0; index < 2; index++) {
     assert.ok(preflights[index] < deliverableWrites[index], "task coverage must precede deliverable persistence");

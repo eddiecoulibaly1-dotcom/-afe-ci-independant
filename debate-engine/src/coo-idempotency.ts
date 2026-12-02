@@ -81,3 +81,30 @@ export function validateCooTaskResultCoverage<T extends { taskId: unknown }>(
   }
   return actual;
 }
+
+
+/** Validate the full task-result contract before any COO publication side effect. */
+export function validateCooTaskResultPreflight<T extends { taskId: unknown; status?: unknown; progressPercent?: unknown; deliverable?: unknown; blockedReason?: unknown }>(
+  expectedTaskIds: unknown[],
+  results: T[]
+): { taskIds: string[]; blockedCount: number } {
+  const taskIds = validateCooTaskResultCoverage(expectedTaskIds, results);
+  const byId = new Map(results.map(result => [String(result.taskId), result]));
+  let blockedCount = 0;
+  for (const taskId of taskIds) {
+    const result = byId.get(taskId);
+    if (!result) throw new Error("COO_TASK_RESULT_MISSING");
+    const status = typeof result.status === "string" ? result.status : "";
+    if (!["done", "in_progress", "blocked"].includes(status)) throw new Error("COO_TASK_STATUS_INVALID: " + taskId);
+    const rawProgress = Number(result.progressPercent);
+    if (!Number.isFinite(rawProgress) || rawProgress < 0 || rawProgress > 100) throw new Error("COO_TASK_PROGRESS_INVALID: " + taskId);
+    const progress = Math.trunc(rawProgress);
+    if (status === "done" && progress !== 100) throw new Error("COO_TASK_DONE_PROGRESS_INVALID: " + taskId);
+    const deliverable = typeof result.deliverable === "string" ? result.deliverable.trim() : "";
+    if (status === "done" && deliverable.length < 20) throw new Error("COO_TASK_DONE_DELIVERABLE_MISSING: " + taskId);
+    const blockedReason = typeof result.blockedReason === "string" ? result.blockedReason.trim() : "";
+    if (status === "blocked" && !blockedReason) throw new Error("COO_TASK_BLOCKED_REASON_MISSING: " + taskId);
+    if (status === "blocked") blockedCount++;
+  }
+  return { taskIds, blockedCount };
+}

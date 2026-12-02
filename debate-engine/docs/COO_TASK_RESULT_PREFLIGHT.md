@@ -6,9 +6,10 @@ A malformed, duplicate, missing, or unexpected task result could therefore creat
 
 ## Change
 
-- Validate the expected task identifiers and model result identifiers as an exact one-to-one set.
+- Validate expected and returned task identifiers as an exact one-to-one set.
 - Reject empty, duplicate or whitespace-padded identifiers on either side.
-- Run the validation in both the scheduled worker and authenticated workspace worker before any deliverable or review event is persisted.
+- Validate task status, finite progress in the 0–100 range, a concrete deliverable (at least 20 characters) for completed tasks, and a non-empty reason for blocked tasks.
+- Run the full preflight in both the scheduled worker and authenticated workspace worker before any deliverable or review event is persisted.
 - Keep the atomic task-result RPC as the final database synchronization boundary; the existing lease/publication fence remains in place.
 
 ## Scope and limits
