@@ -17,12 +17,16 @@ test("Debate Engine push workflow never runs on the COO reference branch", () =>
 
 test("Debate Engine pull-request filters exclude all COO-owned source families", () => {
   const required = [
+    "!debate-engine/src/coo.ts",
     "!debate-engine/src/coo-*.ts",
     "!debate-engine/src/coo/**",
+    "!debate-engine/src/organization.ts",
     "!debate-engine/src/organization/**",
     "!debate-engine/src/organization-*.ts",
+    "!debate-engine/src/autonomous-organization.ts",
     "!debate-engine/src/autonomous-organization/**",
     "!debate-engine/src/autonomous-organization-*.ts",
+    "!debate-engine/src/autonomous-agents*",
     "!debate-engine/src/autonomous-agents/**",
     "!debate-engine/src/mission-coordination/**",
     "!debate-engine/src/mission-coordination*",
@@ -38,8 +42,10 @@ test("Debate Engine pull-request filters exclude all COO-owned source families",
 
 test("Debate Engine pull-request filters exclude COO tests, docs, scripts and migrations", () => {
   const required = [
+    "!debate-engine/test/coo.test.ts",
     "!debate-engine/test/coo-*.test.ts",
     "!debate-engine/test/coo/**",
+    "!debate-engine/test/organization.test.ts",
     "!debate-engine/test/organization/**",
     "!debate-engine/test/organization-*.test.ts",
     "!debate-engine/test/autonomous-organization/**",
@@ -55,8 +61,12 @@ test("Debate Engine pull-request filters exclude COO tests, docs, scripts and mi
     "!debate-engine/test/mission-dependency/**",
     "!debate-engine/test/mission-dependency*",
     "!debate-engine/scripts/check-coo-pr-scope.mjs",
+    "!debate-engine/docs/COO.md",
     "!debate-engine/docs/COO_*.md",
+    "!debate-engine/docs/coo.md",
     "!debate-engine/docs/coo-*.md",
+    "!debate-engine/docs/organization.md",
+    "!debate-engine/docs/organization-*.md",
     "!debate-engine/docs/organization/**",
     "!debate-engine/supabase/migrations/*coo*.sql",
     "!debate-engine/supabase/migrations/*autonomous*.sql",
