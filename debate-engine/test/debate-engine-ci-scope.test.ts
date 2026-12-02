@@ -32,3 +32,16 @@ test("Debate Engine pull-request CI is limited to Debate Engine files and its ow
 test("manual Debate Engine workflow dispatch remains available", () => {
   assert.match(workflow, /workflow_dispatch:/);
 });
+test("Debate Engine triggers explicitly exclude COO-only files sharing the monorepo folder", () => {
+  for (const trigger of [section("  push:", "  pull_request:"), section("  pull_request:", "  workflow_dispatch:")]) {
+    for (const path of [
+      "debate-engine/src/coo-*",
+      "debate-engine/src/autonomous-agents/**",
+      "debate-engine/src/mission-coordination.ts",
+      "debate-engine/test/coo-*.test.ts",
+      "debate-engine/test/mission-coordination.test.ts",
+      "debate-engine/docs/COO_*.md",
+      "debate-engine/supabase/migrations/*coo*"
+    ]) assert.ok(trigger.includes(`"!${path}"`), `missing exclusion for ${path}`);
+  }
+});
