@@ -1223,7 +1223,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
         operation: "execute-next", workerMode: cooWorkerMode(), workerExecutionAllowed: cooWorkerExecutionAllowed(),
         runId: workerRunId, missionId: resultRecord.missionId ?? null, agentId: resultRecord.agentId,
         attempt, retryCount, taskCount: taskTrace.length,
-        outcome: resultRecord.completed ? "completed" : resultRecord.paused ? "paused" : resultRecord.claimed ? "claimed" : "idle",
+        outcome: resultRecord.completed ? "completed" : resultRecord.awaitingCooValidation ? "awaiting_validation" : resultRecord.paused ? "paused" : resultRecord.claimed ? "claimed" : "idle",
         claimed: Boolean(resultRecord.claimed), completed: Boolean(resultRecord.completed), paused: Boolean(resultRecord.paused)
       });
       for (const task of taskTrace) {
