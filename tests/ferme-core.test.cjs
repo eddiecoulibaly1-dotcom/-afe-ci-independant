@@ -86,3 +86,35 @@ test("inline application JavaScript remains syntactically valid", () => {
   assert.ok(scripts.length >= 1);
   for (const match of scripts) assert.doesNotThrow(() => new Function(match[1]));
 });
+
+
+test("egg collection uses local calendar windows and validates whole non-negative quantities", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /addDaysToDateKey\(td,-6\)/);
+  assert.match(html, /Number\.isSafeInteger\(qty\)/);
+  assert.match(html, /calculateAge\(v\.date,today\(\)\)\.status==='future'/);
+  assert.match(html, /data-egg-action="remove"/);
+});
+
+test("dynamic farm lists use escaped data attributes instead of inline event handlers", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const start = html.indexOf("function render(){");
+  const end = html.indexOf("\nfunction editProduct", start);
+  assert.ok(start >= 0 && end > start);
+  const render = html.slice(start, end);
+  assert.doesNotMatch(render, /onclick=/);
+  assert.match(render, /data-product-id=/);
+  assert.match(render, /data-order-id=/);
+  assert.match(render, /data-feed-id=/);
+  assert.match(render, /data-finance-id=/);
+  assert.match(render, /Historique protégé/);
+});
+
+test("dynamic dialogs escape titles, associate labels and restore keyboard focus", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /aria-modal="true"/);
+  assert.match(html, /<h3 id="dialogTitle">\\$\\{esc\(title\)\\}<\\/h3>/);
+  assert.match(html, /<label for="\\$\\{esc\(name\)\\}">\\$\\{esc\(label\)\\}<\\/label>/);
+  assert.match(html, /const first=box\.querySelector\('input,select,textarea'\)/);
+  assert.match(html, /opener\.focus\(\)/);
+});
