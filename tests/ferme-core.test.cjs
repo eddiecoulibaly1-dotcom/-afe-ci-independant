@@ -453,11 +453,11 @@ test("feed receipt and consumption select a specific feed stock item, building a
   }
   assert.match(html, /id="cBuilding"/);
   assert.match(html, /"ABCDEFGH"\.split\(""\)/);
-  assert.match(html, /db\\.feeds\\.map\\(f=>/);
-  assert.match(html, /db\\.feeds\\.find\\(x=>x\\.id===document\\.getElementById\\('rFeed'\\)\\.value\\)/);
-  assert.match(html, /db\\.feeds\\.find\\(x=>x\\.id===document\\.getElementById\\('cFeed'\\)\\.value\\)/);
-  assert.match(html, /feedId:f\\.id,feed:f\\.name,feedType,building,qty:q,date,lot:lot\\?lot\\.name:'',lotId:lot\\?lot\\.id:''/);
-  assert.doesNotMatch(html, /findFeedStockByCategory\\(feedType\\)/);
+  assert.match(html, /db\.feeds\.map\(f=>/);
+  assert.match(html, /db\.feeds\.find\(x=>x\.id===document\.getElementById\('rFeed'\)\.value\)/);
+  assert.match(html, /db\.feeds\.find\(x=>x\.id===document\.getElementById\('cFeed'\)\.value\)/);
+  assert.match(html, /feedId:f\.id,feed:f\.name,feedType,building,qty:q,date,lot:lot\?lot\.name:'',lotId:lot\?lot\.id:''/);
+  assert.doesNotMatch(html, /findFeedStockByCategory\(feedType\)/);
 });
 test("finance interface provides farm expense categories and sales with partial-payment tracking", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
