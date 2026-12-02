@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { selectMissingDebateEvidenceRows, type DebateEvidenceReplayRow } from "../src/evidence-idempotency.js";
+import { selectMissingDebateEvidenceRows, debateEvidenceIdempotencyKey, isMissingDebateEvidenceIdempotencyColumn, type DebateEvidenceReplayRow } from "../src/evidence-idempotency.js";
 
 type Candidate = DebateEvidenceReplayRow & { metadata: Record<string, unknown>; title: string };
 
@@ -91,4 +91,37 @@ test("Supabase persistence checks existing evidence before inserting replay-safe
   assert.match(store, /source_ref:ref/);
   assert.match(store, /selectMissingDebateEvidenceRows\(evidenceRows,existingEvidence\)/);
   assert.match(store, /debate_evidence\?debate_id=eq/);
+});
+
+
+test("database evidence key is deterministic and scoped to round, claim and source", () => {
+  const key = debateEvidenceIdempotencyKey("round-1", "claim-1", "source:abc");
+  assert.equal(key, debateEvidenceIdempotencyKey("round-1", "claim-1", "source:abc"));
+  assert.notEqual(key, debateEvidenceIdempotencyKey("round-2", "claim-1", "source:abc"));
+  assert.notEqual(key, debateEvidenceIdempotencyKey("round-1", "claim-2", "source:abc"));
+  assert.notEqual(key, debateEvidenceIdempotencyKey("round-1", "claim-1", "source:def"));
+  assert.throws(() => debateEvidenceIdempotencyKey("", "claim-1", "source:abc"), /identity is incomplete/);
+});
+
+test("missing idempotency column is distinguished from unrelated database failures", () => {
+  assert.equal(isMissingDebateEvidenceIdempotencyColumn(new Error("Supabase 400: PGRST204 Could not find the 'idempotency_key' column of 'debate_evidence' in the schema cache")), true);
+  assert.equal(isMissingDebateEvidenceIdempotencyColumn(new Error("Supabase 503: upstream unavailable")), false);
+});
+
+test("evidence persistence uses unique-key upsert when the additive migration is available", () => {
+  const store = readFileSync(fileURLToPath(new URL("../src/supabase-store.ts", import.meta.url)), "utf8");
+  assert.match(store, /debate_evidence\\?select=idempotency_key&limit=0/);
+  assert.match(store, /debate_evidence\\?on_conflict=idempotency_key/);
+  assert.match(store, /resolution=ignore-duplicates,return=minimal/);
+  assert.match(store, /isMissingDebateEvidenceIdempotencyColumn/);
+  assert.match(store, /selectMissingDebateEvidenceRows\\(evidenceRows,existingEvidence\\)/);
+});
+
+test("evidence idempotency migration is additive, unique and reversible", () => {
+  const migration = readFileSync(fileURLToPath(new URL("../supabase/migrations/20261202131800_debate_evidence_idempotency_key.sql", import.meta.url)), "utf8");
+  assert.match(migration, /add column if not exists idempotency_key text/i);
+  assert.match(migration, /create unique index if not exists/i);
+  assert.match(migration, /debate_evidence\\s*\\(idempotency_key\\)/i);
+  assert.match(migration, /Rollback:/i);
+  assert.doesNotMatch(migration, /^\\s*(delete|truncate|drop table|drop column)\\b/im);
 });
