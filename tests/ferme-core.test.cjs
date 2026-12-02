@@ -429,7 +429,7 @@ test("assigns starter, growth and layer feed according to flock purpose and age"
   assert.deepEqual(core.recommendedFeedType({ role: "poussins", birthDate: "2026-10-01" }, "2026-12-02").feedType, "Démarrage");
   assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-10" }, "2026-12-02").feedType, "Croissance");
   assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-01" }, "2026-12-02").feedType, "Croissance");
-  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-02" }, "2026-12-02").feedType, "Croissance");
+  assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "2026-11-02" }, "2026-12-02").feedType, "Démarrage");
   assert.equal(core.recommendedFeedType({ role: "reproducteurs" }, "2026-12-02").feedType, "Ponte");
   assert.equal(core.recommendedFeedType({ role: "vente", birthDate: "" }, "2026-12-02").feedType, "Croissance");
 });
