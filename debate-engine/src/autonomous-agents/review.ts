@@ -73,11 +73,24 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
   const summary = typeof result.summary === "string" ? result.summary.trim() : "";
   const analysis = typeof result.analysis === "string" ? result.analysis.trim() : "";
   const deliverables = Array.isArray(result.deliverables) ? result.deliverables : [];
-  const combinedEvidence = [summary, analysis, ...deliverables].join(" ").toLocaleLowerCase();
-  const objectiveTerms = (input.objective ?? "").toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  const evidenceDeliverables = deliverables.filter((item): item is string => typeof item === "string");
+  const combinedEvidence = [summary, analysis, ...evidenceDeliverables].join(" ").toLocaleLowerCase();
+  const rawObjective: unknown = input.objective;
+  if (rawObjective !== undefined && typeof rawObjective !== "string") {
+    findings.push({ code: "OBJECTIVE_INVALID", severity: "blocking", message: "The mission objective must be a string." });
+  }
+  const objective = typeof rawObjective === "string" ? rawObjective : "";
+  const objectiveTerms = objective.toLocaleLowerCase().match(/[\\p{L}\\p{N}]{4,}/gu) ?? [];
   const meaningfulTerms = [...new Set(objectiveTerms)].filter(term => !["pour","avec","dans","cette","cela","être","avoir","leur","plus","moins","afin","faire"].includes(term));
   const matchedTerms = meaningfulTerms.filter(term => combinedEvidence.includes(term));
-  const criteria = (input.acceptanceCriteria ?? []).map(x => x.trim()).filter(Boolean);
+  const rawAcceptanceCriteria: unknown = input.acceptanceCriteria;
+  if (rawAcceptanceCriteria !== undefined &&
+      (!Array.isArray(rawAcceptanceCriteria) || rawAcceptanceCriteria.some(item => typeof item !== "string"))) {
+    findings.push({ code: "ACCEPTANCE_CRITERIA_INVALID", severity: "blocking", message: "Acceptance criteria must be an array of strings." });
+  }
+  const criteria = Array.isArray(rawAcceptanceCriteria)
+    ? rawAcceptanceCriteria.filter((item): item is string => typeof item === "string").map(item => item.trim()).filter(Boolean)
+    : [];
   const matchedCriteria = criteria.filter(criterion => {
     const terms = criterion.toLocaleLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
     const significant = terms.filter(term => !["pour","avec","dans","cette","cela","être","avoir","leur","plus","moins","afin","faire"].includes(term));
