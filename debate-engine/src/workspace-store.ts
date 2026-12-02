@@ -13,6 +13,16 @@ export function resolveWorkspaceRole(
     : null;
 }
 
+export function canManageWorkspaceRole(actorRole: WorkspaceRole, targetRole: WorkspaceRole, nextRole?: WorkspaceRole): boolean {
+  if (actorRole === "owner") return targetRole !== "owner" && (nextRole === undefined || nextRole !== "owner");
+  if (actorRole === "admin") {
+    const manageableTarget = targetRole === "editor" || targetRole === "viewer";
+    const manageableNext = nextRole === undefined || nextRole === "editor" || nextRole === "viewer";
+    return manageableTarget && manageableNext;
+  }
+  return false;
+}
+
 function getConfig(){
   const url=process.env.SUPABASE_URL?.replace(/\/$/,"");
   const secretKey=process.env.SUPABASE_SECRET_KEY??process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -111,26 +121,34 @@ export async function getWorkspace(workspaceId:string,userId:string){
 
 export async function addWorkspaceMember(workspaceId:string,actorId:string,email:string,role:"admin"|"editor"|"viewer"){
   const access=await workspaceRole(workspaceId,actorId);
-  if(!access||!(["owner","admin"] as string[]).includes(access.role)) throw new Error("Droits insuffisants pour gérer cet espace");
+  if(!access) throw new Error("Droits insuffisants pour gérer cet espace");
   const target=await findUserByEmail(email);
-  if(!target) throw new Error("Cet utilisateur n'a pas encore de compte. Il doit d'abord créer son compte AFE-CI Debate Engine.");
+  if(!target) throw new Error("Utilisateur non trouvé. Créez un compte AFE-CI Debate Engine avant l’ajout.");
+  if(target.id===access.workspace.owner_id) throw new Error("Le propriétaire conserve le rôle owner");
+  const existing=await request<Array<{role:unknown}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(target.id)}&limit=1`);
+  const currentRole=existing[0]?resolveWorkspaceRole(access.workspace.owner_id,target.id,existing[0].role):role;
+  if(!currentRole||!canManageWorkspaceRole(access.role,currentRole,role)) throw new Error("Droits insuffisants pour attribuer ou modifier ce rôle");
   await request("debate_workspace_members?on_conflict=workspace_id%2Cuser_id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({workspace_id:workspaceId,user_id:target.id,role})});
   return {userId:target.id,email:target.email,role};
 }
 
 export async function updateWorkspaceMember(workspaceId:string,actorId:string,targetId:string,role:"admin"|"editor"|"viewer"){
   const access=await workspaceRole(workspaceId,actorId);
-  if(!access||!(["owner","admin"] as string[]).includes(access.role)) throw new Error("Droits insuffisants pour gérer cet espace");
-  if(targetId===access.workspace.owner_id) throw new Error("Le propriétaire conserve le rôle owner");
-  const target=await request<Array<{user_id:string;role:string}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(targetId)}&limit=1`);
+  if(!access) throw new Error("Droits insuffisants pour gérer cet espace");
+  const target=await request<Array<{user_id:string;role:unknown}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(targetId)}&limit=1`);
   if(!target[0]) throw new Error("Membre introuvable");
+  const targetRole=resolveWorkspaceRole(access.workspace.owner_id,targetId,target[0].role);
+  if(!targetRole||!canManageWorkspaceRole(access.role,targetRole,role)) throw new Error("Droits insuffisants pour modifier ce rôle");
   await request(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(targetId)}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({role})});
 }
 
 export async function removeWorkspaceMember(workspaceId:string,actorId:string,targetId:string){
   const access=await workspaceRole(workspaceId,actorId);
-  if(!access||!(["owner","admin"] as string[]).includes(access.role)) throw new Error("Droits insuffisants pour gérer cet espace");
-  if(targetId===access.workspace.owner_id) throw new Error("Le propriétaire ne peut pas être retiré");
+  if(!access) throw new Error("Droits insuffisants pour gérer cet espace");
+  const target=await request<Array<{role:unknown}>>(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(targetId)}&select=role&limit=1`);
+  if(!target[0]) throw new Error("Membre introuvable");
+  const targetRole=resolveWorkspaceRole(access.workspace.owner_id,targetId,target[0].role);
+  if(!targetRole||!canManageWorkspaceRole(access.role,targetRole)) throw new Error("Droits insuffisants pour retirer ce membre");
   await request(`debate_workspace_members?workspace_id=eq.${encodeURIComponent(workspaceId)}&user_id=eq.${encodeURIComponent(targetId)}`,{method:"DELETE"});
 }
 
