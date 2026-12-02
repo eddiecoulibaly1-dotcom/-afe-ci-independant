@@ -41,13 +41,16 @@ test("COO PR scope guard rejects Debate Engine and shared server/build paths", (
   assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, changed), changed);
 });
 
-test("only PR #245 on its exact integration branch may change the Debate Engine workflow", () => {
-  const workflowPath = ".github/workflows/debate-engine-ci.yml";
-  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [workflowPath], INTEGRATION_CONTEXT), []);
-  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [workflowPath], { ...INTEGRATION_CONTEXT, prNumber: "246" }), [workflowPath]);
-  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [workflowPath], { ...INTEGRATION_CONTEXT, headRef: "other-branch" }), [workflowPath]);
+test("only PR #245 on its exact integration branch may change the workflow and its scope test", () => {
+  const integrationPaths = [
+    ".github/workflows/debate-engine-ci.yml",
+    "debate-engine/test/debate-engine-ci-scope.test.ts"
+  ];
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, integrationPaths, INTEGRATION_CONTEXT), []);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, integrationPaths, { ...INTEGRATION_CONTEXT, prNumber: "246" }), integrationPaths);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, integrationPaths, { ...INTEGRATION_CONTEXT, headRef: "other-branch" }), integrationPaths);
   assert.deepEqual(
-    findForbiddenCooPrPaths(COO_BASE, [workflowPath, "debate-engine/src/server.ts"], INTEGRATION_CONTEXT),
+    findForbiddenCooPrPaths(COO_BASE, [...integrationPaths, "debate-engine/src/server.ts"], INTEGRATION_CONTEXT),
     ["debate-engine/src/server.ts"]
   );
 });
