@@ -138,6 +138,7 @@ test("objective alignment tokenizes accented Unicode words", () => {
   const report = reviewMissionEvidence({
     ...valid,
     objective: "Élevage avicole durable",
+    acceptanceCriteria: [],
     result: {
       ...valid.result,
       summary: "Élevage avicole durable : les risques et les résultats sont décrits.",
