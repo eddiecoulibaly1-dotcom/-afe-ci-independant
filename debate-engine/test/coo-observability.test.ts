@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCooRuntimeEvent, createCooRuntimeContext, logCooRuntimeEvent, safeCooFailureMessage } from "../src/coo-observability.js";
+import { buildCooRuntimeEvent, createCooRuntimeContext, logCooRuntimeEvent, safeCooFailureCode, safeCooFailureMessage } from "../src/coo-observability.js";
 
 test("uses a valid request correlation ID and keeps workspace context", () => {
   const context = createCooRuntimeContext({ requestId: "request-20261201-abc123", workspaceId: "workspace-12345678", startedAt: 1000 });
@@ -145,4 +145,12 @@ test("worker failure messages expose only allowlisted classification codes", () 
   const unsafe = safeCooFailureMessage("Bearer SECRET_PROVIDER_KEY");
   assert.equal(unsafe, "Worker execution failed (COO_REQUEST_FAILED).");
   assert.equal(unsafe.includes("SECRET_PROVIDER_KEY"), false);
+});
+
+
+test("worker failure codes are normalized before persistence or response use", () => {
+  assert.equal(safeCooFailureCode("RATE_LIMITED"), "RATE_LIMITED");
+  assert.equal(safeCooFailureCode("REMOTE_SERVER_ERROR"), "REMOTE_SERVER_ERROR");
+  assert.equal(safeCooFailureCode("Bearer SECRET_PROVIDER_KEY"), "COO_REQUEST_FAILED");
+  assert.equal(safeCooFailureCode({ code: "SUPABASE_KEY=secret" }), "COO_REQUEST_FAILED");
 });
