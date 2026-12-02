@@ -50,3 +50,8 @@ Ouvrir \`index.html\` dans un navigateur moderne. Pour installer l'application c
 ## DOM, accessibility and mobile
 
 Dynamic lot, product, order, feed, egg, health and finance actions use escaped data attributes rather than interpolated inline JavaScript handlers. Dialog titles are escaped, labels are associated with controls, and opening/closing a dialog manages keyboard focus. Native details elements expose the lot sheet to keyboard users. A full screen-reader and physical-device audit is still required.
+
+
+## Lot identity for eggs and health events
+
+New egg collections and health/mortality events resolve the selected lot by its stable lot ID, while retaining the lot name as a display snapshot. Historical localStorage entries that contain only a lot name remain readable; no existing record is rewritten or deleted for this optional field.

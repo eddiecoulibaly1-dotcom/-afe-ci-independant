@@ -115,6 +115,31 @@ test("both egg entry points share strict local-date and whole-quantity validatio
   assert.match(html, /data-egg-action="remove"/);
 });
 
+test("mortality and egg collection resolve lots by stable id, preserving display-name snapshots", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const healthStart = html.indexOf("function addHealth()");
+  const healthEnd = html.indexOf("function addFinance()", healthStart);
+  const eggStart = html.indexOf("function addEgg()");
+  const eggEnd = html.indexOf("function renderEggs()", eggStart);
+  const eggFormStart = html.indexOf("document.getElementById('eggForm').onsubmit");
+  const eggFormEnd = html.indexOf("function exportData()", eggFormStart);
+  assert.ok(healthStart >= 0 && healthEnd > healthStart);
+  assert.ok(eggStart >= 0 && eggEnd > eggStart);
+  assert.ok(eggFormStart >= 0 && eggFormEnd > eggFormStart);
+  const health = html.slice(healthStart, healthEnd);
+  const eggDialog = html.slice(eggStart, eggEnd);
+  const eggForm = html.slice(eggFormStart, eggFormEnd);
+  assert.ok(health.includes("lotSelect('lotId','Lot concerné'"));
+  assert.ok(health.includes("db.lots.find(l=>l.id===v.lotId)"));
+  assert.ok(health.includes("lotId:lot?lot.id:''"));
+  assert.ok(!health.includes("db.lots.find(l=>l.name===v.lot)"));
+  assert.ok(eggDialog.includes("lotSelect('lotId','Lot')"));
+  assert.ok(eggDialog.includes("lotId:lot?lot.id:''"));
+  assert.ok(eggForm.includes("db.lots.find(l=>l.id===document.getElementById('eLot').value)"));
+  assert.ok(eggForm.includes("lotId:lot?lot.id:''"));
+  assert.ok(html.includes("option value=\"'+esc(l.id)+'\""));
+});
+
 test("dynamic farm lists use escaped data attributes instead of inline event handlers", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const start = html.indexOf("function render(){");
