@@ -52,6 +52,18 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
   }
   const findings: MissionReviewFinding[] = [];
   const qualityChecks: MissionReviewReport["qualityChecks"] = [];
+  const rawExpectedTaskIds: unknown = input.expectedTaskIds;
+  const expectedTaskIds = Array.isArray(rawExpectedTaskIds)
+    ? rawExpectedTaskIds.map(value => typeof value === "string" ? value.trim() : "")
+    : [];
+  const uniqueExpectedTaskIds = [...new Set(expectedTaskIds.filter(Boolean))];
+  if (!Array.isArray(rawExpectedTaskIds) || expectedTaskIds.some(id => !id) || uniqueExpectedTaskIds.length !== expectedTaskIds.length) {
+    findings.push({
+      code: "EXPECTED_TASK_IDS_INVALID",
+      severity: "blocking",
+      message: "Expected task identifiers must be non-empty, unique strings."
+    });
+  }
   const result = input.result ?? {};
   const summary = typeof result.summary === "string" ? result.summary.trim() : "";
   const analysis = typeof result.analysis === "string" ? result.analysis.trim() : "";
@@ -85,15 +97,29 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
     findings.push({ code: "DELIVERABLES_INSUFFICIENT", severity: "blocking", message: "At least one concrete deliverable is required." });
   }
   const tasks = Array.isArray(result.task_results) ? result.task_results : [];
-  const byId = new Map(tasks.map(task => [task.taskId, task]));
-  if (byId.size !== tasks.length) {
+  const taskEntries = tasks.map(task => ({
+    task,
+    taskId: task && typeof task.taskId === "string" ? task.taskId.trim() : ""
+  }));
+  if (taskEntries.some(entry => !entry.taskId)) {
+    findings.push({ code: "TASK_RESULT_ID_INVALID", severity: "blocking", message: "Every task result must have a non-empty string identifier." });
+  }
+  const validTaskEntries = taskEntries.filter(entry => entry.taskId);
+  const byId = new Map(validTaskEntries.map(entry => [entry.taskId, entry.task]));
+  if (byId.size !== taskEntries.length) {
     findings.push({ code: "DUPLICATE_TASK_RESULT", severity: "blocking", message: "Task results contain duplicate identifiers." });
   }
-  for (const taskId of input.expectedTaskIds) {
+  for (const taskId of uniqueExpectedTaskIds) {
     const task = byId.get(taskId);
     if (!task) {
       findings.push({ code: "TASK_RESULT_MISSING", severity: "blocking", message: "No result was submitted for an expected task.", taskId });
       continue;
+    }
+    if (!["done", "in_progress", "blocked"].includes(task.status)) {
+      findings.push({ code: "TASK_STATUS_INVALID", severity: "blocking", message: "Task result status is not recognized.", taskId });
+    }
+    if (!Number.isInteger(task.progressPercent) || task.progressPercent < 0 || task.progressPercent > 100) {
+      findings.push({ code: "TASK_PROGRESS_INVALID", severity: "blocking", message: "Task progress must be an integer between 0 and 100.", taskId });
     }
     if (task.status === "done" && (task.progressPercent !== 100 || typeof task.deliverable !== "string" || task.deliverable.trim().length < 20)) {
       findings.push({ code: "TASK_COMPLETION_UNPROVEN", severity: "blocking", message: "A completed task needs 100% progress and a concrete deliverable.", taskId });
@@ -105,9 +131,10 @@ export function reviewMissionEvidence(input: MissionReviewInput, now = new Date(
       findings.push({ code: "TASK_NOT_COMPLETE", severity: "major", message: "The task is not complete; mission closure is not eligible.", taskId });
     }
   }
-  for (const task of tasks) {
-    if (!input.expectedTaskIds.includes(task.taskId)) {
-      findings.push({ code: "UNEXPECTED_TASK_RESULT", severity: "major", message: "A task result does not belong to this mission.", taskId: task.taskId });
+  const expectedTaskIdSet = new Set(uniqueExpectedTaskIds);
+  for (const entry of validTaskEntries) {
+    if (!expectedTaskIdSet.has(entry.taskId)) {
+      findings.push({ code: "UNEXPECTED_TASK_RESULT", severity: "major", message: "A task result does not belong to this mission.", taskId: entry.taskId });
     }
   }
   for (const check of qualityChecks) {
