@@ -9,7 +9,7 @@ import { fetchConfiguredMarketFeed } from "./market-sources.js";
 import { correctMarketPrice, getMarketPriceHistory, importMarketCsv, listMarketPrices, marketPriceStorageEnabled } from "./market-price-store.js";
 import { getDebate, listDebates, saveDebate } from "./store.js";
 import { assertSupabaseSchemaReady, supabasePersistenceEnabled, claimDebateExecutionStep, completeDebateExecutionStep, failDebateExecutionStep, listDebateExecutionSteps } from "./supabase-store.js";
-import { hasInvalidCompletedDebateStepSnapshots, restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "./execution-recovery.js";
+import { hasDebateJournalProgressionGap, hasInvalidCompletedDebateStepSnapshots, restoreDebateSnapshotFromStepJournal, selectNextDebateExecutionStep } from "./execution-recovery.js";
 import { LAB_HTML, LAB_MANIFEST, LAB_SW, LAB_ICON } from "./lab-v106.js";
 import { authenticateRequest, publicAuthConfig } from "./auth.js";
 import { addWorkspaceMember, createWorkspace, getMe, getWorkspace, listDebateShares, listWorkspaces, removeDebateShare, removeWorkspaceMember, setDebateWorkspace, shareDebate, updateProfile, updateWorkspaceMember } from "./workspace-store.js";
@@ -115,8 +115,9 @@ if(advanceMatch&&req.method==="POST"){
  if(debate.status!=="running"){send(res,200,{debate,complete:true,steps:await listDebateExecutionSteps(id)});return;}
  const steps=await listDebateExecutionSteps(id);
  // A completed row without a valid, identity-matching snapshot must never be silently skipped.
- if(hasInvalidCompletedDebateStepSnapshots(debate,steps)){
-  send(res,409,{error:"Le journal contient une étape marquée completed sans snapshot valide ou appartenant au débat courant. Une réconciliation est nécessaire avant toute reprise.",code:"JOURNAL_STATE_INCONSISTENCY"});
+ const configuredMaxRounds = debate.config?.maxRounds ?? 3;
+ if(hasInvalidCompletedDebateStepSnapshots(debate,steps) || hasDebateJournalProgressionGap(steps,configuredMaxRounds)){
+  send(res,409,{error:"Le journal contient une étape completed invalide ou une progression non contiguë. Une réconciliation est nécessaire avant toute reprise.",code:"JOURNAL_STATE_INCONSISTENCY"});
   return;
  }
  // Recover the most recent completed snapshot before choosing the next durable journal step.
