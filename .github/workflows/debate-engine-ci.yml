@@ -33,6 +33,7 @@ on:
       - "!debate-engine/test/team-platform.test.ts"
       - "!debate-engine/test/workspace-admin-membership-migration.test.ts"
       - "!debate-engine/test/v2-platform.test.ts"
+      - "!debate-engine/scripts/check-coo-pr-scope.mjs"
       - "!debate-engine/supabase/migrations/*coo*.sql"
       - "!debate-engine/supabase/migrations/*autonomous*.sql"
       - "!debate-engine/supabase/migrations/*org*.sql"
