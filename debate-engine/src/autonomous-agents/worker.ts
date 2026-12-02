@@ -93,9 +93,10 @@ async function recordCooMissionEventOnce(claim:Claim,eventType:string,payload:Re
   "afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+
   "&mission_id=eq."+encodeURIComponent(claim.mission_id)+
   "&event_type=eq."+encodeURIComponent(eventType)+
-  "&select=payload&order=created_at.desc&limit=1000"
+  "&payload->>idempotency_key=eq."+encodeURIComponent(idempotencyKey)+
+  "&select=id&limit=1"
  );
- if(existing.some(event=>event.payload&&event.payload.idempotency_key===idempotencyKey))return false;
+ if(existing.length>0)return false;
  await db("afe_agent_events",{method:"POST",headers:{"Prefer":"return=minimal"},body:JSON.stringify({
   workspace_id:claim.workspace_id,mission_id:claim.mission_id,agent_id:claim.agent_id,
   actor_type:"worker",event_type:eventType,payload:{...payload,idempotency_key:idempotencyKey}

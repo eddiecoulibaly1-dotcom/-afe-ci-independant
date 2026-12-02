@@ -99,6 +99,16 @@ test("COO mission event idempotency rejects incomplete identity", () => {
   );
 });
 
+test("COO replay lookup targets the exact idempotency key without a 1000-event window", () => {
+  const worker = readFileSync(
+    fileURLToPath(new URL("../src/autonomous-agents/worker.ts", import.meta.url)),
+    "utf8"
+  );
+  assert.match(worker, /payload->>idempotency_key=eq\\./);
+  assert.match(worker, /select=id&limit=1/);
+  assert.doesNotMatch(worker, /select=payload&order=created_at\\.desc&limit=1000/);
+});
+
 test("both publication events use read-before-write idempotency keys", () => {
   const worker = readFileSync(
     fileURLToPath(new URL("../src/autonomous-agents/worker.ts", import.meta.url)),

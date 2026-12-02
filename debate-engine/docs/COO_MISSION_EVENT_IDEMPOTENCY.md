@@ -8,7 +8,7 @@ Each logical event now receives a deterministic SHA-256 idempotency key derived 
 - event type;
 - canonical JSON payload (object keys sorted recursively).
 
-Before inserting an event, the worker reads the latest 1,000 events for that mission and event type and skips the insert when the same key is already present. The key is also stored in the event payload for audit and replay diagnosis.
+Before inserting an event, the worker queries the exact JSONB `payload->>idempotency_key` for that workspace, mission and event type, returning at most one matching row. This avoids a bounded 1,000-event scan and keeps lookup cost independent of the mission's event history. The key is also stored in the event payload for audit and replay diagnosis.
 
 This protects sequential retries and crash/replay paths where the event write succeeded but a later operation failed. The existing lease heartbeat and publication fence remain in force.
 
