@@ -77,3 +77,24 @@ export function selectMissingDebateEvidenceRows<T extends DebateEvidenceReplayRo
     return true;
   });
 }
+
+
+const debateSaveQueues = new Map<string, Promise<void>>();
+
+/** Serialize same-process persistence attempts for one debate; DB uniqueness is still required across workers. */
+export async function withDebateSaveLock<T>(debateId: string, operation: () => Promise<T>): Promise<T> {
+  const key = debateId.trim();
+  if (!key) throw new Error("Debate save lock requires a non-empty debate id.");
+  const previous = debateSaveQueues.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  const queued = previous.catch(() => undefined).then(() => current);
+  debateSaveQueues.set(key, queued);
+  await previous.catch(() => undefined);
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (debateSaveQueues.get(key) === queued) debateSaveQueues.delete(key);
+  }
+}

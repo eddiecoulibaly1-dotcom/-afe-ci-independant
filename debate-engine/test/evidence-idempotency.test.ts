@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { selectMissingDebateEvidenceRows, debateEvidenceIdempotencyKey, isMissingDebateEvidenceIdempotencyColumn, type DebateEvidenceReplayRow } from "../src/evidence-idempotency.js";
+import { selectMissingDebateEvidenceRows, debateEvidenceIdempotencyKey, isMissingDebateEvidenceIdempotencyColumn, withDebateSaveLock, type DebateEvidenceReplayRow } from "../src/evidence-idempotency.js";
 
 type Candidate = DebateEvidenceReplayRow & { metadata: Record<string, unknown>; title: string };
 
@@ -14,6 +14,31 @@ function candidate(roundId: string, claimId: string, sourceRef: string): Candida
     metadata: { claim_id: claimId, source_ref: sourceRef }
   };
 }
+
+test("same-process saves serialize by debate id without blocking another debate", async () => {
+  const events: string[] = [];
+  let releaseFirst: (() => void) | undefined;
+  const gate = new Promise<void>(resolve => { releaseFirst = resolve; });
+  const first = withDebateSaveLock("debate-1", async () => { events.push("first:start"); await gate; events.push("first:end"); });
+  const second = withDebateSaveLock("debate-1", async () => { events.push("second:start"); });
+  const parallel = withDebateSaveLock("debate-2", async () => { events.push("parallel:start"); });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.ok(events.includes("first:start"));
+  assert.ok(events.includes("parallel:start"));
+  assert.ok(!events.includes("second:start"));
+  releaseFirst?.();
+  await Promise.all([first, second, parallel]);
+  assert.ok(events.indexOf("first:end") < events.indexOf("second:start"));
+});
+
+test("a failed save releases its same-debate queue for the next retry", async () => {
+  const failed = withDebateSaveLock("debate-retry", async () => { throw new Error("simulated failure"); });
+  let retried = false;
+  const retry = withDebateSaveLock("debate-retry", async () => { retried = true; });
+  await assert.rejects(failed, /simulated failure/);
+  await retry;
+  assert.equal(retried, true);
+});
 
 test("evidence replay omits rows already stored for the same round, claim and source", () => {
   const existing = [candidate("round-1", "claim-1", "https://example.com/source-a")];
@@ -81,6 +106,12 @@ test("evidence rows without a stable identity fail closed", () => {
     () => selectMissingDebateEvidenceRows([{ round_id: "round-1", url: null, metadata: { claim_id: "claim-1" } }], []),
     /identity is incomplete/
   );
+});
+
+test("Supabase persistence serializes same-process saves before read-before-write replay checks", () => {
+  const store = readFileSync(fileURLToPath(new URL("../src/supabase-store.ts", import.meta.url)), "utf8");
+  assert.match(store, /withDebateSaveLock\(debate\.id/);
+  assert.match(store, /saveDebateToSupabaseUnlocked/);
 });
 
 test("Supabase persistence checks existing evidence before inserting replay-safe rows", () => {

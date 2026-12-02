@@ -1,5 +1,5 @@
 import type { Debate, DebateRound, JudgeDecision } from "./types.js";
-import { selectMissingDebateEvidenceRows, debateEvidenceIdempotencyKey, isMissingDebateEvidenceIdempotencyColumn, type DebateEvidenceReplayRow } from "./evidence-idempotency.js";
+import { selectMissingDebateEvidenceRows, debateEvidenceIdempotencyKey, isMissingDebateEvidenceIdempotencyColumn, withDebateSaveLock, type DebateEvidenceReplayRow } from "./evidence-idempotency.js";
 import { debateEventIdempotencyKey, isMissingDebateEventIdempotencyColumn } from "./debate-event-idempotency.js";
 
 function getConfig(){
@@ -90,6 +90,10 @@ export async function assertSupabaseSchemaReady():Promise<void>{
 
 export async function saveDebateToSupabase(debate:Debate):Promise<void>{
   if(!debate.userId)throw new Error("Authenticated user is required");
+  return withDebateSaveLock(debate.id,()=>saveDebateToSupabaseUnlocked(debate));
+}
+
+async function saveDebateToSupabaseUnlocked(debate:Debate):Promise<void>{
   let evidenceIdempotencyAvailable:boolean|null=null;
   let eventIdempotencyAvailable:boolean|null=null;
   await request("debates?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id:debate.id,user_id:debate.userId,workspace_id:debate.workspaceId??null,question:debate.question,context:debate.context??null,mode:"decision",status:debate.status,config:debate.config??{},final_decision:debate.finalDecision??null})});

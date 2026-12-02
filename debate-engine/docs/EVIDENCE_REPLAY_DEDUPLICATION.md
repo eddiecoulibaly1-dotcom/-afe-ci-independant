@@ -30,3 +30,10 @@ The migration is prepared but **not applied**. Preview/test database isolation h
 The same persistence boundary now protects the four round event types (architect proposal, evidence audit, Red Team critique and Judge decision). Each event receives a deterministic SHA-256 key scoped to debate, round, event type and actor. When the additive `debate_events.idempotency_key` migration is available, the store uses a unique-key upsert with `ON CONFLICT DO NOTHING`. If the column is absent, it detects only the expected schema-cache error and keeps the legacy sequential read-before-write fallback.
 
 The new migration is **prepared but not applied**. The unique index is safe for existing rows because the new nullable column remains NULL on historical records. It still requires a confirmed isolated Preview/test database before application. No production database was touched.
+
+
+## Same-process concurrency guard
+
+The persistence entry point now serializes overlapping saves for the same debate ID inside one Node.js process. This prevents two requests handled by the same worker instance from both passing the legacy read-before-write check at once. Different debate IDs remain independent, and a failed save releases the queue for a retry.
+
+This is deliberately not described as distributed locking: separate serverless instances or regions do not share this in-memory queue. The nullable unique-key migration remains the required cross-worker/database guarantee and is still prepared but not applied until an isolated Preview/test database is confirmed.
