@@ -13,7 +13,7 @@ import { LAB_HTML, LAB_MANIFEST, LAB_SW, LAB_ICON } from "./lab-v106.js";
 import { authenticateRequest, publicAuthConfig } from "./auth.js";
 import { addWorkspaceMember, createWorkspace, getMe, getWorkspace, listDebateShares, listWorkspaces, removeDebateShare, removeWorkspaceMember, setDebateWorkspace, shareDebate, updateProfile, updateWorkspaceMember } from "./workspace-store.js";
 import { inviteWorkspaceUser, createNotification, listNotifications, markNotificationRead, markAllNotificationsRead, listAudit, createShareLink, listShareLinks, revokeShareLink, resolveShareLink, getSharedDebate } from "./v1-store.js";
-import { classifyDebateFailure, safeDebateFailureMessage } from "./execution-errors.js";
+import { classifyDebateFailure, safeAuthProxyFailure, safeDebateFailureMessage } from "./execution-errors.js";
 import type { DebateConfig, Provider } from "./types.js";
 const VERSION="1.1.2",port=Number(process.env.PORT??8787);
 const json=(v:unknown)=>JSON.stringify(v,null,2);
@@ -51,8 +51,8 @@ else if(input.action==="signup"){if(!input.email||!input.password){send(res,400,
 else if(input.action==="refresh"){if(!input.refresh_token){send(res,400,{error:"Jeton de renouvellement requis."});return;}endpoint="/auth/v1/token?grant_type=refresh_token";payload={refresh_token:input.refresh_token};}
 else if(input.action==="logout"){if(!input.access_token){send(res,400,{error:"Session requise."});return;}endpoint="/auth/v1/logout";headers.Authorization="Bearer "+input.access_token;}
 else{send(res,400,{error:"Action d'authentification invalide."});return;}
-try{const upstream=await fetch(a.url+endpoint,{method:"POST",headers,body:input.action==="logout"?undefined:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});const raw=await upstream.text();let result:unknown={};try{result=JSON.parse(raw||"{}")}catch{result={error:"Réponse Auth Supabase illisible."}}send(res,upstream.status,result);}
-catch{console.error("[afe-ci-auth-proxy] Supabase Auth request failed",{code:"AUTH_UPSTREAM_UNAVAILABLE"});send(res,502,{error:"Le serveur AFE-CI n'arrive pas à joindre le service Auth Supabase."});}
+try{const upstream=await fetch(a.url+endpoint,{method:"POST",headers,body:input.action==="logout"?undefined:JSON.stringify(payload),signal:AbortSignal.timeout(15000)});const raw=await upstream.text();let result:unknown;try{result=JSON.parse(raw||"{}")}catch{const safeFailure=safeAuthProxyFailure(502);send(res,502,{error:"Le service d’authentification a retourné une réponse invalide.",code:safeFailure.code});return;}if(!upstream.ok){const safeFailure=safeAuthProxyFailure(upstream.status);send(res,upstream.status,{error:safeFailure.message,code:safeFailure.code});return;}send(res,upstream.status,result);}
+catch{console.error("[afe-ci-auth-proxy] Supabase Auth request failed",{code:"AUTH_UPSTREAM_UNAVAILABLE"});send(res,502,{error:"Le serveur AFE-CI n'arrive pas à joindre le service Auth Supabase.",code:"AUTH_UPSTREAM_UNAVAILABLE"});}
 return;
 }
 const user=await authenticateRequest(req);if(!user){send(res,401,{error:"Authentication required"});return;}
