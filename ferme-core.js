@@ -43,6 +43,40 @@
     if (days < 0) return { status: "future", days: null, weeks: null, remainingDays: null };
     return { status: "valid", days, weeks: Math.floor(days / 7), remainingDays: days % 7 };
   }
+  function addCalendarMonths(dateKey, months) {
+    const parsed = parseDateKey(dateKey);
+    if (!parsed || !Number.isSafeInteger(months)) return "";
+    const monthIndex = parsed.year * 12 + (parsed.month - 1) + months;
+    const year = Math.floor(monthIndex / 12);
+    const month = monthIndex - year * 12 + 1;
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const day = Math.min(parsed.day, lastDay);
+    return String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+  }
+  function calculateAgeDetailed(birthDate, todayKey) {
+    const age = calculateAge(birthDate, todayKey);
+    if (age.status !== "valid") {
+      return Object.assign({}, age, { years: null, months: null, daysRemainder: null });
+    }
+    const birth = parseDateKey(birthDate);
+    const reference = parseDateKey(todayKey === undefined ? localDateKey() : todayKey);
+    let totalMonths = (reference.year - birth.year) * 12 + reference.month - birth.month;
+    let anniversary = parseDateKey(addCalendarMonths(birthDate, totalMonths));
+    if (!anniversary || anniversary.dayNumber > reference.dayNumber) {
+      totalMonths -= 1;
+      anniversary = parseDateKey(addCalendarMonths(birthDate, totalMonths));
+    }
+    const daysRemainder = reference.dayNumber - anniversary.dayNumber;
+    return {
+      status: "valid",
+      days: age.days,
+      weeks: age.weeks,
+      remainingDays: age.remainingDays,
+      years: Math.floor(totalMonths / 12),
+      months: totalMonths % 12,
+      daysRemainder
+    };
+  }
   function validateEggCollection(date, quantity, todayKey) {
     const collection = parseDateKey(date);
     if (!collection) return { status: "invalid_date", date: null, quantity: null };
@@ -199,5 +233,5 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, validateEggCollection, validateHealthEvent, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
+  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });
