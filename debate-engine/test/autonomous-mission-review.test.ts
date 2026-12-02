@@ -75,3 +75,32 @@ test("review requests revision when evidence has no traceability or analytical s
   assert.ok(report.findings.some(x => x.code === "QUALITY_TRACEABILITY"));
   assert.ok(report.findings.some(x => x.code === "QUALITY_ANALYTICAL_DEPTH"));
 });
+
+
+test("duplicate expected task identifiers reject the review contract", () => {
+  const report = reviewMissionEvidence({ ...valid, expectedTaskIds: ["task-1", "task-1"] });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "EXPECTED_TASK_IDS_INVALID" && x.severity === "blocking"));
+});
+
+test("blank expected task identifiers reject the review contract", () => {
+  const report = reviewMissionEvidence({ ...valid, expectedTaskIds: ["task-1", "   "] });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "EXPECTED_TASK_IDS_INVALID" && x.severity === "blocking"));
+});
+
+test("malformed task identifiers and progress cannot pass independent review", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    result: {
+      ...valid.result,
+      task_results: [{
+        taskId: "task-1", status: "done", progressPercent: 101,
+        summary: "Tâche achevée avec éléments de preuve documentés.",
+        deliverable: "Livrable de tâche détaillant les résultats concrets et les références vérifiables."
+      }]
+    }
+  });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "TASK_PROGRESS_INVALID" && x.severity === "blocking"));
+});
