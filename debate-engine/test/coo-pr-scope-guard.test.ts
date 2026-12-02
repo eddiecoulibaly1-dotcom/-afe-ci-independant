@@ -2,6 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { findForbiddenCooPrPaths, isCooOwnedPath } from "../scripts/check-coo-pr-scope.mjs";
 
+const COO_BASE = "feature/autonomous-organization-v1";
+const INTEGRATION_CONTEXT = {
+  prNumber: "245",
+  headRef: "fix/ci-debate-engine-branch-scope-20261202-0407"
+};
+
 test("COO PR scope guard allows COO-owned source, tests, docs, migrations and its workflow", () => {
   const changed = [
     ".github/workflows/afe-ci-agent-checks.yml",
@@ -15,7 +21,7 @@ test("COO PR scope guard allows COO-owned source, tests, docs, migrations and it
     "docs/organization/AFE_CI_APP_BOUNDARIES.md",
     "supabase/migrations/20261202090000_coo_observability.sql"
   ];
-  assert.deepEqual(findForbiddenCooPrPaths("feature/autonomous-organization-v1", changed), []);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, changed), []);
   assert.ok(changed.every(isCooOwnedPath));
 });
 
@@ -32,19 +38,23 @@ test("COO PR scope guard rejects Debate Engine and shared server/build paths", (
     "debate-engine/vercel.json",
     ".github/workflows/debate-engine-ci.yml"
   ];
-  assert.deepEqual(findForbiddenCooPrPaths("feature/autonomous-organization-v1", changed), changed);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, changed), changed);
+});
+
+test("only PR #245 on its exact integration branch may change the Debate Engine workflow", () => {
+  const path = ".github/workflows/debate-engine-ci.yml";
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [path], INTEGRATION_CONTEXT), []);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [path], { ...INTEGRATION_CONTEXT, prNumber: "246" }), [path]);
+  assert.deepEqual(findForbiddenCooPrPaths(COO_BASE, [path], { ...INTEGRATION_CONTEXT, headRef: "other-branch" }), [path]);
 });
 
 test("scope guard only evaluates PRs targeting the COO reference branch", () => {
-  assert.deepEqual(
-    findForbiddenCooPrPaths("feature/debate-engine-v2-1", ["debate-engine/src/server.ts"]),
-    []
-  );
+  assert.deepEqual(findForbiddenCooPrPaths("feature/debate-engine-v2-1", ["debate-engine/src/server.ts"]), []);
 });
 
 test("scope guard rejects an unclassified new path by default", () => {
   assert.deepEqual(
-    findForbiddenCooPrPaths("feature/autonomous-organization-v1", ["debate-engine/src/new-shared-module.ts"]),
+    findForbiddenCooPrPaths(COO_BASE, ["debate-engine/src/new-shared-module.ts"]),
     ["debate-engine/src/new-shared-module.ts"]
   );
 });
