@@ -23,9 +23,10 @@ export interface EvidenceAudit {
   nextTests: string[];
 }
 
-function impactForClaim(claim: Claim): EvidenceImpact {
+function impactForClaim(claim: Claim, confidenceValid: boolean): EvidenceImpact {
   if (claim.type === "fact") return "high";
-  if (claim.type === "hypothesis" && claim.confidence >= 0.7) return "high";
+  // Invalid model confidence must never downgrade a hypothesis to medium impact.
+  if (claim.type === "hypothesis" && (!confidenceValid || claim.confidence >= 0.7)) return "high";
   if (claim.type === "hypothesis") return "medium";
   return "low";
 }
@@ -39,7 +40,11 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
           .map(ref => ref.trim())
           .filter(ref => ref.length > 0))]
       : [];
-    const impact = impactForClaim(claim);
+    const rawConfidence: unknown = claim.confidence;
+    const confidenceValid = typeof rawConfidence === "number" &&
+      Number.isFinite(rawConfidence) && rawConfidence >= 0 && rawConfidence <= 1;
+    const confidence = confidenceValid ? rawConfidence : 0;
+    const impact = impactForClaim(claim, confidenceValid);
 
     if (claim.type === "opinion" || !claim.evidenceRequired) {
       return {
@@ -48,8 +53,20 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
         status: "not_required",
         evidenceRefs: refs,
         rationale: "Cette affirmation est une opinion ou ne nécessite explicitement pas de preuve externe.",
-        confidence: claim.confidence,
+        confidence,
         impact: "low"
+      };
+    }
+
+    if (!confidenceValid) {
+      return {
+        claimId: claim.id,
+        classification: claim.type,
+        status: "unsupported",
+        evidenceRefs: refs,
+        rationale: "Le niveau de confiance fourni est invalide : il doit être un nombre fini compris entre 0 et 1.",
+        confidence: 0,
+        impact
       };
     }
 
@@ -71,7 +88,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
       status: "supported",
       evidenceRefs: refs,
       rationale: "La proposition déclare des références justificatives ; leur vérification externe reste une étape distincte.",
-      confidence: claim.confidence,
+      confidence,
       impact
     };
   });
