@@ -16,19 +16,62 @@ function isDebateAgentRole(value: string): value is DebateAgentRole {
   return ROLE_ORDER.has(value as DebateAgentRole);
 }
 
+const CRITIQUE_VERDICTS = new Set(["challenge", "accept", "mixed"]);
+const DECISION_STATUSES = new Set(["revise", "converged", "provisional", "unresolved"]);
+const JUDGE_WINNERS = new Set(["architect", "red_team", "neither"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isRecoverableDebateRound(value: unknown, expectedRound: number, maxRounds: number): boolean {
+  if (!isRecord(value)) return false;
+  if (!Number.isInteger(value.round) || value.round !== expectedRound || value.round > maxRounds) return false;
+  if (typeof value.createdAt !== "string" || !Number.isFinite(Date.parse(value.createdAt))) return false;
+
+  const architect = value.architect;
+  if (!isRecord(architect) || typeof architect.position !== "string" || !architect.position.trim() || !Array.isArray(architect.claims)) return false;
+
+  const redTeam = value.redTeam;
+  if (
+    !isRecord(redTeam)
+    || typeof redTeam.verdict !== "string"
+    || !CRITIQUE_VERDICTS.has(redTeam.verdict)
+    || !Array.isArray(redTeam.attacks)
+    || !Array.isArray(redTeam.unresolvedQuestions)
+  ) return false;
+
+  const judge = value.judge;
+  if (
+    !isRecord(judge)
+    || typeof judge.status !== "string"
+    || !DECISION_STATUSES.has(judge.status)
+    || typeof judge.winner !== "string"
+    || !JUDGE_WINNERS.has(judge.winner)
+    || typeof judge.decision !== "string"
+    || !Array.isArray(judge.rationale)
+  ) return false;
+
+  return true;
+}
+
 function isRecoverableDebateSnapshot(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const snapshot = value as Record<string, unknown>;
+  if (!isRecord(value)) return false;
+  const snapshot = value;
   if (typeof snapshot.id !== "string" || !snapshot.id.trim()) return false;
   if (typeof snapshot.question !== "string" || !snapshot.question.trim()) return false;
   if (typeof snapshot.status !== "string" || !DEBATE_STATUSES.has(snapshot.status)) return false;
   if (!Array.isArray(snapshot.rounds)) return false;
+
+  let maxRounds = 100;
   if (snapshot.config !== undefined) {
-    if (!snapshot.config || typeof snapshot.config !== "object" || Array.isArray(snapshot.config)) return false;
-    const config = snapshot.config as Record<string, unknown>;
+    if (!isRecord(snapshot.config)) return false;
+    const config = snapshot.config;
     if (typeof config.maxRounds !== "number" || !Number.isInteger(config.maxRounds) || config.maxRounds < 1 || config.maxRounds > 100) return false;
+    maxRounds = config.maxRounds;
   }
-  return true;
+  if (snapshot.rounds.length > maxRounds) return false;
+  return snapshot.rounds.every((round, index) => isRecoverableDebateRound(round, index + 1, maxRounds));
 }
 
 function matchesInitialExecutionConfig(initialConfig: unknown, snapshotConfig: unknown): boolean {
