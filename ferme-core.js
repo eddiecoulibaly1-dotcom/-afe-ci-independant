@@ -188,7 +188,8 @@
       return { status: stock <= 0 ? "empty" : "no_consumption_data", stock, dailyAverage: null, daysRemaining: null, depletionDate: "", orderDate: "", daysUntilOrder: null, observedDays, consumedInWindow: total, leadDays: lead };
     }
     const daysRemaining = stock <= 0 ? 0 : Math.ceil(stock / dailyAverage);
-    const depletionDate = stock <= 0 ? reference && todayKey : addDaysToDateKey(todayKey === undefined ? localDateKey() : todayKey, Math.max(0, daysRemaining - 1));
+    const currentDateKey = todayKey === undefined ? localDateKey() : todayKey;
+    const depletionDate = stock <= 0 ? currentDateKey : addDaysToDateKey(currentDateKey, Math.max(0, daysRemaining - 1));
     const orderDate = depletionDate ? addDaysToDateKey(depletionDate, -lead) : "";
     const orderDay = parseDateKey(orderDate);
     const daysUntilOrder = orderDay ? orderDay.dayNumber - reference.dayNumber : 0;
