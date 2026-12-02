@@ -13,6 +13,6 @@ comment on column public.debate_evidence.idempotency_key is
 
 commit;
 
--- Rollback (only if no deployment depends on this capability):
+-- Rollback: only if no deployment depends on this capability.
 -- drop index if exists public.debate_evidence_idempotency_key_uidx;
 -- alter table public.debate_evidence drop column if exists idempotency_key;
