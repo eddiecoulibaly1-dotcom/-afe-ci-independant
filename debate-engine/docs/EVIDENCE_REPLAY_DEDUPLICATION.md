@@ -13,7 +13,7 @@ saveDebateToSupabase previously inserted every evidence reference each time a de
 
 ## Explicit limitation
 
-This closes sequential replay duplication. The read-before-insert sequence is not atomic across concurrent workers; a database uniqueness constraint or an atomic RPC is still required for distributed race-proof idempotence. No migration was applied or prepared for execution because existing duplicate data has not been audited and Preview database isolation is not confirmed.
+Without the migration, the legacy read-before-insert fallback closes sequential replay duplication but is not atomic across concurrent workers. With the prepared unique-key migrations applied on an isolated Preview/test database, the upsert paths enforce distributed replay idempotency. The additive unique-key migrations are prepared but not applied. Historical rows keep NULL idempotency keys; application still requires an isolated Preview/test database and a pre-application duplicate/schema audit.
 
 No live Supabase write or provider call was performed.
 
