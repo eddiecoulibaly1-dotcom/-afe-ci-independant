@@ -27,6 +27,15 @@ test("provider timeout env values are finite and capped to the supported budget"
   assert.equal(normalizeProviderTimeout("45000", 25_000), 45_000);
 });
 
+test("invalid fallback values never produce NaN or an unbounded provider timeout", () => {
+  assert.equal(normalizeProviderTimeout(undefined, Number.NaN), 30_000);
+  assert.equal(normalizeProviderTimeout("invalid", Number.NaN), 30_000);
+  assert.equal(normalizeProviderTimeout(undefined, Number.POSITIVE_INFINITY), 30_000);
+  assert.equal(normalizeProviderTimeout(undefined, Number.NEGATIVE_INFINITY), 30_000);
+  assert.equal(normalizeProviderTimeout(undefined, 5_000), MIN_PROVIDER_TIMEOUT_MS);
+  assert.equal(normalizeProviderTimeout(undefined, 90_000), MAX_PROVIDER_TIMEOUT_MS);
+});
+
 test("server passes the bounded lease to the atomic step-claim RPC", () => {
   const server = readFileSync(fileURLToPath(new URL("../src/server.ts", import.meta.url)), "utf8");
   assert.match(server, /leaseSeconds:\s*STEP_LEASE_SECONDS/);
