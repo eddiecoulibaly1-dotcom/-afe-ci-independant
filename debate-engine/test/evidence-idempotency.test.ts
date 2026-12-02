@@ -114,7 +114,7 @@ test("evidence persistence uses unique-key upsert when the additive migration is
   assert.match(store, /debate_evidence\?on_conflict=idempotency_key/);
   assert.match(store, /resolution=ignore-duplicates,return=minimal/);
   assert.match(store, /isMissingDebateEvidenceIdempotencyColumn/);
-  assert.match(store, /selectMissingDebateEvidenceRows\\(evidenceRows,existingEvidence\\)/);
+  assert.match(store, /selectMissingDebateEvidenceRows\(evidenceRows,existingEvidence\)/);
 });
 
 test("evidence idempotency migration is additive, unique and reversible", () => {
@@ -123,5 +123,5 @@ test("evidence idempotency migration is additive, unique and reversible", () => 
   assert.match(migration, /create unique index if not exists/i);
   assert.match(migration, /debate_evidence\s*\(idempotency_key\)/i);
   assert.match(migration, /Rollback:/i);
-  assert.doesNotMatch(migration, /^\s*(delete|truncate|drop table|drop column)\\b/im);
+  assert.doesNotMatch(migration, /^\s*(delete|truncate|drop table|drop column)\b/im);
 });
