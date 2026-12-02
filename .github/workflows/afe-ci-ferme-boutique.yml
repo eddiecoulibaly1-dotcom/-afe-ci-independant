@@ -1,0 +1,37 @@
+name: AFE-CI Ferme & Boutique CI
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "ferme-core.js"
+      - "tests/**"
+      - "README.md"
+      - ".github/workflows/afe-ci-ferme-boutique.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "ferme-core.js"
+      - "tests/**"
+      - "README.md"
+      - ".github/workflows/afe-ci-ferme-boutique.yml"
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check core and offline worker syntax
+        run: |
+          node --check ferme-core.js
+          node --check sw.js
+      - name: Run farm and shop regression tests
+        run: node --test tests/*.test.cjs
