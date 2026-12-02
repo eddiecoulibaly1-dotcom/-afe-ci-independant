@@ -38,3 +38,4 @@ test("COO closure route requires an advisory independent review and a distinct r
   assert.ok(compact.includes("independentReview?.closureEligible!==false"));
   assert.ok(compact.includes("independentReviewerAgentId===mission.agent_id"));
 });
+\ntest("COO persistence failures never include raw PostgREST response bodies", () => {\n  assert.match(platform, /COO_PERSISTENCE_FAILED/);\n  assert.doesNotMatch(platform, /Supabase " \\+ r\\.status \\+ ": " \\+ raw/);\n  assert.match(platform, /response\.status !== 400/);\n  assert.doesNotMatch(platform, /message\.slice\(0, 260\)/);\n});\n
