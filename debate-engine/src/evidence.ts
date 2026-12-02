@@ -32,7 +32,13 @@ function impactForClaim(claim: Claim): EvidenceImpact {
 
 export function auditClaims(claims: Claim[]): EvidenceAudit {
   const records: EvidenceRecord[] = claims.map((claim) => {
-    const refs = claim.evidenceRefs ?? [];
+    const rawRefs: unknown = claim.evidenceRefs;
+    const refs = Array.isArray(rawRefs)
+      ? [...new Set(rawRefs
+          .filter((ref): ref is string => typeof ref === "string")
+          .map(ref => ref.trim())
+          .filter(ref => ref.length > 0))]
+      : [];
     const impact = impactForClaim(claim);
 
     if (claim.type === "opinion" || !claim.evidenceRequired) {
