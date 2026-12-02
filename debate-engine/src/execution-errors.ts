@@ -46,3 +46,25 @@ export function safeDebatePersistenceFailureMessage(status: unknown): string {
     : 500;
   return `Supabase persistence request failed (HTTP ${normalizedStatus}).`;
 }
+
+export type SafeAuthProxyFailure = { code: string; message: string };
+
+/** Return a fixed client-safe Auth error; never forward Supabase Auth response bodies. */
+export function safeAuthProxyFailure(status: unknown): SafeAuthProxyFailure {
+  const normalizedStatus = Number.isInteger(status) && Number(status) >= 400 && Number(status) <= 599
+    ? Number(status)
+    : 502;
+  if (normalizedStatus === 400 || normalizedStatus === 401) {
+    return { code: "AUTH_CREDENTIALS_REJECTED", message: "Identifiants invalides ou demande d’authentification refusée." };
+  }
+  if (normalizedStatus === 403) {
+    return { code: "AUTH_ACCESS_DENIED", message: "Cette opération d’authentification n’est pas autorisée." };
+  }
+  if (normalizedStatus === 429) {
+    return { code: "AUTH_RATE_LIMITED", message: "Trop de tentatives. Réessaie ultérieurement." };
+  }
+  if (normalizedStatus >= 500) {
+    return { code: "AUTH_UPSTREAM_UNAVAILABLE", message: "Le service d’authentification est temporairement indisponible." };
+  }
+  return { code: "AUTH_REQUEST_REJECTED", message: "La demande d’authentification a été refusée." };
+}
