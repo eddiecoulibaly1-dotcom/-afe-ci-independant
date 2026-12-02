@@ -28,7 +28,7 @@ async function request<T>(path:string,init:RequestInit={}):Promise<T>{
     headers:{apikey:config.secretKey,Authorization:`Bearer ${config.secretKey}`,"Content-Type":"application/json",...(init.headers??{})}
   });
   const text=await response.text();
-  if(!response.ok) throw new Error(`Supabase ${response.status}: ${text}`);
+  if(!response.ok) throw Object.assign(new Error("WORKSPACE_PERSISTENCE_FAILED"),{status:response.status});
   return text?JSON.parse(text) as T:undefined as T;
 }
 
@@ -37,7 +37,7 @@ async function adminUsers(){
   if(!config) throw new Error("Supabase persistence is not configured");
   const response=await fetch(`${config.url}/auth/v1/admin/users?page=1&per_page=1000`,{headers:{apikey:config.secretKey,Authorization:`Bearer ${config.secretKey}`}});
   const text=await response.text();
-  if(!response.ok) throw new Error(`Supabase Auth ${response.status}: ${text}`);
+  if(!response.ok) throw Object.assign(new Error("WORKSPACE_AUTH_ADMIN_REQUEST_FAILED"),{status:response.status});
   return (JSON.parse(text||"{}").users??[]) as Array<{id:string;email?:string}>;
 }
 
