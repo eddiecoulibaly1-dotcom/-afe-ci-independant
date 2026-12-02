@@ -35,3 +35,8 @@ Before advancing a running debate, the server checks every row marked completed.
 ## Progression integrity
 
 Before selecting the next step, recovery checks that completed entries form a contiguous prefix of the configured Architect → Red Team → Judge sequence across rounds. A completed role after a missing predecessor, duplicate completed role/round entry, invalid role, or completed round outside the configured bound is treated as journal inconsistency. The API returns `409 JOURNAL_STATE_INCONSISTENCY` and does not replay a predecessor or start another provider step. Failed/running entries without a later completed step remain eligible for the existing retry/claim path.
+
+
+## Execution-configuration continuity
+
+A completed journal snapshot must preserve the initial debate's execution controls before it can be restored. Recovery compares `maxRounds`, `convergenceScore`, and each configured agent's provider/model pair (Architect, Red Team and Judge). A mismatch or a missing snapshot configuration when the initial debate has one is treated as `JOURNAL_STATE_INCONSISTENCY`; recovery must not silently expand the round budget or switch provider/model settings. This check is local and read-only: it performs no provider call and applies no database migration.
