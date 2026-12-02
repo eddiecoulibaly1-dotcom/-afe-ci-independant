@@ -420,7 +420,7 @@ test("feed receipt and consumption forms update stock, keep stable feed ids and 
   assert.match(html, /validateFeedReceipt/);
   assert.match(html, /db\.feedReceipts\.unshift/);
   assert.match(html, /feed\.qty=Math\.round\(\(Number\(feed\.qty\|\|0\)\+validation\.quantity/);
-  assert.match(html, /feedId:f\.id,feed:f\.name,qty:q,date/);
+  assert.match(html, /feedId:f\.id,feed:f\.name,feedType,building,qty:q,date/);
   assert.match(html, /calculateFeedForecast\(f,db\.consumptions,today\(\),3\)/);
   assert.match(html, /Commander au plus tard le/);
 });
