@@ -31,6 +31,28 @@ function isRecoverableDebateSnapshot(value: unknown): value is Record<string, un
   return true;
 }
 
+function matchesInitialExecutionConfig(initialConfig: unknown, snapshotConfig: unknown): boolean {
+  if (initialConfig === undefined || initialConfig === null) return true;
+  if (!initialConfig || typeof initialConfig !== "object" || Array.isArray(initialConfig)) return false;
+  if (!snapshotConfig || typeof snapshotConfig !== "object" || Array.isArray(snapshotConfig)) return false;
+  const baseline = initialConfig as Record<string, unknown>;
+  const restored = snapshotConfig as Record<string, unknown>;
+  for (const key of ["maxRounds", "convergenceScore"] as const) {
+    if (baseline[key] !== undefined && restored[key] !== baseline[key]) return false;
+  }
+  for (const role of ["architect", "redTeam", "judge"] as const) {
+    const originalAgent = baseline[role];
+    if (originalAgent === undefined) continue;
+    const restoredAgent = restored[role];
+    if (!originalAgent || typeof originalAgent !== "object" || Array.isArray(originalAgent)) return false;
+    if (!restoredAgent || typeof restoredAgent !== "object" || Array.isArray(restoredAgent)) return false;
+    const original = originalAgent as Record<string, unknown>;
+    const current = restoredAgent as Record<string, unknown>;
+    if (original.provider !== current.provider || original.model !== current.model) return false;
+  }
+  return true;
+}
+
 function belongsToInitialDebate(initial: unknown, snapshot: Record<string, unknown>): boolean {
   if (!initial || typeof initial !== "object" || Array.isArray(initial)) return true;
   const baseline = initial as Record<string, unknown>;
@@ -38,6 +60,7 @@ function belongsToInitialDebate(initial: unknown, snapshot: Record<string, unkno
   if (typeof baseline.question === "string" && snapshot.question !== baseline.question) return false;
   if (baseline.userId !== undefined && snapshot.userId !== baseline.userId) return false;
   if (baseline.workspaceId !== undefined && snapshot.workspaceId !== baseline.workspaceId) return false;
+  if (!matchesInitialExecutionConfig(baseline.config, snapshot.config)) return false;
   return true;
 }
 
