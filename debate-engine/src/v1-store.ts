@@ -2,8 +2,8 @@ import { canManageWorkspaceRole, type WorkspaceRole } from "./workspace-store.js
 import { createHash, randomBytes } from "node:crypto";
 
 function config(){const url=process.env.SUPABASE_URL?.replace(/\/$/,"");const key=process.env.SUPABASE_SECRET_KEY??process.env.SUPABASE_SERVICE_ROLE_KEY;if(!url||!key)throw new Error("Supabase persistence is not configured");return{url,key};}
-async function rest<T>(path:string,init:RequestInit={}):Promise<T>{const c=config();const r=await fetch(`${c.url}/rest/v1/${path}`,{...init,headers:{apikey:c.key,Authorization:`Bearer ${c.key}`,"Content-Type":"application/json",...(init.headers??{})}});const t=await r.text();if(!r.ok)throw new Error(`Supabase ${r.status}: ${t}`);return t?JSON.parse(t) as T:undefined as T;}
-async function authUsers(){const c=config();const r=await fetch(`${c.url}/auth/v1/admin/users?page=1&per_page=1000`,{headers:{apikey:c.key,Authorization:`Bearer ${c.key}`}});const t=await r.text();if(!r.ok)throw new Error(`Supabase Auth ${r.status}: ${t}`);return(JSON.parse(t||"{}").users??[]) as Array<{id:string;email?:string}>;}
+async function rest<T>(path:string,init:RequestInit={}):Promise<T>{const c=config();const r=await fetch(`${c.url}/rest/v1/${path}`,{...init,headers:{apikey:c.key,Authorization:`Bearer ${c.key}`,"Content-Type":"application/json",...(init.headers??{})}});const t=await r.text();if(!r.ok)throw Object.assign(new Error("WORKSPACE_PERSISTENCE_FAILED"),{status:r.status});return t?JSON.parse(t) as T:undefined as T;}
+async function authUsers(){const c=config();const r=await fetch(`${c.url}/auth/v1/admin/users?page=1&per_page=1000`,{headers:{apikey:c.key,Authorization:`Bearer ${c.key}`}});const t=await r.text();if(!r.ok)throw Object.assign(new Error("WORKSPACE_AUTH_ADMIN_REQUEST_FAILED"),{status:r.status});return(JSON.parse(t||"{}").users??[]) as Array<{id:string;email?:string}>;}
 
 export async function inviteWorkspaceUser(workspaceId:string,actorId:string,actorRole:WorkspaceRole,email:string,role:"admin"|"editor"|"viewer"){
   if(!canManageWorkspaceRole(actorRole,role,role)) throw new Error("Droits insuffisants pour attribuer ce rôle.");
@@ -11,7 +11,7 @@ export async function inviteWorkspaceUser(workspaceId:string,actorId:string,acto
   if(existing){await audit(actorId,"workspace.invite.existing","workspace",workspaceId,{email:email.trim(),role});return {status:"existing",userId:existing.id,email:existing.email,role};}
   const c=config();
   const r=await fetch(`${c.url}/auth/v1/admin/invite`,{method:"POST",headers:{apikey:c.key,Authorization:`Bearer ${c.key}`,"Content-Type":"application/json"},body:JSON.stringify({email:email.trim(),data:{workspace_id:workspaceId,workspace_role:role,invited_by:actorId}})});
-  const t=await r.text();if(!r.ok)throw new Error(`Supabase Auth ${r.status}: ${t}`);const user=JSON.parse(t||"{}").user as {id:string;email?:string};
+  const t=await r.text();if(!r.ok)throw Object.assign(new Error("WORKSPACE_INVITATION_FAILED"),{status:r.status});const user=JSON.parse(t||"{}").user as {id:string;email?:string};
   await audit(actorId,"workspace.invite","workspace",workspaceId,{email:email.trim(),role});
   await createNotification(actorId,"workspace.invite.sent","Invitation envoyée",`Invitation envoyée à ${email.trim()}`,"workspace",workspaceId);
   return {status:"invited",userId:user.id,email:user.email,role};
