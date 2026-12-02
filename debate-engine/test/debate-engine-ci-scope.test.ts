@@ -19,7 +19,7 @@ test("Debate Engine push CI is limited to Debate Engine files and its own workfl
   const push = section("  push:", "  pull_request:");
   assert.match(push, /paths:\s*-\s*"debate-engine\/\*\*"/);
   assert.match(push, /"\.github\/workflows\/debate-engine-ci\.yml"/);
-  assert.doesNotMatch(push, /index\.html|ferme-core\.js|afe-ci-ferme-boutique|tests\/\*\*/);
+  assert.doesNotMatch(push, /index\.html|ferme-core\.js|sw\.js|manifest\.webmanifest|icon-\\d+\.png|README\.md|afe-ci-ferme-boutique|tests\/\*\*/);
 });
 
 test("Debate Engine pull-request CI is limited to Debate Engine files and its own workflow", () => {
