@@ -6,7 +6,7 @@ import { reviewMissionEvidence } from "./review.js";
 import { reviewMissionSemantics } from "./semantic-review.js";
 import { classifyRetryFailure, computeRetryDelaySeconds } from "./retry-policy.js";
 import { isCooWorkerExecutionAllowed } from "../coo-worker-safety.js";
-import { validateCooTaskResultCoverage, assertCooPublicationFence } from "../coo-idempotency.js";
+import { validateCooTaskResultCoverage, assertCooPublicationFence, cooMissionEventIdempotencyKey } from "../coo-idempotency.js";
 
 type Claim={mission_id:string;workspace_id:string;agent_id:string;lease_token:string;attempt_count:number};
 type WorkerTick={id:string;startedAt:number;reapedCount:number;dispatchedCount:number};
@@ -84,6 +84,25 @@ function validateMissionTaskCoverage(mission:any, output:MissionResult):string[]
  const results=Array.isArray(output.task_results)?output.task_results:[];
  return validateCooTaskResultCoverage(tasks.map((task:any)=>task?.id),results);
 }
+
+async function recordCooMissionEventOnce(claim:Claim,eventType:string,payload:Record<string,unknown>):Promise<boolean>{
+ const idempotencyKey=cooMissionEventIdempotencyKey({
+  workspaceId:claim.workspace_id,missionId:claim.mission_id,eventType,payload
+ });
+ const existing=await db<any[]>(
+  "afe_agent_events?workspace_id=eq."+encodeURIComponent(claim.workspace_id)+
+  "&mission_id=eq."+encodeURIComponent(claim.mission_id)+
+  "&event_type=eq."+encodeURIComponent(eventType)+
+  "&select=payload&order=created_at.desc&limit=1000"
+ );
+ if(existing.some(event=>event.payload&&event.payload.idempotency_key===idempotencyKey))return false;
+ await db("afe_agent_events",{method:"POST",headers:{"Prefer":"return=minimal"},body:JSON.stringify({
+  workspace_id:claim.workspace_id,mission_id:claim.mission_id,agent_id:claim.agent_id,
+  actor_type:"worker",event_type:eventType,payload:{...payload,idempotency_key:idempotencyKey}
+ })});
+ return true;
+}
+
 const INDEPENDENT_REVIEWER_ID = "system:independent-evidence-gate";
 async function recordMissionReview(claim:Claim,mission:any,output:MissionResult,executorProvider:Provider){
  const expectedTaskIds:string[] = Array.isArray(mission.input_context?.cooTasks)
@@ -108,20 +127,19 @@ async function recordMissionReview(claim:Claim,mission:any,output:MissionResult,
  const combined = {...report, reviewerAgentId:semanticReview.reviewerId, verdict, semanticReview,
   findings:[...report.findings,...semanticReview.findings.map(f=>({code:"AI_"+f.code,severity:f.severity==="blocking"?"blocking":f.severity,message:f.message,citations:f.citations}))],
   closureEligible:false as const};
- await db("afe_agent_events",{method:"POST",headers:{"Prefer":"return=minimal"},body:JSON.stringify({
-  workspace_id:claim.workspace_id,mission_id:claim.mission_id,agent_id:claim.agent_id,
-  actor_type:"worker",event_type:"mission.evidence.reviewed",
-  payload:{...combined,reviewerType:"deterministic_independent_evidence_gate",semanticReviewerType:"independent_ai_semantic_reviewer",deterministicGate:report}
- })});
+ await recordCooMissionEventOnce(claim,"mission.evidence.reviewed",{
+  ...combined,reviewerType:"deterministic_independent_evidence_gate",
+  semanticReviewerType:"independent_ai_semantic_reviewer",deterministicGate:report
+ });
  // AI review is advisory evidence; the COO remains the only authority for closure.
  return combined;
 }
 async function recordMissionDeliverables(claim:Claim,output:MissionResult){
- await db("afe_agent_events",{method:"POST",headers:{"Prefer":"return=minimal"},body:JSON.stringify({
-  workspace_id:claim.workspace_id,mission_id:claim.mission_id,agent_id:claim.agent_id,actor_type:"worker",
-  event_type:"mission.deliverables.submitted",
-  payload:{summary:output.summary,analysis:output.analysis,deliverables:output.deliverables,taskDeliverables:(output.task_results??[]).map(x=>({taskId:x.taskId,status:x.status,deliverable:x.deliverable,summary:x.summary})),risks:output.risks??[],assumptions:output.assumptions??[]}
- })});
+ await recordCooMissionEventOnce(claim,"mission.deliverables.submitted",{
+  summary:output.summary,analysis:output.analysis,deliverables:output.deliverables,
+  taskDeliverables:(output.task_results??[]).map(x=>({taskId:x.taskId,status:x.status,deliverable:x.deliverable,summary:x.summary})),
+  risks:output.risks??[],assumptions:output.assumptions??[]
+ });
 }
 async function syncCooTaskResults(claim:Claim,mission:any,output:MissionResult,heartbeat:LeaseHeartbeat):Promise<{complete:boolean;blockedCount:number;reason:string}>{
  const tasks=mission.input_context?.cooTasks;
