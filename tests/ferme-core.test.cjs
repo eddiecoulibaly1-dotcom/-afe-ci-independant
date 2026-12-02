@@ -326,3 +326,38 @@ test("dynamic dialogs escape titles, associate labels and restore keyboard focus
   assert.match(html, /const first=box\.querySelector\('input,select,textarea'\)/);
   assert.match(html, /opener\.focus\(\)/);
 });
+
+test("calculates exact calendar age in years, months and remaining days", () => {
+  assert.deepEqual(core.calculateAgeDetailed("2025-01-15", "2026-12-02"), {
+    status: "valid", days: 686, weeks: 98, remainingDays: 0,
+    years: 1, months: 10, daysRemainder: 17
+  });
+  assert.deepEqual(core.calculateAgeDetailed("2026-12-02", "2026-12-02"), {
+    status: "valid", days: 0, weeks: 0, remainingDays: 0,
+    years: 0, months: 0, daysRemainder: 0
+  });
+});
+test("calendar age handles month ends and leap-day anniversaries without inventing days", () => {
+  const monthEnd = core.calculateAgeDetailed("2026-01-31", "2026-02-28");
+  assert.equal(monthEnd.years, 0);
+  assert.equal(monthEnd.months, 1);
+  assert.equal(monthEnd.daysRemainder, 0);
+  assert.equal(monthEnd.days, 28);
+  const leap = core.calculateAgeDetailed("2024-02-29", "2025-02-28");
+  assert.equal(leap.years, 1);
+  assert.equal(leap.months, 0);
+  assert.equal(leap.daysRemainder, 0);
+  assert.equal(leap.days, 365);
+});
+test("detailed age preserves missing, invalid and future hatch-date states", () => {
+  assert.equal(core.calculateAgeDetailed("", "2026-12-02").status, "missing");
+  assert.equal(core.calculateAgeDetailed("2026-02-30", "2026-12-02").status, "invalid");
+  assert.equal(core.calculateAgeDetailed("2026-12-03", "2026-12-02").status, "future");
+});
+test("lot list and lot sheet display years, months and total elapsed days", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /calculateAgeDetailed\(lot\.birthDate,today\(\)\)/);
+  assert.match(html, /jours au total/);
+  assert.match(html, /Âge actuel : '\+esc\(ageText\)/);
+  assert.match(html, /Âge calculé à la date locale du jour : '\+esc\(ageText\)/);
+});
