@@ -90,3 +90,16 @@ export function canPerformIndependentCooReview(
   ].map(normalizedIdentity).filter(Boolean);
   return !conflicted.includes(reviewer);
 }
+
+/** Fail closed when the evidence reviewer agent also executed the mission or any operational task. */
+export function canUseIndependentCooReviewerAgent(
+  reviewerAgentId: string | null | undefined,
+  missionAgentId: string | null | undefined,
+  taskExecutorAgentIds: readonly (string | null | undefined)[] = [],
+): boolean {
+  const reviewer = normalizedIdentity(reviewerAgentId);
+  const missionAgent = normalizedIdentity(missionAgentId);
+  if (!reviewer || !missionAgent || reviewer === missionAgent) return false;
+  const executors = taskExecutorAgentIds.map(normalizedIdentity).filter(Boolean);
+  return !executors.includes(reviewer);
+}
