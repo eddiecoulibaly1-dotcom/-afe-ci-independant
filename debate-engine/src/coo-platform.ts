@@ -11,7 +11,7 @@ import { validateExpectedCooTaskIds, validateUniqueCooTaskResults } from "./coo-
 import { buildCooRunReconciliation } from "./coo-reconciliation.js";
 import { detectStaleCooWorkerHeartbeat } from "./coo-worker-heartbeat.js";
 import { isCooWorkerExecutionAllowed } from "./coo-worker-safety.js";
-import { canPerformIndependentCooReview, resolveCooWorkspaceRole, type CooWorkspaceRole } from "./coo-permissions.js";
+import { canPerformIndependentCooReview, canUseIndependentCooReviewerAgent, resolveCooWorkspaceRole, type CooWorkspaceRole } from "./coo-permissions.js";
 import { classifyCooFailure, makeCooSafeHttpError, safeCooFailureMessage, toSafeCooHttpError } from "./coo-error-safety.js";
 
 type Role = CooWorkspaceRole;
@@ -1410,7 +1410,7 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           const taskResults = Array.isArray(result.task_results) ? result.task_results : [];
           try { validateUniqueCooTaskResults(taskResults); }
           catch { throw fail("Clôture refusée : résultats de tâches dupliqués ou identifiants vides.", 409); }
-          const operationalTasks = await db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&select=id,status,assigned_user_id");
+          const operationalTasks = await db<any[]>("afe_operational_tasks?workspace_id=eq." + enc(workspaceId) + "&mission_id=eq." + enc(missionId) + "&select=id,status,assigned_user_id,assigned_agent_id");
           if (!canPerformIndependentCooReview(access.role, user.id, {
             missionAuthorId: mission.created_by,
             operationalOwnerId: mission.operational_owner_user_id,
@@ -1419,7 +1419,8 @@ export async function handleCooRequest(req: IncomingMessage, res: ServerResponse
           })) throw fail("Clôture refusée : le décideur doit être distinct de l’auteur, du responsable opérationnel, des exécutants et de toute décision finale précédente.", 403);
           if (independentReview?.closureEligible !== false) throw fail("Clôture refusée : le contrôle indépendant est une preuve consultative et ne peut pas autoriser seul la clôture.", 409);
           const independentReviewerAgentId = clean(independentReview?.reviewerAgentId, 128);
-          if (!independentReviewerAgentId || independentReviewerAgentId === mission.agent_id) throw fail("Clôture refusée : le contrôle doit provenir d’un agent distinct de l’exécutant de la mission.", 409);
+          const taskExecutorAgentIds = operationalTasks.map((task: any) => clean(task.assigned_agent_id, 128)).filter(Boolean);
+          if (!canUseIndependentCooReviewerAgent(independentReviewerAgentId, mission.agent_id, taskExecutorAgentIds)) throw fail("Clôture refusée : le contrôleur doit être distinct de l’agent de mission et de tous les agents exécutants des tâches.", 409);
           if (operationalTasks.some((task: any) => task.status !== "done")) throw fail("Clôture refusée : une ou plusieurs tâches opérationnelles ne sont pas au statut terminé.", 409);
           const expected = Array.isArray(mission.input_context?.cooTasks) ? mission.input_context.cooTasks : [];
           let expectedIds: Set<string>;
