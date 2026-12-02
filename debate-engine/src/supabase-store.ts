@@ -1,4 +1,5 @@
 import type { Debate, DebateRound, JudgeDecision } from "./types.js";
+import { normalizeStepLeaseSeconds } from "./execution-lease.js";
 
 function getConfig(){
   const url=process.env.SUPABASE_URL?.replace(/\/$/,"");
@@ -46,7 +47,7 @@ export async function claimDebateExecutionStep(input:{
   const rows=await request<DebateExecutionStep[]>("rpc/claim_debate_execution_step",{
     method:"POST",body:JSON.stringify({
       p_debate_id:input.debateId,p_round_number:input.roundNumber,p_agent_role:input.agentRole,
-      p_input_snapshot:input.inputSnapshot??{},p_lease_seconds:input.leaseSeconds??120
+      p_input_snapshot:input.inputSnapshot??{},p_lease_seconds:normalizeStepLeaseSeconds(input.leaseSeconds)
     })
   });
   return rows[0]??null;
