@@ -75,3 +75,79 @@ test("review requests revision when evidence has no traceability or analytical s
   assert.ok(report.findings.some(x => x.code === "QUALITY_TRACEABILITY"));
   assert.ok(report.findings.some(x => x.code === "QUALITY_ANALYTICAL_DEPTH"));
 });
+
+
+test("duplicate expected task identifiers reject the review contract", () => {
+  const report = reviewMissionEvidence({ ...valid, expectedTaskIds: ["task-1", "task-1"] });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "EXPECTED_TASK_IDS_INVALID" && x.severity === "blocking"));
+});
+
+test("blank expected task identifiers reject the review contract", () => {
+  const report = reviewMissionEvidence({ ...valid, expectedTaskIds: ["task-1", "   "] });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "EXPECTED_TASK_IDS_INVALID" && x.severity === "blocking"));
+});
+
+test("malformed task identifiers and progress cannot pass independent review", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    result: {
+      ...valid.result,
+      task_results: [{
+        taskId: "task-1", status: "done", progressPercent: 101,
+        summary: "Tâche achevée avec éléments de preuve documentés.",
+        deliverable: "Livrable de tâche détaillant les résultats concrets et les références vérifiables."
+      }]
+    }
+  });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "TASK_PROGRESS_INVALID" && x.severity === "blocking"));
+});
+
+
+test("malformed objective and acceptance criteria reject review without throwing", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    objective: 42 as unknown as string,
+    acceptanceCriteria: [null as unknown as string]
+  });
+  assert.equal(report.verdict, "rejected");
+  assert.ok(report.findings.some(x => x.code === "OBJECTIVE_INVALID" && x.severity === "blocking"));
+  assert.ok(report.findings.some(x => x.code === "ACCEPTANCE_CRITERIA_INVALID" && x.severity === "blocking"));
+});
+
+test("non-string blocked reason is treated as missing instead of crashing review", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    result: {
+      ...valid.result,
+      task_results: [{
+        taskId: "task-1",
+        status: "blocked",
+        progressPercent: 50,
+        blockedReason: 123 as unknown as string
+      }]
+    }
+  });
+  assert.equal(report.verdict, "revision_required");
+  assert.ok(report.findings.some(x => x.code === "BLOCK_REASON_MISSING" && x.taskId === "task-1"));
+});
+
+test("objective alignment tokenizes accented Unicode words", () => {
+  const report = reviewMissionEvidence({
+    ...valid,
+    objective: "Élevage avicole durable",
+    acceptanceCriteria: [],
+    result: {
+      ...valid.result,
+      summary: "Élevage avicole durable : les risques et les résultats sont décrits.",
+      analysis: "Les faits et constats décrivent les impacts, les risques et les prochaines étapes de cet élevage avicole durable.",
+      deliverables: ["Rapport documenté sur l’élevage avicole durable, ses risques et ses résultats vérifiables."]
+    }
+  });
+  const alignment = report.qualityChecks.find(check => check.criterion === "objective_alignment");
+  assert.ok(alignment);
+  assert.equal(alignment.passed, true);
+  assert.match(alignment.detail, /3\/3 termes/);
+});
