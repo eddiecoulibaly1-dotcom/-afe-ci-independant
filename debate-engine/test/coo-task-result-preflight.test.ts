@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { validateCooTaskResultCoverage } from "../src/coo-idempotency.js";
+import { validateCooTaskResultCoverage, cooMissionEventIdempotencyKey } from "../src/coo-idempotency.js";
 
 test("COO task coverage accepts an exact set independent of model ordering", () => {
   assert.deepEqual(
@@ -70,4 +70,42 @@ test("both COO worker paths validate task coverage before writing deliverables o
     assert.ok(preflights[index] < deliverableWrites[index], "task coverage must precede deliverable persistence");
     assert.ok(preflights[index] < reviewWrites[index], "task coverage must precede review persistence");
   }
+});
+
+
+test("COO mission event idempotency key is stable across object key order", () => {
+  const a = cooMissionEventIdempotencyKey({
+    workspaceId: "workspace-1", missionId: "mission-1", eventType: "mission.deliverables.submitted",
+    payload: { summary: "done", nested: { b: 2, a: 1 } }
+  });
+  const b = cooMissionEventIdempotencyKey({
+    workspaceId: "workspace-1", missionId: "mission-1", eventType: "mission.deliverables.submitted",
+    payload: { nested: { a: 1, b: 2 }, summary: "done" }
+  });
+  assert.equal(a, b);
+});
+
+test("COO mission event idempotency key changes with mission, event type or payload", () => {
+  const base = { workspaceId: "workspace-1", missionId: "mission-1", eventType: "mission.deliverables.submitted", payload: { summary: "done" } };
+  assert.notEqual(cooMissionEventIdempotencyKey(base), cooMissionEventIdempotencyKey({ ...base, payload: { summary: "changed" } }));
+  assert.notEqual(cooMissionEventIdempotencyKey(base), cooMissionEventIdempotencyKey({ ...base, missionId: "mission-2" }));
+  assert.notEqual(cooMissionEventIdempotencyKey(base), cooMissionEventIdempotencyKey({ ...base, eventType: "mission.evidence.reviewed" }));
+});
+
+test("COO mission event idempotency rejects incomplete identity", () => {
+  assert.throws(
+    () => cooMissionEventIdempotencyKey({ workspaceId: "", missionId: "mission-1", eventType: "event", payload: {} }),
+    /identity must be non-empty/
+  );
+});
+
+test("both publication events use read-before-write idempotency keys", () => {
+  const worker = readFileSync(
+    fileURLToPath(new URL("../src/autonomous-agents/worker.ts", import.meta.url)),
+    "utf8"
+  );
+  assert.equal((worker.match(/recordCooMissionEventOnce\(claim,/g) ?? []).length, 2);
+  assert.match(worker, /payload\.idempotency_key===idempotencyKey/);
+  assert.match(worker, /mission\.deliverables\.submitted/);
+  assert.match(worker, /mission\.evidence\.reviewed/);
 });
