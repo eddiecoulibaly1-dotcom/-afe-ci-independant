@@ -62,3 +62,4 @@ test("member add, update, removal and invitations enforce the same role policy",
   assert.ok(inviteSource.includes("canManageWorkspaceRole(actorRole,role,role)"));
   assert.ok(serverSource.includes('inviteWorkspaceUser(wid,user.id,w.role,i.email,i.role??"viewer")'));
 });
+\ntest("workspace audit, auth-admin and invitation failures never expose raw response bodies", () => {\n  const source = readFileSync(fileURLToPath(new URL("../src/v1-store.ts", import.meta.url)), "utf8");\n  assert.match(source, /WORKSPACE_PERSISTENCE_FAILED/);\n  assert.match(source, /WORKSPACE_AUTH_ADMIN_REQUEST_FAILED/);\n  assert.match(source, /WORKSPACE_INVITATION_FAILED/);\n  assert.doesNotMatch(source, /Supabase \\${r\\.status}: \\${t}/);\n  assert.doesNotMatch(source, /Supabase Auth \\${r\\.status}: \\${t}/);\n});\n
