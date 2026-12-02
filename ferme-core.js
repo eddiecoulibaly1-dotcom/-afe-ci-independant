@@ -394,19 +394,31 @@
     const openOrders = (Array.isArray(orders) ? orders : []).filter(order =>
       order && !["Annulée", "Livrée"].includes(order.status)
     );
-    const receivables = openOrders.reduce((sum, order) => {
-      const due = Number(order.balanceDue);
-      return sum + (Number.isFinite(due) && due > 0 ? due : 0);
-    }, 0);
+    // Partial sales live in the finance ledger (saleTotal/balanceDue), not in
+    // the separate web-order collection. Include them in receivables too.
+    const saleEntries = entries.filter(item =>
+      item && item.type === "Recette" && item.saleTotal !== undefined
+    );
+    const balanceOf = item => {
+      const due = Number(item && item.balanceDue);
+      return Number.isFinite(due) && due > 0 ? due : 0;
+    };
+    const receivables = openOrders.reduce((sum, order) => sum + balanceOf(order), 0) +
+      saleEntries.reduce((sum, sale) => sum + balanceOf(sale), 0);
     const datedExpenses = entries.filter(item => {
       if (!item || item.type !== "Dépense") return false;
       const date = parseDateKey(item.date);
       return date && date.dayNumber > reference.dayNumber && date.dayNumber <= reference.dayNumber + horizon;
     }).reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
-    const projectedReceipts = openOrders.filter(order => {
-      const date = parseDateKey(order.expectedPaymentDate);
+    const isDueWithinHorizon = item => {
+      const date = parseDateKey(item && item.expectedPaymentDate);
       return date && date.dayNumber >= reference.dayNumber && date.dayNumber <= reference.dayNumber + horizon;
-    }).reduce((sum, order) => sum + Math.max(0, Number(order.balanceDue) || 0), 0);
+    };
+    const projectedOrderReceipts = openOrders.filter(isDueWithinHorizon)
+      .reduce((sum, order) => sum + balanceOf(order), 0);
+    const projectedSaleReceipts = saleEntries.filter(isDueWithinHorizon)
+      .reduce((sum, sale) => sum + balanceOf(sale), 0);
+    const projectedReceipts = projectedOrderReceipts + projectedSaleReceipts;
     return {
       status: "valid",
       horizonDays: horizon,
