@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolveCooWorkspaceRole } from "../src/coo-permissions.js";
+const maturity = readFileSync(fileURLToPath(new URL("../src/coo-maturity-api.ts", import.meta.url)), "utf8");
+const dependencies = readFileSync(fileURLToPath(new URL("../src/coo-dependency-engine.ts", import.meta.url)), "utf8");
 
 const platform = readFileSync(fileURLToPath(new URL("../src/coo-platform.ts", import.meta.url)), "utf8");
 
@@ -23,4 +25,11 @@ test("malformed membership roles fail closed", () => {
   for (const role of [null, undefined, "", "superuser", {}, 4]) {
     assert.equal(resolveCooWorkspaceRole("real-owner", "member", role), null);
   }
+});
+
+test("COO maturity and dependency APIs also use the authoritative workspace owner ID", () => {
+  assert.match(maturity, /resolveCooWorkspaceRole\(ws\[0\]\.owner_id,u\.id,m\[0\]\?\.role\)/);
+  assert.doesNotMatch(maturity, /role:m\[0\]\.role/);
+  assert.match(dependencies, /resolveCooWorkspaceRole\(workspace\.owner_id, user\.id, rows\[0\]\?\.role\)/);
+  assert.doesNotMatch(dependencies, /rows\[0\]\?\.role as Role/);
 });
