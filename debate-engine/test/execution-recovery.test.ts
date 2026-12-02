@@ -222,3 +222,37 @@ test("recovery rejects snapshots that change the original debate execution budge
     assert.deepEqual(restoreDebateSnapshotFromStepJournal(initial, [step]), initial);
   }
 });
+
+
+test("completed snapshots with malformed or non-contiguous round structures fail closed", () => {
+  const initial = { ...snapshot("initial"), config: { maxRounds: 3 } };
+  const validRound = (round: number) => ({
+    round,
+    architect: { position: "A testable proposal", claims: [] },
+    redTeam: { verdict: "mixed", attacks: [], unresolvedQuestions: [] },
+    judge: { status: "revise", winner: "neither", decision: "More evidence is required.", rationale: [] },
+    createdAt: "2026-12-02T00:00:00.000Z"
+  });
+  const valid = { ...snapshot("valid"), config: { maxRounds: 3 }, rounds: [validRound(1)] };
+  assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [
+    completed(1, "architect", "2026-12-02T00:00:00.000Z", valid)
+  ]), false);
+
+  const invalidSnapshots = [
+    { ...valid, rounds: [null] },
+    { ...valid, rounds: [{ ...validRound(1), round: 0 }] },
+    { ...valid, rounds: [{ ...validRound(1), round: 2 }] },
+    { ...valid, rounds: [{ ...validRound(1), createdAt: "invalid-date" }] },
+    { ...valid, rounds: [{ ...validRound(1), architect: null }] },
+    { ...valid, rounds: [{ ...validRound(1), redTeam: { verdict: "unknown", attacks: [], unresolvedQuestions: [] } }] },
+    { ...valid, rounds: [{ ...validRound(1), judge: { status: "unknown", winner: "neither", decision: "x", rationale: [] } }] },
+    { ...valid, rounds: [validRound(1), validRound(1)] },
+    { ...valid, rounds: [validRound(1), validRound(2), validRound(3), validRound(4)] }
+  ];
+
+  for (const [index, malformed] of invalidSnapshots.entries()) {
+    const step = completed(1, "architect", `2026-12-02T00:0${index}:00.000Z`, malformed);
+    assert.equal(hasInvalidCompletedDebateStepSnapshots(initial, [step]), true, `malformed round snapshot ${index} must fail closed`);
+    assert.deepEqual(restoreDebateSnapshotFromStepJournal(initial, [step]), initial);
+  }
+});
