@@ -7,19 +7,29 @@ on:
   pull_request:
     paths:
       - "debate-engine/**"
-      - ".github/workflows/afe-ci-agent-checks.yml"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
 
 jobs:
   checks:
+    if: github.event_name != 'pull_request' || github.base_ref == 'feature/autonomous-organization-v1'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: debate-engine
     steps:
       - uses: actions/checkout@v5
+      - name: COO PR boundary guard
+        if: github.event_name == 'pull_request' && github.base_ref == 'feature/autonomous-organization-v1'
+        env:
+          PR_BASE_BRANCH: ${{ github.base_ref }}
+        shell: bash
+        run: |
+          git fetch --no-tags origin "$PR_BASE_BRANCH" --depth=1
+          git diff --name-only FETCH_HEAD HEAD > /tmp/coo-pr-paths.txt
+          node scripts/check-coo-pr-scope.mjs "$PR_BASE_BRANCH" /tmp/coo-pr-paths.txt
       - uses: actions/setup-node@v6
         with:
           node-version: 24
