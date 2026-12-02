@@ -223,7 +223,8 @@ test("agent worker preserves partial mission results when COO tasks are blocked 
   assert.match(migration, /blocked_task_count/);
   assert.match(migration, /status='running' AND lease_token=p_lease_token/);
   assert.match(migration, /coo\.tasks\.incomplete/);
-  assert.match(source, /error:error instanceof Error\?error\.message/);
+  assert.match(source, /error:safeFailure\.message/);
+  assert.doesNotMatch(source, /error:error instanceof Error\?error\.message/);
 });
 
 
