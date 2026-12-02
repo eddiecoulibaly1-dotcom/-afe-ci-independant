@@ -22,7 +22,7 @@ export function classifyCooFailure(error: unknown): CooFailureCode {
   if (/PREVIEW_DATABASE_ISOLATION_REQUIRED|PREVIEW_DB_ISOLATION_REQUIRED/i.test(message)) return "PREVIEW_DATABASE_ISOLATION_REQUIRED";
   if (/429|rate.?limit|too many requests/i.test(message)) return "RATE_LIMITED";
   if (/timeout|timed out|ETIMEDOUT|AbortError|aborted/i.test(message)) return "TIMEOUT";
-  if (/supabase|postgrest|PGRST|database|ECONNRESET|ECONNREFUSED|fetch failed|HTTP 5\d\d/i.test(message)) return "REMOTE_SERVER_ERROR";
+  if (/COO_PERSISTENCE_FAILED|supabase|postgrest|PGRST|database|ECONNRESET|ECONNREFUSED|fetch failed|HTTP 5\d\d/i.test(message)) return "REMOTE_SERVER_ERROR";
   return "COO_ORCHESTRATION_FAILED";
 }
 
