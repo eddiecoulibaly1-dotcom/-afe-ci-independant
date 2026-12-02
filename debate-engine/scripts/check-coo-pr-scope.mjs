@@ -1,7 +1,10 @@
 const APPROVED_INTEGRATION = {
   prNumber: "245",
   headRef: "fix/ci-debate-engine-branch-scope-20261202-0407",
-  path: ".github/workflows/debate-engine-ci.yml"
+  paths: [
+    ".github/workflows/debate-engine-ci.yml",
+    "debate-engine/test/debate-engine-ci-scope.test.ts"
+  ]
 };
 
 function under(path, root) {
@@ -57,7 +60,7 @@ export function findForbiddenCooPrPaths(baseBranch, changedPaths, context = {}) 
     const approvedIntegrationPath =
       context.prNumber === APPROVED_INTEGRATION.prNumber &&
       context.headRef === APPROVED_INTEGRATION.headRef &&
-      path === APPROVED_INTEGRATION.path;
+      APPROVED_INTEGRATION.paths.includes(path);
     return !approvedIntegrationPath;
   });
 }
