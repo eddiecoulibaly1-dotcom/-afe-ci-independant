@@ -108,10 +108,10 @@ test("both egg entry points share strict local-date and whole-quantity validatio
   const formEnd = html.indexOf("function exportData()", formStart);
   assert.ok(dialogStart >= 0 && dialogEnd > dialogStart);
   assert.ok(formStart >= 0 && formEnd > formStart);
-  assert.match(html, /addDaysToDateKey\\(td,-6\\)/);
+  assert.ok(html.includes("addDaysToDateKey(td,-6)"));
   assert.match(html.slice(dialogStart, dialogEnd), /validateEggCollection/);
   assert.match(html.slice(formStart, formEnd), /validateEggCollection/);
-  assert.match(html, /document\\.getElementById\\('eDate'\\)\\.max=today\\(\\)/);
+  assert.ok(html.includes("document.getElementById('eDate').max=today()"));
   assert.match(html, /data-egg-action="remove"/);
 });
 
