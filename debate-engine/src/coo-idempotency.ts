@@ -1,4 +1,33 @@
+import { createHash } from "node:crypto";
+
 export type CooIdempotencyScope = { workspaceId: string; missionId: string; operation: string; leaseToken?: string };
+
+function canonicalizeCooPayload(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeCooPayload);
+  if (value && typeof value === "object") {
+    const source = value as Record<string, unknown>;
+    return Object.keys(source).sort().reduce<Record<string, unknown>>((result, key) => {
+      result[key] = canonicalizeCooPayload(source[key]);
+      return result;
+    }, {});
+  }
+  if (typeof value === "number" && !Number.isFinite(value)) return null;
+  return value;
+}
+
+/** Stable fingerprint for a logical mission event, independent of JSON object key order. */
+export function cooMissionEventIdempotencyKey(input: {
+  workspaceId: string;
+  missionId: string;
+  eventType: string;
+  payload: Record<string, unknown>;
+}): string {
+  const identity = [input.workspaceId, input.missionId, input.eventType].map(value => value.trim());
+  if (identity.some(value => !value)) throw new Error("COO mission event identity must be non-empty.");
+  const canonical = JSON.stringify([identity[0], identity[1], identity[2], canonicalizeCooPayload(input.payload)]);
+  const digest = createHash("sha256").update(canonical).digest("hex");
+  return "coo:" + identity[2] + ":" + digest;
+}
 
 /** Stable, deterministic identity for one logical COO side-effect. */
 export function cooIdempotencyKey(scope: CooIdempotencyScope): string {
