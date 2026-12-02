@@ -110,8 +110,8 @@ test("missing idempotency column is distinguished from unrelated database failur
 
 test("evidence persistence uses unique-key upsert when the additive migration is available", () => {
   const store = readFileSync(fileURLToPath(new URL("../src/supabase-store.ts", import.meta.url)), "utf8");
-  assert.match(store, /debate_evidence\\?select=idempotency_key&limit=0/);
-  assert.match(store, /debate_evidence\\?on_conflict=idempotency_key/);
+  assert.match(store, /debate_evidence\?select=idempotency_key&limit=0/);
+  assert.match(store, /debate_evidence\?on_conflict=idempotency_key/);
   assert.match(store, /resolution=ignore-duplicates,return=minimal/);
   assert.match(store, /isMissingDebateEvidenceIdempotencyColumn/);
   assert.match(store, /selectMissingDebateEvidenceRows\\(evidenceRows,existingEvidence\\)/);
@@ -121,7 +121,7 @@ test("evidence idempotency migration is additive, unique and reversible", () => 
   const migration = readFileSync(fileURLToPath(new URL("../supabase/migrations/20261202131800_debate_evidence_idempotency_key.sql", import.meta.url)), "utf8");
   assert.match(migration, /add column if not exists idempotency_key text/i);
   assert.match(migration, /create unique index if not exists/i);
-  assert.match(migration, /debate_evidence\\s*\\(idempotency_key\\)/i);
+  assert.match(migration, /debate_evidence\s*\(idempotency_key\)/i);
   assert.match(migration, /Rollback:/i);
-  assert.doesNotMatch(migration, /^\\s*(delete|truncate|drop table|drop column)\\b/im);
+  assert.doesNotMatch(migration, /^\s*(delete|truncate|drop table|drop column)\\b/im);
 });
