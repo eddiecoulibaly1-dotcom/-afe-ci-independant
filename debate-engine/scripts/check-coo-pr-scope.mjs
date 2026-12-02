@@ -15,8 +15,8 @@ function matchesNamedPath(path, root, prefixes) {
     relative === prefix ||
     relative.startsWith(prefix + "/") ||
     relative.startsWith(prefix + "-") ||
-    relative.startsWith(prefix "_") ||
-    relative.startsWith(prefix ".")
+    relative.startsWith(prefix + "_") ||
+    relative.startsWith(prefix + ".")
   );
 }
 
