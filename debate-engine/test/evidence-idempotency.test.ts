@@ -125,3 +125,10 @@ test("evidence idempotency migration is additive, unique and reversible", () => 
   assert.match(migration, /Rollback:/i);
   assert.doesNotMatch(migration, /^\s*(delete|truncate|drop table|drop column)\b/im);
 });
+
+test("replay documentation states that unique-key migrations are prepared but not applied", () => {
+  const docs = readFileSync(fileURLToPath(new URL("../docs/EVIDENCE_REPLAY_DEDUPLICATION.md", import.meta.url)), "utf8");
+  assert.ok(docs.includes("prepared but not applied"));
+  assert.ok(docs.includes("isolated Preview/test database"));
+  assert.doesNotMatch(docs, /No migration was applied or prepared for execution/);
+});
