@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { resolveCooWorkspaceRole } from "../src/coo-permissions.js";
+import { canPerformIndependentCooReview, resolveCooWorkspaceRole } from "../src/coo-permissions.js";
 
 const platform = readFileSync(fileURLToPath(new URL("../src/coo-platform.ts", import.meta.url)), "utf8");
 
@@ -14,4 +14,27 @@ test("COO platform access derives owner exclusively from the workspace owner ID"
 test("forged membership owner role is rejected by the COO platform policy", () => {
   assert.equal(resolveCooWorkspaceRole("real-owner", "member", "owner"), null);
   assert.equal(resolveCooWorkspaceRole("real-owner", "real-owner", "viewer"), "owner");
+});
+
+test("COO closure reviewer must be independent from author, operational owner, executors and prior decision maker", () => {
+  const subject = {
+    missionAuthorId: "mission-author",
+    operationalOwnerId: "operational-owner",
+    taskExecutorId: "task-executor",
+    finalDecisionMakerId: "prior-decision-maker"
+  };
+  assert.equal(canPerformIndependentCooReview("owner", "independent-reviewer", subject), true);
+  for (const conflicted of ["mission-author", "operational-owner", "task-executor", "prior-decision-maker"]) {
+    assert.equal(canPerformIndependentCooReview("owner", conflicted, subject), false);
+  }
+  assert.equal(canPerformIndependentCooReview("owner", "reviewer", { missionAuthorId: null }), false);
+  assert.equal(canPerformIndependentCooReview("viewer", "reviewer", subject), false);
+});
+
+test("COO closure route requires an advisory independent review and a distinct reviewer agent", () => {
+  const compact = platform.replace(/\s+/g, "");
+  assert.ok(compact.includes("canPerformIndependentCooReview(access.role,user.id,{"));
+  assert.ok(compact.includes("select=id,status,assigned_user_id"));
+  assert.ok(compact.includes("independentReview?.closureEligible!==false"));
+  assert.ok(compact.includes("independentReviewerAgentId===mission.agent_id"));
 });
