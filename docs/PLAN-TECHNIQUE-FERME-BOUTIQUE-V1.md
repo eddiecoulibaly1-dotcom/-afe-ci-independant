@@ -44,3 +44,12 @@ Le programme complet comprend les 16 fonctionnalités validées par le propriét
 ## Tranche 2 — fonctionnalités 7 à 16
 7. Catalogue commercial partageable ; 8. réservations et acomptes ; 9. fidélisation ; 10. assistant IA connecté aux seules données autorisées ; 11. tâches récurrentes ; 12. employés et responsabilités ; 13. sauvegarde et synchronisation multi-téléphones ; 14. gestion documentaire ; 15. multi-sites ; 16. offline renforcé avec file d'attente et résolution de conflits.
 Ces modules seront spécifiés et livrés progressivement après validation de la tranche 1.
+
+## Clarifications de calcul — croissance et trésorerie
+
+- Le gain moyen quotidien est calculé entre deux pesées datées et arrondi au gramme (`0,001 kg`). Il reste une moyenne d'échantillon, pas une mesure individuelle de chaque sujet.
+- Les recettes et dépenses datées jusqu'à la date de référence alimentent la trésorerie enregistrée. Les écritures historiques sans date restent incluses pour préserver la compatibilité des anciens registres.
+- Les dépenses datées après la date de référence ne réduisent pas la trésorerie enregistrée : elles sont présentées séparément comme dépenses prévisionnelles uniquement si elles tombent dans l'horizon demandé (1 à 365 jours).
+- Les encaissements projetés proviennent uniquement des commandes encore ouvertes, avec une date de paiement attendue comprise dans l'horizon. Les commandes annulées ou livrées ne sont pas recomptées.
+- Le solde prévisionnel est une estimation de pilotage (`trésorerie enregistrée + encaissements projetés - dépenses prévisionnelles`). Il ne remplace ni un rapprochement bancaire ni une comptabilité certifiée.
+- Une date d'éclosion absente, invalide ou future ne doit jamais être remplacée par la date d'achat ou de mise en lot. L'âge reste alors explicitement indisponible.
