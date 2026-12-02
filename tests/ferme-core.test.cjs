@@ -470,11 +470,14 @@ test("finance interface provides farm expense categories and sales with partial-
     "Eau et électricité", "Transport et livraison", "Achat d’animaux / poussins",
     "Litière et hygiène", "Désinfection et biosécurité", "Autres dépenses"
   ]) assert.ok(html.includes(category), "missing expense category: " + category);
-  for (const id of ["saleForm", "saleProduct", "saleQty", "saleUnitPrice", "salePaid", "saleDate", "salesTotal", "receivables", "expenseBreakdown"]) {
+  for (const id of ["saleForm", "saleProduct", "saleQty", "saleUnitPrice", "salePaid", "saleDate", "saleExpectedPaymentDate", "salesTotal", "receivables", "projectedReceipts", "projectedNet", "expenseBreakdown"]) {
     assert.ok(html.includes('id="' + id + '"'), "missing finance control: " + id);
   }
   assert.match(html, /balanceDue:total-paid/);
   assert.match(html, /saleTotal:total/);
+  assert.match(html, /expectedPaymentDate:expectedPaymentDate\|\|''/);
+  assert.match(html, /expectedPaymentDate<date/);
+  assert.match(html, /forecastCashflow\(db\.finance,db\.orders,30,today\(\)\)/);
   assert.match(html, /function updateSalePayment/);
   assert.match(html, /category:'Encaissement vente à crédit'/);
   assert.match(html, /Number\(f\.balanceDue\)\|\|0/);
