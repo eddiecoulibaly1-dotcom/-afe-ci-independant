@@ -25,6 +25,12 @@
       String(value.getMonth() + 1).padStart(2, "0") + "-" +
       String(value.getDate()).padStart(2, "0");
   }
+  function addDaysToDateKey(dateKey, days) {
+    const parsed = parseDateKey(dateKey);
+    if (!parsed || !Number.isSafeInteger(days)) return "";
+    return new Date((parsed.dayNumber + days) * DAY_MS).toISOString().slice(0, 10);
+  }
+
   function calculateAge(birthDate, todayKey) {
     if (birthDate === undefined || birthDate === null || String(birthDate).trim() === "") {
       return { status: "missing", days: null, weeks: null, remainingDays: null };
@@ -83,5 +89,5 @@
     lot.current = current - deaths;
     return lot.current;
   }
-  return { SCHEMA_VERSION, parseDateKey, localDateKey, calculateAge, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot };
+  return { SCHEMA_VERSION, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot };
 });
