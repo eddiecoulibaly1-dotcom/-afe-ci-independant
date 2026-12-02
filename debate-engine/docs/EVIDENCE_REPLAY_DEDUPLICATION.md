@@ -1,6 +1,6 @@
 # Debate Engine evidence replay deduplication
 
-saveDebateToSupabase previously inserted every evidence reference each time a debate snapshot was saved. Unlike rounds, events, hypotheses and final decisions, evidence rows were not checked before insertion. Re-saving or retrying a completed round could therefore append duplicate evidence records.
+saveDebateToSupabase previously inserted every evidence reference each time a debate snapshot was saved. Evidence rows and debate event rows were previously protected only by read-before-write checks. Re-saving or retrying a completed round could therefore append duplicate records when two workers passed those checks concurrently.
 
 ## Change
 
@@ -23,3 +23,10 @@ No live Supabase write or provider call was performed.
 An additive migration now prepares a nullable `idempotency_key` column and a unique index. New evidence rows use a SHA-256 key derived from round, claim and source reference. When the column is available, persistence uses `ON CONFLICT DO NOTHING` through PostgREST, so concurrent retries converge on one row. If the migration has not been applied, the application detects only the expected missing-column response and retains the existing sequential read-before-write fallback; unrelated database errors still fail closed.
 
 The migration is prepared but **not applied**. Preview/test database isolation has not been confirmed. Apply it only after that isolation is verified; no production database was touched.
+
+
+## Debate event replay protection
+
+The same persistence boundary now protects the four round event types (architect proposal, evidence audit, Red Team critique and Judge decision). Each event receives a deterministic SHA-256 key scoped to debate, round, event type and actor. When the additive `debate_events.idempotency_key` migration is available, the store uses a unique-key upsert with `ON CONFLICT DO NOTHING`. If the column is absent, it detects only the expected schema-cache error and keeps the legacy sequential read-before-write fallback.
+
+The new migration is **prepared but not applied**. The unique index is safe for existing rows because the new nullable column remains NULL on historical records. It still requires a confirmed isolated Preview/test database before application. No production database was touched.

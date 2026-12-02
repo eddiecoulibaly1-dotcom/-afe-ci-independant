@@ -1,5 +1,6 @@
 import type { Debate, DebateRound, JudgeDecision } from "./types.js";
 import { selectMissingDebateEvidenceRows, debateEvidenceIdempotencyKey, isMissingDebateEvidenceIdempotencyColumn, type DebateEvidenceReplayRow } from "./evidence-idempotency.js";
+import { debateEventIdempotencyKey, isMissingDebateEventIdempotencyColumn } from "./debate-event-idempotency.js";
 
 function getConfig(){
   const url=process.env.SUPABASE_URL?.replace(/\/$/,"");
@@ -90,23 +91,46 @@ export async function assertSupabaseSchemaReady():Promise<void>{
 export async function saveDebateToSupabase(debate:Debate):Promise<void>{
   if(!debate.userId)throw new Error("Authenticated user is required");
   let evidenceIdempotencyAvailable:boolean|null=null;
+  let eventIdempotencyAvailable:boolean|null=null;
   await request("debates?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id:debate.id,user_id:debate.userId,workspace_id:debate.workspaceId??null,question:debate.question,context:debate.context??null,mode:"decision",status:debate.status,config:debate.config??{},final_decision:debate.finalDecision??null})});
   for(const round of debate.rounds){
     const roundRows=await request<Array<{id:string}>>("debate_rounds?on_conflict=debate_id%2Cround_number&select=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify({debate_id:debate.id,round_number:round.round,architect_proposal:round.architect,red_team_critique:round.redTeam,judge_decision:round.judge})});
     const roundId=roundRows[0]?.id;
     if(!roundId)throw new Error(`Supabase did not return round id for round ${round.round}`);
-    // Event rows have no natural unique constraint; read existing event types before
-    // inserting so a resumed/replayed save does not duplicate the round history.
     const eventRows=[
       {debate_id:debate.id,round_id:roundId,event_type:"architect_proposal",actor:"architect",payload:round.architect},
       {debate_id:debate.id,round_id:roundId,event_type:"evidence_audit",actor:"evidence_engine",payload:round.evidenceAudit??{}},
       {debate_id:debate.id,round_id:roundId,event_type:"red_team_critique",actor:"red_team",payload:round.redTeam},
       {debate_id:debate.id,round_id:roundId,event_type:"judge_decision",actor:"judge",payload:round.judge}
     ];
-    const existingEvents=await request<Array<{event_type:string}>>(`debate_events?debate_id=eq.${encodeURIComponent(debate.id)}&round_id=eq.${encodeURIComponent(roundId)}&select=event_type`);
-    const existingTypes=new Set(existingEvents.map(event=>event.event_type));
-    const missingEvents=eventRows.filter(event=>!existingTypes.has(event.event_type));
-    if(missingEvents.length)await request("debate_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(missingEvents)});
+    if(eventRows.length){
+      if(eventIdempotencyAvailable===null){
+        try{
+          await request<unknown[]>("debate_events?select=idempotency_key&limit=0");
+          eventIdempotencyAvailable=true;
+        }catch(error){
+          if(isMissingDebateEventIdempotencyColumn(error))eventIdempotencyAvailable=false;
+          else throw error;
+        }
+      }
+      if(eventIdempotencyAvailable){
+        const idempotentEvents=eventRows.map(event=>({
+          ...event,
+          idempotency_key:debateEventIdempotencyKey(debate.id,roundId,event.event_type,event.actor)
+        }));
+        await request("debate_events?on_conflict=idempotency_key",{
+          method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},
+          body:JSON.stringify(idempotentEvents)
+        });
+      }else{
+        const existingEvents=await request<Array<{event_type:string;actor:string}>>(
+          `debate_events?debate_id=eq.${encodeURIComponent(debate.id)}&round_id=eq.${encodeURIComponent(roundId)}&select=event_type,actor`
+        );
+        const existingTypes=new Set(existingEvents.map(event=>event.event_type+":"+event.actor));
+        const missingEvents=eventRows.filter(event=>!existingTypes.has(event.event_type+":"+event.actor));
+        if(missingEvents.length)await request("debate_events",{method:"POST",headers:{Prefer:"return=minimal"},body:JSON.stringify(missingEvents)});
+      }
+    }
     if(round.evidenceAudit?.records.length){
       const evidenceRows=round.evidenceAudit.records.flatMap(record=>record.evidenceRefs.map(ref=>({debate_id:debate.id,round_id:roundId,kind:"source",title:`${record.claimId} evidence reference`,url:ref.startsWith("http://")||ref.startsWith("https://")?ref:null,excerpt:null,strength:Math.round(record.confidence*100),metadata:{claim_id:record.claimId,source_ref:ref,classification:record.classification,status:record.status,rationale:record.rationale}})));
       if(evidenceRows.length){
