@@ -6,13 +6,76 @@ on:
       - main
       - feature/debate-engine-v2-1
       - audit/hardening-v2-finalization
-      - feature/autonomous-organization-v1
-      - feature/e12-strategic-autonomy
   pull_request:
     branches:
       - main
+      - feature/debate-engine-v2-1
       - audit/hardening-v2-finalization
       - feature/autonomous-organization-v1
+    paths:
+      - "debate-engine/src/**"
+      - "debate-engine/test/**"
+      - "debate-engine/supabase/migrations/**"
+      - "debate-engine/docs/**"
+      - "debate-engine/scripts/**"
+      - "debate-engine/package.json"
+      - "debate-engine/package-lock.json"
+      - ".github/workflows/debate-engine-ci.yml"
+      - "!debate-engine/src/coo.ts"
+      - "!debate-engine/src/coo-*.ts"
+      - "!debate-engine/src/coo/**"
+      - "!debate-engine/src/organization.ts"
+      - "!debate-engine/src/organization/**"
+      - "!debate-engine/src/organization-*.ts"
+      - "!debate-engine/src/autonomous-organization.ts"
+      - "!debate-engine/src/autonomous-organization/**"
+      - "!debate-engine/src/autonomous-organization-*.ts"
+      - "!debate-engine/src/autonomous-agents*"
+      - "!debate-engine/src/autonomous-agents/**"
+      - "!debate-engine/src/mission-coordination/**"
+      - "!debate-engine/src/mission-coordination*"
+      - "!debate-engine/src/mission-dispatch/**"
+      - "!debate-engine/src/mission-dispatch*"
+      - "!debate-engine/src/mission-recovery/**"
+      - "!debate-engine/src/mission-recovery*"
+      - "!debate-engine/src/mission-dependency/**"
+      - "!debate-engine/src/mission-dependency*"
+      - "!debate-engine/test/coo.test.ts"
+      - "!debate-engine/test/coo-*.test.ts"
+      - "!debate-engine/test/coo/**"
+      - "!debate-engine/test/organization.test.ts"
+      - "!debate-engine/test/organization/**"
+      - "!debate-engine/test/organization-*.test.ts"
+      - "!debate-engine/test/autonomous-organization/**"
+      - "!debate-engine/test/autonomous-organization*.test.ts"
+      - "!debate-engine/test/autonomous-*.test.ts"
+      - "!debate-engine/test/autonomous-agents/**"
+      - "!debate-engine/test/mission-coordination/**"
+      - "!debate-engine/test/mission-coordination*"
+      - "!debate-engine/test/mission-dispatch/**"
+      - "!debate-engine/test/mission-dispatch*"
+      - "!debate-engine/test/mission-recovery/**"
+      - "!debate-engine/test/mission-recovery*"
+      - "!debate-engine/test/mission-dependency/**"
+      - "!debate-engine/test/mission-dependency*"
+      - "!debate-engine/test/organizational-maturity*.test.ts"
+      - "!debate-engine/test/strategic-*.test.ts"
+      - "!debate-engine/test/team-autonomous-ui.test.ts"
+      - "!debate-engine/test/team-platform.test.ts"
+      - "!debate-engine/test/workspace-admin-membership-migration.test.ts"
+      - "!debate-engine/test/v2-platform.test.ts"
+      - "!debate-engine/scripts/check-coo-pr-scope.mjs"
+      - "!debate-engine/supabase/migrations/*coo*.sql"
+      - "!debate-engine/supabase/migrations/*autonomous*.sql"
+      - "!debate-engine/supabase/migrations/*org*.sql"
+      - "!debate-engine/supabase/migrations/*mission*.sql"
+      - "!debate-engine/docs/COO.md"
+      - "!debate-engine/docs/COO_*.md"
+      - "!debate-engine/docs/coo.md"
+      - "!debate-engine/docs/coo-*.md"
+      - "!debate-engine/docs/organization.md"
+      - "!debate-engine/docs/organization-*.md"
+      - "!debate-engine/docs/organization/**"
   workflow_dispatch:
 
 permissions:
