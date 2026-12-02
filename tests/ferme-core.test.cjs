@@ -276,6 +276,25 @@ test("order transitions preserve terminal states and require recorded payment be
   assert.throws(() => core.applyOrderTransition(unpaid, null, [], "Annulée", "Payé", "2026-12-02", () => "f"), /CANCELLED_ORDER_CANNOT_BE_PAID/);
 });
 
+test("critical stock and flock mutations roll back in-memory state when persistence fails", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /function snapshotFarmState\(\)\{return JSON\.stringify\(db\)\}/);
+  assert.match(html, /function persistFarmMutation\(snapshot\)\{if\(save\(\)\)return true;db=JSON\.parse\(snapshot\);render\(\);return false\}/);
+  assert.match(html, /function addHealth\(\)[\s\S]*?const snapshot=snapshotFarmState\(\)[\s\S]*?return persistFarmMutation\(snapshot\)/);
+  assert.match(html, /function updateOrder\(i\)[\s\S]*?const snapshot=snapshotFarmState\(\)[\s\S]*?persistFarmMutation\(snapshot\)/);
+  assert.match(html, /consume'\)\.onsubmit=e=>\{e\.preventDefault\(\);const snapshot=snapshotFarmState\(\)/);
+  assert.match(html, /eggForm'\)\.onsubmit=e=>\{e\.preventDefault\(\);const snapshot=snapshotFarmState\(\)/);
+});
+
+test("mobile controls have touch-sized targets, keyboard focus and compact narrow-screen layout", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /min-height:44px/);
+  assert.match(html, /:focus-visible\{outline:3px solid/);
+  assert.match(html, /@media\(max-width:420px\)/);
+  assert.match(html, /prefers-reduced-motion:reduce/);
+  assert.match(html, /scroll-snap-type:x proximity/);
+});
+
 test("new orders retain product ids and order edits preserve current select values", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.ok(html.includes("product:p.name,productId:p.id"));
