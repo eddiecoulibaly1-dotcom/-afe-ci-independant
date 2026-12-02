@@ -137,6 +137,9 @@ test("database evidence key is deterministic and scoped to round, claim and sour
 test("missing idempotency column is distinguished from unrelated database failures", () => {
   assert.equal(isMissingDebateEvidenceIdempotencyColumn(new Error("Supabase 400: PGRST204 Could not find the 'idempotency_key' column of 'debate_evidence' in the schema cache")), true);
   assert.equal(isMissingDebateEvidenceIdempotencyColumn(new Error("Supabase 503: upstream unavailable")), false);
+  assert.equal(isMissingDebateEvidenceIdempotencyColumn(new Error("Supabase 400: PGRST204 Could not find the 'idempotency_key' column of 'debate_events' in the schema cache")), false);
+  assert.equal(isMissingDebateEvidenceIdempotencyColumn(new Error("Supabase 400: PGRST204 Could not find the 'status' column of 'debate_evidence' in the schema cache")), false);
+  assert.equal(isMissingDebateEvidenceIdempotencyColumn(new Error("Supabase 400: idempotency_key does not exist")), false);
 });
 
 test("evidence persistence uses unique-key upsert when the additive migration is available", () => {
