@@ -41,7 +41,7 @@ export function toSafeCooHttpError(error: unknown): { status: number; message: s
   const candidate = error && typeof error === "object" ? error as { status?: unknown; cooSafeHttpMessage?: unknown } : {};
   const status = Number.isInteger(candidate.status) ? Number(candidate.status) : 500;
   if (error instanceof Error && candidate.cooSafeHttpMessage === true) {
-    return { status: status >= 400 && status <= 499 ? status : 400, message: error.message, code: "COO_VALIDATION_ERROR" };
+    return { status: status >= 400 && status <= 599 ? status : 400, message: error.message, code: status >= 500 ? "COO_OPERATIONAL_ERROR" : "COO_VALIDATION_ERROR" };
   }
   if (status === 413) return { status: 413, message: "Requête trop volumineuse.", code: "REQUEST_TOO_LARGE" };
   const code = classifyCooFailure(error);
