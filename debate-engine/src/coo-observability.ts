@@ -40,8 +40,15 @@ const SAFE_OPERATIONS = new Set(["execute-next", "report-worker"]);
 const SAFE_OUTCOMES = new Set(["blocked", "error", "rejected", "success", "completed", "awaiting_validation", "paused", "claimed", "idle"]);
 const SAFE_ERROR_CODES = new Set([
   "PREVIEW_DB_ISOLATION_REQUIRED", "PREVIEW_DATABASE_ISOLATION_REQUIRED",
-  "REPORT_WORKER_FAILED", "COO_REQUEST_FAILED"
+  "REPORT_WORKER_FAILED", "COO_REQUEST_FAILED",
+  "RATE_LIMITED", "REQUEST_TIMEOUT", "REMOTE_SERVER_ERROR", "TIMEOUT", "NETWORK_TRANSIENT",
+  "REMOTE_CLIENT_ERROR", "WORKER_VALIDATION_OR_CONFIGURATION", "UNCLASSIFIED_TRANSIENT",
+  "DELIBERATION_INCOMPLETE"
 ]);
+export function safeCooFailureMessage(code: unknown): string {
+  const safeCode = typeof code === "string" && SAFE_ERROR_CODES.has(code) ? code : "COO_REQUEST_FAILED";
+  return `Worker execution failed (${safeCode}).`;
+}
 const SAFE_WORKER_MODES = new Set(["cron", "manual_preview", "manual"]);
 const ID_FIELDS = new Set(["runId", "missionId", "taskId", "agentId"]);
 const BOOLEAN_FIELDS = new Set(["workerExecutionAllowed", "claimed", "completed", "paused", "awaitingCooValidation"]);
