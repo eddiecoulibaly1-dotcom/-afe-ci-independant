@@ -16,7 +16,11 @@ export function debateEvidenceIdempotencyKey(roundId: string, claimId: string, s
 /** Recognize only the expected missing-column response; other DB failures must fail closed. */
 export function isMissingDebateEvidenceIdempotencyColumn(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
-  return /(?:42703|PGRST204|idempotency_key.*(?:not found|does not exist)|could not find.*idempotency_key)/i.test(message);
+  // Only the expected schema-cache/undefined-column error for debate_evidence may
+  // activate the legacy read-before-write fallback. All unrelated failures fail closed.
+  return /(?:42703|PGRST204)/i.test(message)
+    && /idempotency_key/i.test(message)
+    && /debate_evidence/i.test(message);
 }
 
 function metadataRecord(value: unknown): Record<string, unknown> {
