@@ -72,6 +72,27 @@ test("snapshots from another debate or mismatched owner/workspace identity are r
   );
 });
 
+test("same-round recovery follows Architect, Red Team, Judge even when timestamps are skewed", () => {
+  const initial = snapshot("initial");
+  const recovered = restoreDebateSnapshotFromStepJournal(initial, [
+    completed(1, "judge", "2026-12-01T08:00:00.000Z", snapshot("judge", "converged")),
+    completed(1, "red_team", "2026-12-01T10:00:00.000Z", snapshot("red-team")),
+    completed(1, "architect", "2026-12-01T12:00:00.000Z", snapshot("architect"))
+  ]);
+  assert.equal((recovered as { marker: string }).marker, "judge");
+});
+
+test("latest retry snapshot wins within one role before later roles are applied", () => {
+  const initial = snapshot("initial");
+  const recovered = restoreDebateSnapshotFromStepJournal(initial, [
+    completed(1, "architect", "2026-12-01T09:00:00.000Z", snapshot("architect-first")),
+    completed(1, "architect", "2026-12-01T10:00:00.000Z", snapshot("architect-retry")),
+    completed(1, "judge", "2026-12-01T07:00:00.000Z", snapshot("judge", "converged")),
+    completed(1, "red_team", "2026-12-01T08:00:00.000Z", snapshot("red-team"))
+  ]);
+  assert.equal((recovered as { marker: string }).marker, "judge");
+});
+
 test("same-timestamp snapshots use deterministic Architect, Red Team, Judge order", () => {
   const initial = snapshot("initial");
   const time = "2026-12-01T10:00:00.000Z";
