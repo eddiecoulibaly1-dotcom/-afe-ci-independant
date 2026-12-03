@@ -1,17 +1,24 @@
-const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const html = fs.readFileSync(new URL('../index.html', 'file://' + __filename), 'utf8');
-const helper = html.match(/function ageDaysFromHatch\(date\)\{[\s\S]*?\}function formatSubjectAge\(date\)\{[\s\S]*?\}/);
-assert.ok(helper, 'age calculation helpers must exist in index.html');
-eval(helper[0] + '; globalThis.ageDaysFromHatch=ageDaysFromHatch; globalThis.formatSubjectAge=formatSubjectAge;');
-const localToday = new Date();
-const date = (offset) => { const d = new Date(localToday.getFullYear(), localToday.getMonth(), localToday.getDate() - offset); return [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-'); };
-assert.equal(ageDaysFromHatch(date(0)), 0);
-assert.equal(ageDaysFromHatch(date(1)), 1);
-assert.equal(ageDaysFromHatch(date(8)), 8);
-assert.equal(ageDaysFromHatch('not-a-date'), null);
-assert.equal(ageDaysFromHatch('2026-02-30'), null);
-assert.equal(ageDaysFromHatch(date(-1)), null);
-assert.match(formatSubjectAge(date(8)), /1 semaine\(s\) et 1 jour\(s\)/);
-assert.match(formatSubjectAge(''), /non renseignée/);
+const {
+  ageDaysFromHatch,
+  formatSubjectAge,
+  todayLocalISO
+} = require('../lot-age.js');
+
+const today = new Date();
+const localDate = (offset) => {
+  const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+};
+
+assert.equal(ageDaysFromHatch(localDate(0), today), 0);
+assert.equal(ageDaysFromHatch(localDate(1), today), 1);
+assert.equal(ageDaysFromHatch(localDate(8), today), 8);
+assert.equal(ageDaysFromHatch('not-a-date', today), null);
+assert.equal(ageDaysFromHatch('2026-02-30', today), null);
+assert.equal(ageDaysFromHatch(localDate(-1), today), null);
+assert.equal(formatSubjectAge(localDate(8), today), '8 jour(s) · 1 semaine(s) et 1 jour(s)');
+assert.equal(formatSubjectAge('', today), 'Date d’éclosion non renseignée');
+assert.equal(todayLocalISO(today), localDate(0));
+
 console.log('Age counter tests passed');
