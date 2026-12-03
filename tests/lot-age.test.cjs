@@ -1,6 +1,10 @@
-const test=require('node:test');const assert=require('node:assert/strict');const {ageDaysFromHatch,formatSubjectAge,todayLocalISO,parseLocalDate}=require('../lot-age.js');
+const test=require('node:test');const assert=require('node:assert/strict');const {ageDaysFromHatch,formatSubjectAge,todayLocalISO,parseLocalDate,migrateLots,consumeStock,applyMortality}=require('../lot-age.js');
 test('calcule zéro jour le jour de l’éclosion',()=>assert.equal(ageDaysFromHatch('2026-12-03',new Date(2026,11,3,12)),0));
 test('calcule jours et semaines + jours',()=>{assert.equal(ageDaysFromHatch('2026-11-20',new Date(2026,11,3,12)),13);assert.equal(formatSubjectAge('2026-11-20',new Date(2026,11,3,12)),'13 jour(s) · 1 semaine(s) et 6 jour(s)')});
 test('rejette dates impossibles, mal formées et futures',()=>{assert.equal(parseLocalDate('2026-02-30'),null);assert.equal(ageDaysFromHatch('03/12/2026',new Date(2026,11,3)),null);assert.equal(ageDaysFromHatch('2026-12-04',new Date(2026,11,3)),null)});
 test('reste exact au passage d’heure locale',()=>assert.equal(ageDaysFromHatch('2026-03-07',new Date(2026,2,9,12)),2));
 test('utilise la date civile locale plutôt que UTC',()=>assert.equal(todayLocalISO(new Date(2026,11,3,0,15)),'2026-12-03'));
+test('migre les lots historiques sans déduire l’éclosion de la date d’arrivée',()=>{const [lot]=migrateLots([{id:'old',date:'2026-10-01',age:63,current:12,initial:15}]);assert.equal(lot.hatchDate,'');assert.equal(lot.date,'2026-10-01');assert.equal(lot.age,63);assert.equal(lot.current,12)});
+test('préserve les dates d’éclosion existantes pendant la migration',()=>assert.equal(migrateLots([{hatchDate:'2026-11-20'}])[0].hatchDate,'2026-11-20'));
+test('empêche un stock négatif ou une consommation invalide',()=>{assert.equal(consumeStock(10,2.5),7.5);assert.equal(consumeStock(1,2),null);assert.equal(consumeStock(1,0),null)});
+test('la mortalité ne rend jamais l’effectif négatif',()=>{assert.equal(applyMortality(10,3),7);assert.equal(applyMortality(2,5),0);assert.equal(applyMortality(2,-1),null)});
