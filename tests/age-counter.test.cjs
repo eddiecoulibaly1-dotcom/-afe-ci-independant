@@ -6,7 +6,7 @@ assert.ok(ageSource, 'calendar age helper must exist');
 const ageBody = ageSource[0].replace(/function formatSubjectAge$/, '');
 const migrationSource = html.match(/function migrateData\(x\)\{[\s\S]*?\}function load/);
 assert.ok(migrationSource, 'versioned migration must exist');
-const migrationBody = migrationSource[0].replace(/function load$/, '');
+const migrationBody = migrationSource[0];
 const base = { products: [], orders: [], lots: [], feeds: [], eggs: [], health: [], finance: [], consumptions: [] };
 eval(ageBody + ';globalThis.ageDaysFromHatch=ageDaysFromHatch;');
 eval(migrationBody + ';globalThis.migrateData=migrateData;');
