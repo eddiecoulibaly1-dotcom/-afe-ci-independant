@@ -4,7 +4,7 @@ const html = fs.readFileSync(new URL('../index.html', 'file://' + __filename), '
 const ageSource = html.match(/function ageDaysFromHatch\(date,now=new Date\(\)\)\{[\s\S]*?\}function formatSubjectAge/);
 assert.ok(ageSource, 'calendar age helper must exist');
 const ageBody = ageSource[0].replace(/function formatSubjectAge$/, '');
-const migrationSource = html.match(/function migrateData\(x\)\{[\s\S]*?\}function load/);
+const migrationSource = html.match(/function migrateData\\(x\\)\\{[\\s\\S]*?return y\\}/);
 assert.ok(migrationSource, 'versioned migration must exist');
 const migrationBody = migrationSource[0];
 const base = { products: [], orders: [], lots: [], feeds: [], eggs: [], health: [], finance: [], consumptions: [] };
