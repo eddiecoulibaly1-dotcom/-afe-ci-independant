@@ -7,7 +7,9 @@ on:
       - 'docs/ferme-age.md'
       - '.github/workflows/ferme-boutique-ci.yml'
   push:
-    branches: ['feat/ferme-hatch-age-exact-local-20261204']
+    branches:
+      - 'feat/ferme-hatch-age-exact-local-20261204'
+      - 'feat/ferme-age-visibility-refresh-20261204-1927'
     paths:
       - 'index.html'
       - 'tests/**'
