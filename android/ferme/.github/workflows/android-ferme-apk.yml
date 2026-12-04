@@ -1,0 +1,33 @@
+name: AFE-CI Ferme Boutique Android APK
+on:
+  push:
+    branches: [ "build/android-ferme-20261204" ]
+    paths:
+      - "android/ferme/**"
+      - ".github/workflows/android-ferme-apk.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android/ferme
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble installable debug APK
+        run: gradle --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: afe-ci-ferme-boutique-debug-apk
+          path: android/ferme/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
