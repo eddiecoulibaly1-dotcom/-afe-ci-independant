@@ -17,3 +17,68 @@ test('handles leap day and year boundary', () => { assert.equal(api.lotAge({hatc
 test('refreshes lot age display when the page becomes visible again', () => { assert.match(html, /addEventListener\('visibilitychange',[\s\S]*?ageDay=today\(\);render\(\)/); });
 
 test('keeps the Preview prototype offline from the production Supabase catalog', () => { assert.doesNotMatch(html, /cyelvzywwqymxnziupxk\.supabase\.co|createClient\(|supa\.from\(/); assert.match(html, /catalogue distant est désactivé sur cette version de test/); });
+
+
+function runMigration(stored) {
+  const loadStart = html.indexOf('function load(){');
+  const loadEnd = html.indexOf('function save(){', loadStart);
+  assert.ok(loadStart >= 0 && loadEnd > loadStart, 'storage loader must exist');
+  const source = html.slice(loadStart, loadEnd) + ';load()';
+  const writes = [];
+  const context = {
+    KEY: 'afe-ci-ferme',
+    base: { products: [], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] },
+    localStorage: {
+      getItem: () => JSON.stringify(stored),
+      setItem: (_key, value) => writes.push(JSON.parse(value))
+    },
+    structuredClone
+  };
+  return { value: vm.runInNewContext(source, context), writes };
+}
+
+test('migrates legacy storage additively without inventing hatch dates', () => {
+  const legacy = {
+    products: [{ id: 'p1', name: 'Pintade' }],
+    lots: [{ id: 'l1', date: '2026-11-01', age: 30, count: 12, customNote: 'historique' }],
+    orders: [{ id: 'o1', status: 'open' }],
+    feeds: [{ id: 'f1', quantity: 25 }],
+    schemaVersion: 1
+  };
+  const { value, writes } = runMigration(legacy);
+  assert.equal(value.schemaVersion, 2);
+  assert.equal(value.lots[0].hatchDate, '');
+  assert.equal(value.lots[0].date, '2026-11-01');
+  assert.equal(value.lots[0].age, 30);
+  assert.equal(value.lots[0].customNote, 'historique');
+  assert.deepEqual(JSON.parse(JSON.stringify(value.products)), legacy.products);
+  assert.deepEqual(JSON.parse(JSON.stringify(value.orders)), legacy.orders);
+  assert.equal(value.feeds[0].feedType, 'Non précisé');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].schemaVersion, 2);
+});
+
+test('keeps an existing hatch date and does not rewrite current schema storage', () => {
+  const current = {
+    products: [],
+    lots: [{ id: 'l2', hatchDate: '2026-11-27', date: '2026-11-28', count: 8 }],
+    schemaVersion: 2
+  };
+  const { value, writes } = runMigration(current);
+  assert.equal(value.lots[0].hatchDate, '2026-11-27');
+  assert.equal(value.lots[0].date, '2026-11-28');
+  assert.equal(value.schemaVersion, 2);
+  assert.equal(writes.length, 0);
+});
+
+test('normalizes missing hatch dates in schema v2 without deriving them from arrival', () => {
+  const current = {
+    products: [],
+    lots: [{ id: 'l3', date: '2026-10-01', age: 45 }],
+    schemaVersion: 2
+  };
+  const { value } = runMigration(current);
+  assert.equal(value.lots[0].hatchDate, '');
+  assert.equal(value.lots[0].date, '2026-10-01');
+  assert.equal(value.lots[0].age, 45);
+});
