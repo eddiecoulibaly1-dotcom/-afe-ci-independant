@@ -15,3 +15,5 @@ test('flags future hatch dates', () => { assert.equal(api.lotAge({hatchDate:'202
 test('handles leap day and year boundary', () => { assert.equal(api.lotAge({hatchDate:'2024-02-29'},new Date(2024,2,1)).days,1); assert.equal(api.lotAge({hatchDate:'2025-12-31'},new Date(2026,0,1)).days,1); });
 
 test('refreshes lot age display when the page becomes visible again', () => { assert.match(html, /addEventListener\('visibilitychange',[\s\S]*?ageDay=today\(\);render\(\)/); });
+
+test('keeps the Preview prototype offline from the production Supabase catalog', () => { assert.doesNotMatch(html, /cyelvzywwqymxnziupxk\.supabase\.co|createClient\(|supa\.from\(/); assert.match(html, /catalogue distant est désactivé sur cette version de test/); });
