@@ -1,16 +1,15 @@
 package ci.afeci.coo
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.graphics.Color
 import android.os.Bundle
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Toast
-import androidx.activity.ComponentActivity
 
-class MainActivity : ComponentActivity() {
+class MainActivity : Activity() {
     private lateinit var web: WebView
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,12 +30,11 @@ class MainActivity : ComponentActivity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val scheme = request.url.scheme ?: return true
-                return scheme != "https" && scheme != "http" && scheme != "file"
+                return scheme != "https" && scheme != "http"
             }
         }
         setContentView(web)
-        if (savedInstanceState == null) web.loadUrl("https://afe-ci-independant-2gjo-37trpr6vk-eddiecoulibaly1-dotcom.vercel.app/coo")
-        else web.restoreState(savedInstanceState)
+        if (savedInstanceState == null) web.loadUrl("https://afe-ci-independant-2gjo-37trpr6vk-eddiecoulibaly1-dotcom.vercel.app/coo") else web.restoreState(savedInstanceState)
     }
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); web.saveState(outState) }
     @Deprecated("Deprecated in Android API")
