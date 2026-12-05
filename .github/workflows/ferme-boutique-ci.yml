@@ -1,0 +1,32 @@
+name: AFE-CI Ferme & Boutique CI
+
+on:
+  push:
+    branches: [main, "feat/ferme-hatch-date-age"]
+    paths:
+      - "index.html"
+      - "tests/lot-age.test.mjs"
+      - "docs/FERME-AGE-LOTS.md"
+      - ".github/workflows/ferme-boutique-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "tests/lot-age.test.mjs"
+      - "docs/FERME-AGE-LOTS.md"
+      - ".github/workflows/ferme-boutique-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lot age and legacy data checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run lot age and migration tests
+        run: node --test tests/lot-age.test.mjs
