@@ -17,3 +17,15 @@ test('handles leap day and year boundary', () => { assert.equal(api.lotAge({hatc
 test('refreshes lot age display when the page becomes visible again', () => { assert.match(html, /addEventListener\('visibilitychange',[\s\S]*?ageDay=today\(\);render\(\)/); });
 
 test('keeps the Preview prototype offline from the production Supabase catalog', () => { assert.doesNotMatch(html, /cyelvzywwqymxnziupxk\.supabase\.co|createClient\(|supa\.from\(/); assert.match(html, /catalogue distant est désactivé sur cette version de test/); });
+
+
+test('rejects invalid mortality counts before changing the lot headcount', () => {
+  const start = html.indexOf('function addHealth()');
+  const end = html.indexOf('function addFinance()', start);
+  assert.ok(start >= 0 && end > start, 'health entry handler must exist');
+  const handler = html.slice(start, end);
+  assert.match(handler, /Number\.isSafeInteger\(count\)&&count>0/);
+  assert.match(handler, /v\.type==='Mortalité'&&\(!l\|\|count>Number\(l\.current\)\)/);
+  assert.match(handler, /if\(v\.type==='Mortalité'\)l\.current=Number\(l\.current\)-count/);
+  assert.doesNotMatch(handler, /Math\.max\(0,l\.current-/);
+});
