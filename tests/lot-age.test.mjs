@@ -37,4 +37,5 @@ test('migration is additive and leaves arrival date distinct from hatch date', (
   assert.match(html,/hatchDate:typeof l\.hatchDate==='string'\?l\.hatchDate:''/);
   assert.match(html,/Date de mise en lot \/ achat/);
   assert.match(html,/Date réelle d’éclosion/);
+  assert.match(html,/db=migrateData\\(x\\)/,'imports must pass through the additive migration');
 });
