@@ -24,7 +24,7 @@ test('rejects invalid mortality counts before changing the lot headcount', () =>
   const end = html.indexOf('function addFinance()', start);
   assert.ok(start >= 0 && end > start, 'health entry handler must exist');
   const handler = html.slice(start, end);
-  assert.match(handler, /Number\.isSafeInteger\(count\)&&count>0/);
+  assert.match(handler, /Number\\.isSafeInteger\\(count\\)\\|\\|count<=0/);
   assert.match(handler, /v\.type==='Mortalité'&&\(!l\|\|count>Number\(l\.current\)\)/);
   assert.match(handler, /if\(v\.type==='Mortalité'\)l\.current=Number\(l\.current\)-count/);
   assert.doesNotMatch(handler, /Math\.max\(0,l\.current-/);
