@@ -85,6 +85,31 @@ test("partial retrieval downgrades missing-record confidence and is surfaced in 
 });
 
 
+test("distinguishes a persisted planned mission with a mismatched run link from a missing mission", () => {
+  const mislinkedMission = { ...mission, input_context: { cooRunId: "another-run" } };
+  const report = buildCooRunReconciliation({ runs: [run], missions: [mislinkedMission], tasks: [], events: [] });
+  assert.ok(report.findings.some(f => f.code === "RUN_PLANNED_MISSION_LINK_MISMATCH"));
+  assert.ok(!report.findings.some(f => f.code === "RUN_PLANNED_MISSION_NOT_FOUND"));
+});
+
+test("detects persisted run-linked missions absent from the dispatch plan", () => {
+  const extraMission = { ...mission, id: "mission-extra", input_context: { cooRunId: "run-1" } };
+  const report = buildCooRunReconciliation({ runs: [run], missions: [extraMission], tasks: [], events: [] });
+  assert.ok(report.findings.some(f => f.code === "RUN_UNPLANNED_MISSION_LINKED"));
+});
+
+test("detects explicit invalid dispatch task counts", () => {
+  const invalidRun = { ...run, plan: { dispatched: [{ missionId: "mission-1", taskCount: 0 }] } };
+  const report = buildCooRunReconciliation({ runs: [invalidRun], missions: [mission], tasks: [], events: [] });
+  assert.ok(report.findings.some(f => f.code === "RUN_DISPATCH_INVALID_TASK_COUNT"));
+});
+
+test("detects dispatch count divergence from the mission task payload", () => {
+  const payloadMission = { ...mission, input_context: { cooRunId: "run-1", cooTasks: [{ id: "a" }, { id: "b" }] } };
+  const report = buildCooRunReconciliation({ runs: [run], missions: [payloadMission], tasks: [task], events });
+  assert.ok(report.findings.some(f => f.code === "MISSION_PLAN_TASK_COUNT_MISMATCH"));
+});
+
 test("detects duplicate dispatch mission references and extra task evidence IDs", () => {
   const duplicateRun = { ...run, plan: { dispatched: [{ missionId: "mission-1", taskCount: 1 }, { missionId: "mission-1", taskCount: 1 }] } };
   const missionWithExtraEvidence = { ...mission, result: { task_results: [...mission.result.task_results, { taskId: "unexpected-task", status: "done", progressPercent: 100, deliverable: "Une preuve non reliée à une tâche persistée." }] } };
