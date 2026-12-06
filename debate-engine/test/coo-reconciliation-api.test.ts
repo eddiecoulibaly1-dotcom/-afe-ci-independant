@@ -29,7 +29,21 @@ test("GET reconciliation returns workspace-scoped findings and does not mutate",
   const run = { id: "run-api", status: "dispatched", missions_created: 1, created_at: new Date().toISOString(), plan: { dispatched: [{ missionId: "mission-api", taskCount: 1 }] } };
   const mission = { id: "mission-api", status: "completed", created_at: new Date().toISOString(), input_context: { cooRunId: "run-api" }, result: { task_results: [{ taskId: "task-api", status: "done", progressPercent: 100, deliverable: "Livrable concret, long et suffisamment vérifiable." }] } };
   const task = { id: "task-api", mission_id: "mission-api", status: "done", progress_percent: 100 };
-  const events = [{ id: "event-submit", mission_id: "mission-api", event_type: "mission.deliverables.submitted" }, { id: "event-review", mission_id: "mission-api", event_type: "mission.evidence.reviewed" }];
+  const events = [
+    { id: "event-submit", mission_id: "mission-api", event_type: "mission.deliverables.submitted", payload: {
+      summary: "Synthèse de mission substantielle et vérifiable.",
+      analysis: "Analyse détaillée des constats et recommandations de la mission API.",
+      deliverables: ["Livrable API concret et vérifiable pour la mission."],
+      taskDeliverables: [{ taskId: "task-api", status: "done", deliverable: "Preuve concrète et vérifiable du travail API.", summary: "Tâche API accomplie." }],
+      risks: [], assumptions: []
+    } },
+    { id: "event-review", mission_id: "mission-api", event_type: "mission.evidence.reviewed", payload: {
+      reviewerAgentId: "reviewer-api", verdict: "accepted", closureEligible: false, missionId: "mission-api",
+      reviewerType: "deterministic_independent_evidence_gate", semanticReviewerType: "independent_ai_semantic_reviewer",
+      deterministicGate: { reviewerAgentId: "system:independent-evidence-gate", verdict: "accepted" },
+      semanticReview: { reviewerId: "reviewer-api" }
+    } }
+  ];
   const queries: string[] = [];
   globalThis.fetch = async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
