@@ -47,3 +47,10 @@ test('schema migration is additive and preserves existing lot fields', () => {
   assert.match(html, /Number\(x\.schemaVersion\)\|\|0\)<3/);
   assert.match(html, /schemaVersion=3/);
 });
+
+test('local app bootstrap does not require the Supabase CDN SDK', () => {
+  assert.match(html, /const supa=window\\.supabase\\?\\.createClient\\?/);
+  assert.match(html, /async function connectCloud\\(\\)\\{if\\(!supa\\)\\{/);
+  assert.match(html, /Mode local hors ligne/);
+  assert.match(html, /render\\(\\);document\\.getElementById\\('cDate'\\)/);
+});
