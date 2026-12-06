@@ -29,3 +29,26 @@ test('rejects invalid mortality counts before changing the lot headcount', () =>
   assert.match(handler, /if\(v\.type==='Mortalité'\)l\.current=Number\(l\.current\)-count/);
   assert.doesNotMatch(handler, /Math\.max\(0,l\.current-/);
 });
+
+
+test('egg collection dialog requires a positive whole count and a valid non-future local date', () => {
+  const start = html.indexOf('function addEgg()');
+  const end = html.indexOf('function renderEggs()', start);
+  assert.ok(start >= 0 && end > start, 'egg dialog handler must exist');
+  const handler = html.slice(start, end);
+  assert.match(handler, /Number\.isSafeInteger\(qty\)\|\|qty<=0/);
+  assert.match(handler, /!parseLocalDate\(v\.date\)\|\|v\.date>today\(\)/);
+  assert.match(handler, /qty:qty/);
+  assert.doesNotMatch(handler, /if\(\+v\.qty<0\)/);
+});
+
+test('egg collection form applies the same quantity and date invariants', () => {
+  const start = html.indexOf("document.getElementById('eggForm').onsubmit");
+  const end = html.indexOf('function exportData()', start);
+  assert.ok(start >= 0 && end > start, 'egg form handler must exist');
+  const handler = html.slice(start, end);
+  assert.match(handler, /Number\.isSafeInteger\(qty\)\|\|qty<=0/);
+  assert.match(handler, /!parseLocalDate\(date\)\|\|date>today\(\)/);
+  assert.match(handler, /min="1"/);
+  assert.match(handler, /qty:qty/);
+});
