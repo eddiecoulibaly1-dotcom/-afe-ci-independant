@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - main
+      - "ferme/**"
+      - "test/ferme-**"
+      - "fix/ferme-**"
     paths:
       - "index.html"
       - "ferme-core.js"
