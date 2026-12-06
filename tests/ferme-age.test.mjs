@@ -37,6 +37,11 @@ test('calendar-day age remains stable across local DST transitions', () => {
   assert.equal(age.days, 2);
 });
 
+test('egg seven-day window uses local calendar date instead of UTC conversion', () => {
+  assert.match(html, /d\\.setDate\\(d\\.getDate\\(\\)-6\\);let from=localDateKey\\(d\\)/);
+  assert.doesNotMatch(html, /d\\.setDate\\(d\\.getDate\\(\\)-6\\);let from=d\\.toISOString\\(\\)\\.slice\\(0,10\\)/);
+});
+
 test('schema migration is additive and preserves existing lot fields', () => {
   assert.match(html, /y\.lots=\(y\.lots\|\|\[\]\)\.map\(l=>\(\{\.\.\.l,hatchDate:typeof l\.hatchDate==='string'\?l\.hatchDate:''\}\)\)/);
   assert.match(html, /Number\(x\.schemaVersion\)\|\|0\)<3/);
