@@ -52,3 +52,30 @@ test('egg collection form applies the same quantity and date invariants', () => 
   assert.match(html, /id="eQty" type="number" min="1" step="1" required/);
   assert.match(handler, /qty:qty/);
 });
+
+
+test('normalizes legacy and imported backups additively to schema v3', () => {
+  const start = html.indexOf('function normalizeFarmData');
+  const end = html.indexOf('function load()', start);
+  assert.ok(start >= 0 && end > start, 'shared backup normalizer must exist');
+  const base = { products: [{ id: 'p1' }], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] };
+  const normalize = vm.runInNewContext('const base=' + JSON.stringify(base) + ';' + html.slice(start, end) + ';normalizeFarmData');
+  const legacy = { products: [{ id: 'p2' }], lots: [{ id: 'l1', date: '2026-01-01', age: 20 }], customField: 'preserved' };
+  const migrated = normalize(legacy);
+  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.customField, 'preserved');
+  assert.equal(migrated.lots[0].date, '2026-01-01');
+  assert.equal(migrated.lots[0].hatchDate, '');
+  assert.deepEqual(Array.from(migrated.products, p => p.id), ['p2']);
+  assert.ok(Array.isArray(migrated.eggs));
+  const malformed = normalize({ products: {}, orders: null, lots: 'bad' });
+  assert.ok(Array.isArray(malformed.products));
+  assert.ok(Array.isArray(malformed.orders));
+  assert.ok(Array.isArray(malformed.lots));
+});
+
+test('uses the same versioned normalizer for local load and JSON import', () => {
+  assert.match(html, /function load\(\)\{[\s\S]*?normalizeFarmData\(raw\)/);
+  assert.match(html, /db=normalizeFarmData\(x\);save\(\);alert\('Sauvegarde importée\.'\)/);
+  assert.match(html, /y\.schemaVersion=3/);
+});
