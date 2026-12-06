@@ -49,6 +49,6 @@ test('egg collection form applies the same quantity and date invariants', () => 
   const handler = html.slice(start, end);
   assert.match(handler, /Number\.isSafeInteger\(qty\)\|\|qty<=0/);
   assert.match(handler, /!parseLocalDate\(date\)\|\|date>today\(\)/);
-  assert.match(handler, /min="1"/);
+  assert.match(html, /id="eQty" type="number" min="1" step="1" required/);
   assert.match(handler, /qty:qty/);
 });
