@@ -59,7 +59,7 @@ test('normalizes legacy and imported backups additively to schema v3', () => {
   const end = html.indexOf('function load()', start);
   assert.ok(start >= 0 && end > start, 'shared backup normalizer must exist');
   const base = { products: [{ id: 'p1' }], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] };
-  const normalize = vm.runInNewContext('const base=' + JSON.stringify(base) + ';' + html.slice(start, end) + ';normalizeFarmData');
+  const normalize = vm.runInNewContext('const base=' + JSON.stringify(base) + ';' + html.slice(start, end) + ';normalizeFarmData', { structuredClone: value => JSON.parse(JSON.stringify(value)) });
   const legacy = { products: [{ id: 'p2' }], lots: [{ id: 'l1', date: '2026-01-01', age: 20 }], customField: 'preserved' };
   const migrated = normalize(legacy);
   assert.equal(migrated.schemaVersion, 3);
