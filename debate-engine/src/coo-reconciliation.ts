@@ -1,3 +1,5 @@
+import { buildCooAttemptIntegrityReport } from "./coo-attempt-integrity.js";
+
 export type CooReconciliationSeverity = "critical" | "high" | "medium" | "low";
 
 export type CooReconciliationFinding = {
@@ -204,6 +206,15 @@ export function buildCooRunReconciliation(input: {
       const expectedTasks = dispatchByMission.get(mission.id) ?? (Array.isArray(mission.input_context?.cooTasks) ? (mission.input_context!.cooTasks as unknown[]).length : null);
       const missionEvents = eventsByMission.get(mission.id) ?? [];
       const hasEvent = (type: string) => missionEvents.some(e => e.event_type === type);
+      const attemptIntegrity = buildCooAttemptIntegrityReport({
+        events: missionEvents,
+        expectedMissionId: mission.id,
+        expectedRunId: typeof mission.input_context?.cooRunId === "string" ? mission.input_context.cooRunId : undefined,
+        coverage: { eventsTruncated: Boolean(coverage.eventsTruncated) }
+      });
+      for (const finding of attemptIntegrity.findings) {
+        add({ ...finding, runId: typeof mission.input_context?.cooRunId === "string" ? mission.input_context.cooRunId : undefined });
+      }
       const resultTasks = Array.isArray(mission.result?.task_results) ? mission.result!.task_results! : [];
       const evidenceByTaskId = new Map<string, typeof resultTasks[number]>();
       let duplicateEvidence = false;
