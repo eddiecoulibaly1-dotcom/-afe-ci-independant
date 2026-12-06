@@ -86,7 +86,7 @@
       return { status: "future_date", date: null, quantity: null };
     }
     const count = Number(quantity);
-    if ((typeof quantity === "string" && quantity.trim() === "") || !Number.isSafeInteger(count) || count < 0) {
+    if ((typeof quantity === "string" && quantity.trim() === "") || !Number.isSafeInteger(count) || count <= 0) {
       return { status: "invalid_quantity", date: null, quantity: null };
     }
     return { status: "valid", date, quantity: count };
