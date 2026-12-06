@@ -91,7 +91,7 @@ test("egg collection validation rejects invalid, future and fractional entries",
   assert.deepEqual(core.validateEggCollection("2026-12-02", 6, "2026-12-02"), {
     status: "valid", date: "2026-12-02", quantity: 6
   });
-  assert.equal(core.validateEggCollection("2026-12-02", 0, "2026-12-02").status, "valid");
+  assert.equal(core.validateEggCollection("2026-12-02", 0, "2026-12-02").status, "invalid_quantity");
   assert.equal(core.validateEggCollection("2026-02-30", 1, "2026-12-02").status, "invalid_date");
   assert.equal(core.validateEggCollection("2026-12-03", 1, "2026-12-02").status, "future_date");
   assert.equal(core.validateEggCollection("2026-12-02", 1.5, "2026-12-02").status, "invalid_quantity");
