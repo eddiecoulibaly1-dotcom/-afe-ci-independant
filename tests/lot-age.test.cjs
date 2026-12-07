@@ -18,3 +18,8 @@ test('both egg entry points reject zero, fractional and future-dated collections
   assert.match(html, /!Number\.isSafeInteger\(\+v\.qty\)\|\|\+v\.qty<1\|\|!parseLocalDate\(v\.date\)\|\|v\.date>today\(\)/);
   assert.match(html, /!Number\.isSafeInteger\(qty\)\|\|qty<1\|\|!parseLocalDate\(date\)\|\|date>today\(\)/);
 });
+
+test('both egg forms expose a minimum quantity of one', () => {
+  assert.match(html, /id="eQty" type="number" min="1" step="1" required/);
+  assert.match(html, /inp\\('qty','Nombre d’œufs','number','1','min="1" step="1" required'\\)/);
+});
