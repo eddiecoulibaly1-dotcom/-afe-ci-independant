@@ -21,5 +21,5 @@ test('both egg entry points reject zero, fractional and future-dated collections
 
 test('both egg forms expose a minimum quantity of one', () => {
   assert.match(html, /id="eQty" type="number" min="1" step="1" required/);
-  assert.match(html, /inp\\('qty','Nombre d’œufs','number','1','min="1" step="1" required'\\)/);
+  assert.match(html, /inp\('qty','Nombre d’œufs','number','1','min="1" step="1" required'\)/);
 });
