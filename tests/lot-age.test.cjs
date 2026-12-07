@@ -13,3 +13,8 @@ test('calculates exact days and weeks plus remainder', () => { const r=api.lotAg
 test('does not infer hatch date from arrival or legacy age', () => { assert.equal(api.lotAge({date:'2026-11-01',age:30},new Date(2026,11,4)).label,'Non renseigné'); });
 test('flags future hatch dates', () => { assert.equal(api.lotAge({hatchDate:'2026-12-05'},new Date(2026,11,4)).label,'Date future à corriger'); });
 test('handles leap day and year boundary', () => { assert.equal(api.lotAge({hatchDate:'2024-02-29'},new Date(2024,2,1)).days,1); assert.equal(api.lotAge({hatchDate:'2025-12-31'},new Date(2026,0,1)).days,1); });
+
+test('both egg entry points reject zero, fractional and future-dated collections', () => {
+  assert.match(html, /!Number\.isSafeInteger\(\+v\.qty\)\|\|\+v\.qty<1\|\|!parseLocalDate\(v\.date\)\|\|v\.date>today\(\)/);
+  assert.match(html, /!Number\.isSafeInteger\(qty\)\|\|qty<1\|\|!parseLocalDate\(date\)\|\|date>today\(\)/);
+});
