@@ -79,3 +79,8 @@ test('uses the same versioned normalizer for local load and JSON import', () => 
   assert.match(html, /db=normalizeFarmData\(x\);save\(\);alert\('Sauvegarde importée\.'\)/);
   assert.match(html, /y\.schemaVersion=3/);
 });
+
+
+test('persists schema version 3 after every local save', () => {
+  assert.match(html, /function save\\(\\)\\{db\\.schemaVersion=3;localStorage\\.setItem\\(KEY,JSON\\.stringify\\(db\\)\\);render\\(\\)\\}/);
+});
