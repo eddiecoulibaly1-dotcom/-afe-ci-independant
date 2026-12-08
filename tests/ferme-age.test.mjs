@@ -54,3 +54,8 @@ test('local app bootstrap does not require the Supabase CDN SDK', () => {
   assert.ok(html.includes('Mode local hors ligne'));
   assert.ok(html.includes('render();document.getElementById(\'cDate\')'));
 });
+
+test('legacy backup import adds an empty hatchDate without replacing arrival or other lot fields', () => {
+  assert.match(html, /schemaVersion:3,lots:\(Array\.isArray\(x\.lots\)\?x\.lots:\[\]\)\.map\(l=>\(\{\.\.\.l,hatchDate:typeof l\.hatchDate==='string'\?l\.hatchDate:''\}\)\)/);
+  assert.match(html, /db=\{\.\.\.structuredClone\(base\),\.\.\.x,schemaVersion:3/);
+});
