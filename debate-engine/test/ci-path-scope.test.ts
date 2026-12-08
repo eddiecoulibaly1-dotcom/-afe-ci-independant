@@ -32,12 +32,14 @@ for (const [name, start, end] of [
 ] as const) {
   test(`Debate Engine ${name} trigger excludes COO-only paths`, () => {
     const trigger = section(start, end);
-    assert.match(trigger, /"debate-engine\\/\\*\\*"/);
-    assert.match(trigger, /"\\.github\\/workflows\\/debate-engine-ci\\.yml"/);
-    for (const path of excludedPaths) assert.ok(trigger.includes(`"!${path}"`), `missing exclusion for ${path}`);
+    assert.ok(trigger.includes('"debate-engine/**"'), "Debate Engine path scope must be present");
+    assert.ok(trigger.includes('".github/workflows/debate-engine-ci.yml"'), "workflow self-trigger must be present");
+    for (const path of excludedPaths) {
+      assert.ok(trigger.includes(`"!${path}"`), `missing exclusion for ${path}`);
+    }
   });
 }
 
 test("manual Debate Engine workflow dispatch remains available", () => {
-  assert.match(workflow, /workflow_dispatch:/);
+  assert.ok(workflow.includes("workflow_dispatch:"), "manual dispatch must remain enabled");
 });
