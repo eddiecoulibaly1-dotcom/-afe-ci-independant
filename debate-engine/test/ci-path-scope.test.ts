@@ -23,14 +23,24 @@ const excludedPaths = [
   "debate-engine/test/coo-*.test.ts",
   "debate-engine/test/mission-coordination.test.ts",
   "debate-engine/docs/COO_*.md",
-  "debate-engine/supabase/migrations/*coo*"
+  "debate-engine/supabase/migrations/*coo*",
+  "debate-engine/src/coo-*.tsx",
+  "debate-engine/src/autonomous-organization.ts",
+  "debate-engine/src/organizational-maturity.ts",
+  "debate-engine/src/strategic-governance.ts",
+  "debate-engine/test/autonomous-agent-*.test.ts",
+  "debate-engine/test/autonomous-mission-*.test.ts",
+  "debate-engine/docs/AFE_CI_COO_*.md",
+  "debate-engine/docs/AFE_CI_AUTONOMOUS_ORGANIZATION_*.md",
+  "debate-engine/supabase/migrations/*_coo_*.sql",
+  "debate-engine/supabase/migrations/*autonomous_agents*.sql"
 ];
 
 for (const [name, start, end] of [
   ["push", "  push:", "  pull_request:"],
   ["pull_request", "  pull_request:", "  workflow_dispatch:"]
 ] as const) {
-  test(`Debate Engine ${name} trigger excludes COO-only paths`, () => {
+  test(`Debate Engine ${name} trigger has the complete isolated path scope`, () => {
     const trigger = section(start, end);
     assert.ok(trigger.includes('"debate-engine/**"'), "Debate Engine path scope must be present");
     assert.ok(trigger.includes('".github/workflows/debate-engine-ci.yml"'), "workflow self-trigger must be present");
