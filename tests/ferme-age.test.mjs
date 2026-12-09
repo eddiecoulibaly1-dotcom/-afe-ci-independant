@@ -31,13 +31,13 @@ test('age is calculated only from real hatchDate in days and weeks plus remainde
   assert.equal(age.days, 7);
   assert.equal(age.weeks, 1);
   assert.equal(age.remainder, 0);
-  assert.match(age.label, /7 j · 1 sem\\. \\+ 0 j/);
+  assert.ok(age.label.includes('7 j · 1 sem. + 0 j'));
 });
 
 test('missing, invalid and future hatch dates do not fall back to arrival or historical age', () => {
   assert.equal(lotAge({ hatchDate: '', date: '2026-01-01', age: 30 }, new Date(2026, 11, 5)).days, null);
-  assert.match(lotAge({ hatchDate: '2026-12-06', date: '2026-01-01' }, new Date(2026, 11, 5)).label, /future/);
-  assert.match(lotAge({ hatchDate: 'bad' }, new Date(2026, 11, 5)).label, /invalide/);
+  assert.ok(lotAge({ hatchDate: '2026-12-06', date: '2026-01-01' }, new Date(2026, 11, 5)).label.includes('future'));
+  assert.ok(lotAge({ hatchDate: 'bad' }, new Date(2026, 11, 5)).label.includes('invalide'));
 });
 
 test('calendar-day age remains stable across leap days and DST transitions', () => {
@@ -72,15 +72,16 @@ test('schema normalizer repairs malformed collections without discarding valid d
 });
 
 test('local storage load and JSON import both use the same versioned normalizer', () => {
-  assert.match(html, /function load\\(\\)\\{try\\{const raw=JSON\\.parse\\(localStorage\\.getItem\\(KEY\\)\\);[\\s\\S]*?normalizeFarmData\\(raw\\)/);
-  assert.match(html, /db=normalizeFarmData\\(x\\);save\\(\\);alert\\('Sauvegarde importée\\.'\\)/);
-  assert.match(html, /function save\\(\\)\\{db\\.schemaVersion=3/);
+  assert.ok(html.includes('const raw=JSON.parse(localStorage.getItem(KEY));'));
+  assert.ok(html.includes('const y=normalizeFarmData(raw);'));
+  assert.ok(html.includes('db=normalizeFarmData(x);save();alert(\'Sauvegarde importée.\')'));
+  assert.ok(html.includes('function save(){db.schemaVersion=3;'));
 });
 
 test('lot age refreshes on local date change and when the app regains visibility or focus', () => {
-  assert.match(html, /refreshAgeAtMidnight\\(\\)/);
-  assert.match(html, /addEventListener\\('visibilitychange'/);
-  assert.match(html, /addEventListener\\('focus'/);
+  assert.ok(html.includes('refreshAgeAtMidnight()'));
+  assert.ok(html.includes("addEventListener('visibilitychange'"));
+  assert.ok(html.includes("addEventListener('focus'"));
 });
 
 test('mortality rejects over-counts without mutating the lot', () => {
@@ -119,6 +120,6 @@ test('real health form requires a selected lot and validates before recording mo
   const record = handler.indexOf('db.health.unshift');
   assert.ok(guard >= 0, 'mortality handler must reject missing lot and invalid count');
   assert.ok(record > guard, 'health event must be recorded only after mortality validation');
-  assert.match(handler, /min="1" step="1" required/);
-  assert.match(handler, /return false\\}db\\.health\\.unshift/);
+  assert.ok(handler.includes('min="1" step="1" required'));
+  assert.ok(handler.includes('return false}db.health.unshift'));
 });
