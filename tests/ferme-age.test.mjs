@@ -9,7 +9,7 @@ const helperEnd = html.indexOf('function go(', helperStart);
 assert.ok(helperStart >= 0 && helperEnd > helperStart, 'date and mortality helpers must exist');
 const helperContext = {};
 vm.runInNewContext(html.slice(helperStart, helperEnd), helperContext);
-const { parseLocalDate, lotAge, applyMortality } = helperContext;
+const { parseLocalDate, lotAge, applyMortality, applyFeedConsumption } = helperContext;
 
 const normalizerStart = html.indexOf('function normalizeFarmData(');
 const normalizerEnd = html.indexOf('function load()', normalizerStart);
@@ -122,4 +122,43 @@ test('real health form requires a selected lot and validates before recording mo
   assert.ok(record > guard, 'health event must be recorded only after mortality validation');
   assert.ok(handler.includes('min="1" step="1" required'));
   assert.ok(handler.includes('return false}db.health.unshift'));
+});
+
+test('feed consumption subtracts a valid quantity once and rounds remaining stock to kg cents', () => {
+  const feed = { qty: 3.25 };
+  assert.equal(applyFeedConsumption(feed, '1.2'), true);
+  assert.equal(feed.qty, 2.05);
+});
+
+test('feed consumption rejects NaN, infinity, zero, negative and over-stock without mutation', () => {
+  for (const quantity of ['abc', NaN, Infinity, 0, -0.1, 2.01]) {
+    const feed = { qty: 2 };
+    assert.equal(applyFeedConsumption(feed, quantity), false);
+    assert.equal(feed.qty, 2);
+  }
+});
+
+test('feed consumption rejects corrupt stock balances without mutation', () => {
+  for (const qty of [-1, NaN, Infinity]) {
+    const feed = { qty };
+    assert.equal(applyFeedConsumption(feed, 1), false);
+    assert.ok(Object.is(feed.qty, qty));
+  }
+});
+
+test('consumption form validates stock before writing the consumption journal', () => {
+  const start = html.indexOf("document.getElementById('consume').onsubmit");
+  const end = html.indexOf("document.getElementById('eggForm').onsubmit", start);
+  const handler = html.slice(start, end);
+  assert.ok(handler.indexOf('applyFeedConsumption(f,q)') >= 0);
+  assert.ok(handler.indexOf('applyFeedConsumption(f,q)') < handler.indexOf('db.consumptions.unshift'));
+});
+
+test('egg collection accepts only safe non-negative integer quantities', () => {
+  const start = html.indexOf('function addEgg()');
+  const end = html.indexOf('function renderEggs()', start);
+  const handler = html.slice(start, end);
+  assert.ok(handler.includes('Number.isSafeInteger(eggQty)'));
+  assert.ok(handler.includes('eggQty<0'));
+  assert.ok(handler.indexOf('Number.isSafeInteger(eggQty)') < handler.indexOf('db.eggs.unshift'));
 });
