@@ -7,7 +7,9 @@ on:
       - 'docs/ferme-age.md'
       - '.github/workflows/ferme-boutique-ci.yml'
   push:
-    branches: ['feat/ferme-age-midnight-xss-v2-20261205']
+    branches:
+      - 'feat/ferme-age-midnight-xss-v2-20261205'
+      - 'fix/ferme-hatch-age-migration-mortality-final-20261209'
     paths:
       - 'index.html'
       - 'tests/**'
