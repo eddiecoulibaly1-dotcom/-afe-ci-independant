@@ -162,3 +162,43 @@ test('egg collection accepts only safe non-negative integer quantities', () => {
   assert.ok(handler.includes('eggQty<0'));
   assert.ok(handler.indexOf('Number.isSafeInteger(eggQty)') < handler.indexOf('db.eggs.unshift'));
 });
+
+test('shared egg quantity validator rejects decimals, unsafe integers and non-numeric input', () => {
+  const start = html.indexOf('function isValidEggQuantity(');
+  const end = html.indexOf('function isValidLotInitial(', start);
+  const ctx = {};
+  vm.runInNewContext(html.slice(start, end) + ';this.isValidEggQuantity=isValidEggQuantity;', ctx);
+  for (const value of ['abc', '1.5', '-1', String(Number.MAX_SAFE_INTEGER + 1), '']) {
+    assert.equal(ctx.isValidEggQuantity(value), false);
+  }
+  assert.equal(ctx.isValidEggQuantity('0'), true);
+  assert.equal(ctx.isValidEggQuantity('12'), true);
+});
+
+test('lot creation requires a positive safe integer headcount and non-negative integer legacy age', () => {
+  const start = html.indexOf('function isValidLotInitial(');
+  const end = html.indexOf('function go(', start);
+  const ctx = {};
+  vm.runInNewContext(html.slice(start, end) + ';this.isValidLotInitial=isValidLotInitial;', ctx);
+  for (const value of ['0', '-1', '1.5', 'abc', String(Number.MAX_SAFE_INTEGER + 1)]) {
+    assert.equal(ctx.isValidLotInitial(value), false);
+  }
+  assert.equal(ctx.isValidLotInitial('1'), true);
+  const handlerStart = html.indexOf('function addLot()');
+  const handlerEnd = html.indexOf('function addFeed()', handlerStart);
+  const handler = html.slice(handlerStart, handlerEnd);
+  assert.ok(handler.includes('isValidLotInitial(v.initial)'));
+  assert.ok(handler.includes('Number.isSafeInteger(Number(v.age))'));
+});
+
+test('both egg collection paths validate quantity before writing records', () => {
+  const modalStart = html.indexOf('function addEgg()');
+  const modalEnd = html.indexOf('function renderEggs()', modalStart);
+  const modal = html.slice(modalStart, modalEnd);
+  const formStart = html.indexOf("document.getElementById('eggForm').onsubmit");
+  const formEnd = html.indexOf('function exportData()', formStart);
+  const form = html.slice(formStart, formEnd);
+  assert.ok(modal.includes('isValidEggQuantity(eggQty)'));
+  assert.ok(form.includes('isValidEggQuantity(qty)'));
+  assert.ok(form.indexOf('isValidEggQuantity(qty)') < form.indexOf('db.eggs.unshift'));
+});
