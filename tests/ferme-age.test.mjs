@@ -9,7 +9,7 @@ const end = html.indexOf('function go(', start);
 assert.ok(start >= 0 && end > start, 'age helpers must remain available in the app');
 const sandbox = {};
 vm.runInNewContext(html.slice(start, end), sandbox);
-const { parseLocalDate, lotAge } = sandbox;
+const { parseLocalDate, lotAge, applyMortality } = sandbox;
 
 test('strict local calendar dates reject impossible and malformed dates', () => {
   assert.equal(parseLocalDate('2026-02-29'), null);
@@ -58,4 +58,33 @@ test('local app bootstrap does not require the Supabase CDN SDK', () => {
 test('legacy backup import adds an empty hatchDate without replacing arrival or other lot fields', () => {
   assert.match(html, /schemaVersion:3,lots:\(Array\.isArray\(x\.lots\)\?x\.lots:\[\]\)\.map\(l=>\(\{\.\.\.l,hatchDate:typeof l\.hatchDate==='string'\?l\.hatchDate:''\}\)\)/);
   assert.match(html, /db=\{\.\.\.structuredClone\(base\),\.\.\.x,schemaVersion:3/);
+});
+
+
+test('mortality invariant rejects counts above available headcount without mutating the lot', () => {
+  const lot = { current: 5 };
+  assert.equal(applyMortality(lot, 6), false);
+  assert.equal(lot.current, 5);
+});
+
+test('mortality invariant accepts a valid count and subtracts exactly once', () => {
+  const lot = { current: 5 };
+  assert.equal(applyMortality(lot, 2), true);
+  assert.equal(lot.current, 3);
+});
+
+test('mortality invariant rejects zero, negative, fractional and unsafe counts', () => {
+  for (const count of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, 'abc']) {
+    const lot = { current: 5 };
+    assert.equal(applyMortality(lot, count), false);
+    assert.equal(lot.current, 5);
+  }
+});
+
+test('mortality invariant rejects invalid lot balances', () => {
+  for (const current of [-1, 1.5, NaN, Infinity]) {
+    const lot = { current };
+    assert.equal(applyMortality(lot, 1), false);
+    assert.equal(lot.current, current);
+  }
 });
