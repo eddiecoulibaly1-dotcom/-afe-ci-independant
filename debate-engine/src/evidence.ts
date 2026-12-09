@@ -32,14 +32,28 @@ function impactForClaim(claim: Claim, confidenceValid: boolean): EvidenceImpact 
 }
 
 export function auditClaims(claims: Claim[]): EvidenceAudit {
-  const sourceClaims = Array.isArray(claims) ? claims : [];
+  const sourceClaims: unknown[] = Array.isArray(claims) ? claims : [];
   const claimIdCounts = new Map<string, number>();
-  sourceClaims.forEach(claim => {
-    const id = claim && typeof claim.id === "string" ? claim.id.trim() : "";
+  sourceClaims.forEach(rawClaim => {
+    if (!rawClaim || typeof rawClaim !== "object" || Array.isArray(rawClaim)) return;
+    const candidate = rawClaim as { id?: unknown };
+    const id = typeof candidate.id === "string" ? candidate.id.trim() : "";
     if (id) claimIdCounts.set(id, (claimIdCounts.get(id) ?? 0) + 1);
   });
-  const records: EvidenceRecord[] = sourceClaims.map((claim) => {
-    const rawClaimId: unknown = claim && claim.id;
+  const records: EvidenceRecord[] = sourceClaims.map((rawClaim): EvidenceRecord => {
+    if (!rawClaim || typeof rawClaim !== "object" || Array.isArray(rawClaim)) {
+      return {
+        claimId: "",
+        classification: "fact",
+        status: "unsupported",
+        evidenceRefs: [],
+        rationale: "Affirmation mal formée : un objet avec une identité stable est requis.",
+        confidence: 0,
+        impact: "high"
+      };
+    }
+    const claim = rawClaim as Claim;
+    const rawClaimId: unknown = claim.id;
     const claimId = typeof rawClaimId === "string" ? rawClaimId.trim() : "";
     const invalidIdentity = !claimId || (claimIdCounts.get(claimId) ?? 0) > 1;
     const rawRefs: unknown = claim.evidenceRefs;
