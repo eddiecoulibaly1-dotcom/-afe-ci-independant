@@ -53,6 +53,17 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
       };
     }
     const claim = rawClaim as Claim;
+    if (!["fact", "hypothesis", "opinion"].includes(claim.type) || typeof claim.evidenceRequired !== "boolean") {
+      return {
+        claimId: typeof claim.id === "string" ? claim.id.trim() : "",
+        classification: "fact",
+        status: "unsupported",
+        evidenceRefs: [],
+        rationale: "Affirmation mal formée : type ou règle d’exigence de preuve invalide.",
+        confidence: 0,
+        impact: "high"
+      };
+    }
     const rawClaimId: unknown = claim.id;
     const claimId = typeof rawClaimId === "string" ? rawClaimId.trim() : "";
     const invalidIdentity = !claimId || (claimIdCounts.get(claimId) ?? 0) > 1;
