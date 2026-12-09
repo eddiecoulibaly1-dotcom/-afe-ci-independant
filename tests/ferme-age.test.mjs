@@ -97,5 +97,9 @@ test('real health form invokes the mortality guard before recording the incident
   const record = handler.indexOf('db.health.unshift');
   assert.ok(guard >= 0, 'health form must call applyMortality for a selected lot');
   assert.ok(record > guard, 'incident must only be recorded after the guard passes');
-  assert.match(handler, /if\(fn\(v\)!==false\)box\.remove\(\)/);
+  assert.match(handler, /return false\}db\.health\.unshift/);
+  const askStart = html.indexOf('function ask(');
+  const askEnd = html.indexOf('const inp=', askStart);
+  assert.ok(askStart >= 0 && askEnd > askStart, 'dialog submit handler must exist');
+  assert.match(html.slice(askStart, askEnd), /if\(fn\(v\)!==false\)box\.remove\(\)/);
 });
