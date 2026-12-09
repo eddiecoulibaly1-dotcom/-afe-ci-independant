@@ -1,0 +1,24 @@
+name: AFE-CI Ferme & Boutique CI
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - 'tests/**'
+      - 'docs/ferme-age.md'
+      - '.github/workflows/ferme-boutique-ci.yml'
+  push:
+    branches: ['feat/ferme-age-midnight-xss-v2-20261205']
+    paths:
+      - 'index.html'
+      - 'tests/**'
+      - 'docs/ferme-age.md'
+      - '.github/workflows/ferme-boutique-ci.yml'
+jobs:
+  lot-age-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/lot-age.test.cjs tests/ferme-age.test.mjs
