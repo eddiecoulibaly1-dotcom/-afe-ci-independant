@@ -170,3 +170,28 @@ test("blank and duplicate claim identifiers block evidence audit", () => {
   assert.equal(blankAudit.blocking, true);
   assert.match(blankAudit.nextTests[0], /identifiant/);
 });
+
+
+import { auditClaims } from "../src/evidence.js";
+import type { Claim } from "../src/types.js";
+
+test("malformed claim entries are rejected without crashing the evidence audit", () => {
+  const audit = auditClaims([
+    null as unknown as Claim,
+    "not-an-object" as unknown as Claim,
+    { id: "bad-type", type: "unknown", evidenceRequired: true, confidence: 0.9, evidenceRefs: ["https://example.test"] } as unknown as Claim,
+    { id: "bad-requirement", type: "fact", evidenceRequired: "yes", confidence: 0.9, evidenceRefs: ["https://example.test"] } as unknown as Claim
+  ]);
+  assert.equal(audit.records.length, 4);
+  assert.ok(audit.records.every(record => record.status === "unsupported"));
+  assert.ok(audit.records.every(record => record.impact === "high"));
+  assert.equal(audit.blocking, true);
+  assert.equal(Number.isFinite(audit.confidence), true);
+});
+
+test("non-array claim payloads fail closed to an empty audit", () => {
+  const audit = auditClaims(null as unknown as Claim[]);
+  assert.deepEqual(audit.records, []);
+  assert.equal(audit.blocking, false);
+  assert.equal(audit.confidence, 1);
+});
