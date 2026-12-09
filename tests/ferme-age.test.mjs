@@ -155,12 +155,25 @@ test('consumption form validates stock before writing the consumption journal', 
 });
 
 test('egg collection accepts only safe non-negative integer quantities', () => {
+  const helperStart = html.indexOf('function isValidEggQuantity(');
+  const helperEnd = html.indexOf('function isValidLotInitial(', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helper = html.slice(helperStart, helperEnd);
+  const context = {};
+  vm.runInNewContext(helper + ';this.validate = isValidEggQuantity;', context);
+  for (const value of [0, 1, '12']) assert.equal(context.validate(value), true);
+  for (const value of ['', ' ', -1, '-1', 1.5, '1.5', 'abc', Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(context.validate(value), false);
+  }
   const start = html.indexOf('function addEgg()');
   const end = html.indexOf('function renderEggs()', start);
   const handler = html.slice(start, end);
-  assert.ok(handler.includes('Number.isSafeInteger(eggQty)'));
-  assert.ok(handler.includes('eggQty<0'));
-  assert.ok(handler.indexOf('Number.isSafeInteger(eggQty)') < handler.indexOf('db.eggs.unshift'));
+  assert.ok(handler.includes('isValidEggQuantity('));
+  assert.ok(handler.indexOf('isValidEggQuantity(') < handler.indexOf('db.eggs.unshift'));
+  const quickStart = html.indexOf('function quickEgg(');
+  const quickEnd = html.indexOf('function ', quickStart + 10);
+  const quickHandler = html.slice(quickStart, quickEnd);
+  assert.ok(quickHandler.includes('isValidEggQuantity('));
 });
 
 test('shared egg quantity validator rejects decimals, unsafe integers and non-numeric input', () => {
