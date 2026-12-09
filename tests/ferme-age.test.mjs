@@ -23,7 +23,7 @@ test('age is expressed in days and weeks plus remaining days', () => {
   assert.equal(age.days, 7);
   assert.equal(age.weeks, 1);
   assert.equal(age.remainder, 0);
-  assert.match(age.label, /7 j · 1 sem\\. \\+ 0 j/);
+  assert.match(age.label, /7 j · 1 sem\. \+ 0 j/);
 });
 
 test('future and missing hatch dates never fall back to arrival date', () => {
@@ -38,13 +38,13 @@ test('calendar-day age remains stable across local DST transitions', () => {
 });
 
 test('egg seven-day window uses local calendar date instead of UTC conversion', () => {
-  assert.match(html, /d\\.setDate\\(d\\.getDate\\(\\)-6\\);let from=localDateKey\\(d\\)/);
-  assert.doesNotMatch(html, /d\\.setDate\\(d\\.getDate\\(\\)-6\\);let from=d\\.toISOString\\(\\)\\.slice\\(0,10\\)/);
+  assert.match(html, /d\.setDate\(d\.getDate\(\)-6\);let from=localDateKey\(d\)/);
+  assert.doesNotMatch(html, /d\.setDate\(d\.getDate\(\)-6\);let from=d\.toISOString\(\)\.slice\(0,10\)/);
 });
 
 test('schema migration is additive and preserves existing lot fields', () => {
-  assert.match(html, /y\\.lots=\\(y\\.lots\\|\\|\\[\\]\\)\\.map\\(l=>\\(\\{\\.\\.\\.l,hatchDate:typeof l\\.hatchDate==='string'\\?l\\.hatchDate:''\\}\\)\\)/);
-  assert.match(html, /Number\\(x\\.schemaVersion\\)\\|\\|0\\)<3/);
+  assert.match(html, /y\.lots=\(y\.lots\|\|\[\]\)\.map\(l=>\(\{\.\.\.l,hatchDate:typeof l\.hatchDate==='string'\?l\.hatchDate:''\}\)\)/);
+  assert.match(html, /Number\(x\.schemaVersion\)\|\|0\)<3/);
   assert.match(html, /schemaVersion=3/);
 });
 
@@ -56,8 +56,8 @@ test('local app bootstrap does not require the Supabase CDN SDK', () => {
 });
 
 test('legacy backup import adds an empty hatchDate without replacing arrival or other lot fields', () => {
-  assert.match(html, /schemaVersion:3,lots:\\(Array\\.isArray\\(x\\.lots\\)\\?x\\.lots:\\[\\]\\)\\.map\\(l=>\\(\\{\\.\\.\\.l,hatchDate:typeof l\\.hatchDate==='string'\\?l\\.hatchDate:''\\}\\)\\)/);
-  assert.match(html, /db=\\{\\.\\.\\.structuredClone\\(base\\),\\.\\.\\.x,schemaVersion:3/);
+  assert.match(html, /schemaVersion:3,lots:\(Array\.isArray\(x\.lots\)\?x\.lots:\[\]\)\.map\(l=>\(\{\.\.\.l,hatchDate:typeof l\.hatchDate==='string'\?l\.hatchDate:''\}\)\)/);
+  assert.match(html, /db=\{\.\.\.structuredClone\(base\),\.\.\.x,schemaVersion:3/);
 });
 
 test('mortality invariant rejects counts above available headcount without mutating the lot', () => {
@@ -97,5 +97,5 @@ test('real health form invokes the mortality guard before recording the incident
   const record = handler.indexOf('db.health.unshift');
   assert.ok(guard >= 0, 'health form must call applyMortality for a selected lot');
   assert.ok(record > guard, 'incident must only be recorded after the guard passes');
-  assert.match(handler, /if\\(fn\\(v\\)!==false\\)box\\.remove\\(\\)/);
+  assert.match(handler, /if\(fn\(v\)!==false\)box\.remove\(\)/);
 });
