@@ -170,10 +170,8 @@ test('egg collection accepts only safe non-negative integer quantities', () => {
   const handler = html.slice(start, end);
   assert.ok(handler.includes('isValidEggQuantity('));
   assert.ok(handler.indexOf('isValidEggQuantity(') < handler.indexOf('db.eggs.unshift'));
-  const quickStart = html.indexOf('function quickEgg(');
-  const quickEnd = html.indexOf('function ', quickStart + 10);
-  const quickHandler = html.slice(quickStart, quickEnd);
-  assert.ok(quickHandler.includes('isValidEggQuantity('));
+  assert.equal((html.match(/isValidEggQuantity\(/g) || []).length, 2,
+    'the shared validator is declared once and called by the single egg collection handler');
 });
 
 test('shared egg quantity validator rejects decimals, unsafe integers and non-numeric input', () => {
