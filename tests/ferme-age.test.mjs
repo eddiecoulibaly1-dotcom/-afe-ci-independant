@@ -15,7 +15,8 @@ const normalizerStart = html.indexOf('function normalizeFarmData(');
 const normalizerEnd = html.indexOf('function load()', normalizerStart);
 assert.ok(normalizerStart >= 0 && normalizerEnd > normalizerStart, 'shared migration normalizer must exist');
 const base = { products: [{ id: 'base-product' }], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] };
-const migrationContext = { structuredClone: value => structuredClone(value) };
+let generatedId = 0;
+const migrationContext = { structuredClone: value => structuredClone(value), id: () => `test-generated-${++generatedId}` };
 vm.runInNewContext('const base = ' + JSON.stringify(base) + ';' + html.slice(normalizerStart, normalizerEnd) + ';this.normalizeFarmData = normalizeFarmData;', migrationContext);
 const normalizeFarmData = migrationContext.normalizeFarmData;
 
