@@ -214,3 +214,24 @@ test('both egg collection paths validate quantity before writing records', () =>
   assert.ok(form.includes('isValidEggQuantity(qty)'));
   assert.ok(form.indexOf('isValidEggQuantity(qty)') < form.indexOf('db.eggs.unshift'));
 });
+
+test('HTML escaping covers imported numeric and date values rendered in cards and alerts', () => {
+  const escStart = html.indexOf('function esc(');
+  const escEnd = html.indexOf('function cash(', escStart);
+  assert.ok(escStart >= 0 && escEnd > escStart, 'shared HTML escape helper must exist');
+  const context = {};
+  vm.runInNewContext(html.slice(escStart, escEnd) + ';this.escapeHtml=esc;', context);
+  assert.equal(context.escapeHtml('<img src=x onerror=alert(1)>'),
+    '&lt;img src=x onerror=alert(1)&gt;');
+  for (const safeFragment of [
+    'Stock renseigné : ${esc(p.stock)}',
+    '${esc(o.qty)} unité(s) · ${esc(o.date)}',
+    '${esc(l.current)}/${esc(l.initial)}',
+    '${esc(f.qty)} kg</span>',
+    'Seuil d’alerte : ${esc(f.threshold)} kg',
+    '${esc(c.date)} · ${esc(c.feed)} : ${esc(c.qty)} kg',
+    '${esc(h.count)} animal(aux)',
+    '${esc(h.lot)} · ${esc(h.date)}',
+    '(${esc(f.qty)} kg).'
+  ]) assert.ok(html.includes(safeFragment), 'expected escaped rendering: ' + safeFragment);
+});
