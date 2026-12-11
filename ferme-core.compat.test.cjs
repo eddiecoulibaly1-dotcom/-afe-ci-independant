@@ -1,0 +1,21 @@
+"use strict";
+const assert = require("node:assert/strict");
+const core = require("./ferme-core.js");
+
+const fromLegacy = core.migrateFarmData({schemaVersion:3, lots:[{id:"legacy", hatchDate:"2026-01-01", date:"2026-01-05"}]}, {lots:[]});
+assert.equal(fromLegacy.schemaVersion, 6);
+assert.equal(fromLegacy.lots[0].birthDate, "2026-01-01");
+assert.equal(fromLegacy.lots[0].hatchDate, "2026-01-01");
+assert.equal(fromLegacy.lots[0].date, "2026-01-05");
+const fromCurrent = core.migrateFarmData({schemaVersion:5, lots:[{id:"current", birthDate:"2026-02-01"}]}, {lots:[]});
+assert.equal(fromCurrent.lots[0].birthDate, "2026-02-01");
+assert.equal(fromCurrent.lots[0].hatchDate, "2026-02-01");
+const missing = core.migrateFarmData({schemaVersion:3, lots:[{id:"unknown", date:"2026-01-01"}]}, {lots:[]});
+assert.equal(missing.lots[0].birthDate, "");
+assert.equal(missing.lots[0].hatchDate, "");
+const again = core.migrateFarmData(fromLegacy, {lots:[]});
+assert.deepEqual(again.lots, fromLegacy.lots);
+assert.equal(core.calculateAge("2026-01-01", "2026-01-12").days, 11);
+assert.equal(core.calculateAge("2026-01-13", "2026-01-12").status, "future");
+assert.equal(core.calculateAge("2026-02-30", "2026-03-01").status, "invalid");
+process.stdout.write("Ferme core compatibility tests: PASS\\n");
