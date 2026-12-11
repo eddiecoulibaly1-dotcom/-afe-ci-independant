@@ -4,7 +4,7 @@
   if (root) root.AfeCiFarmCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
-  const SCHEMA_VERSION = 5;
+  const SCHEMA_VERSION = 6;
   const DAY_MS = 86400000;
   const COLLECTIONS = ["products", "orders", "lots", "feeds", "health", "finance", "consumptions", "feedReceipts", "eggs", "customers", "reminders"];
   function parseDateKey(value) {
@@ -120,7 +120,15 @@
     migrated.lots = migrated.lots.map(function (lot) {
       if (!lot || typeof lot !== "object" || Array.isArray(lot)) return lot;
       const next = Object.assign({}, lot);
-      if (typeof next.birthDate !== "string") next.birthDate = "";
+      // Keep both historical field names during the additive migration.
+      // birthDate is the UI's canonical field; hatchDate remains interoperable
+      // with older exports and the previous schema-3 prototype.
+      const birth = typeof next.birthDate === "string" ? next.birthDate : "";
+      const hatch = typeof next.hatchDate === "string" ? next.hatchDate : "";
+      if (!birth && hatch) next.birthDate = hatch;
+      else if (typeof next.birthDate !== "string") next.birthDate = "";
+      if (!hatch && next.birthDate) next.hatchDate = next.birthDate;
+      else if (typeof next.hatchDate !== "string") next.hatchDate = "";
       return next;
     });
     migrated.feeds = migrated.feeds.map(function (feed) {
