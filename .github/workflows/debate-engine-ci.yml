@@ -5,10 +5,17 @@ on:
     branches:
       - main
       - feature/debate-engine-v2-1
+      - fix/debate-ci-path-isolation-20261211
+    paths:
+      - "debate-engine/**"
+      - ".github/workflows/debate-engine-ci.yml"
   pull_request:
     branches:
       - main
       - feature/debate-engine-v2-1
+    paths:
+      - "debate-engine/**"
+      - ".github/workflows/debate-engine-ci.yml"
   workflow_dispatch:
 
 permissions:
