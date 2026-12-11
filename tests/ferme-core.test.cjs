@@ -43,7 +43,7 @@ test("versioned migration preserves legacy data and never guesses hatch date", (
     finance: [{ id: "m1", amount: 1000 }], consumptions: [{ id: "c1", qty: 1 }], eggs: [{ id: "e1", qty: 5 }]
   };
   const migrated = core.migrateFarmData(legacy, { products: [], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] });
-  assert.equal(migrated.schemaVersion, 5);
+  assert.equal(migrated.schemaVersion, 6);
   assert.equal(migrated.lots[0].birthDate, "");
   assert.equal(migrated.lots[0].date, "2026-10-01");
   assert.equal(migrated.lots[0].age, 12);
@@ -63,7 +63,7 @@ test("migration preserves real hatch date and unknown extension fields", () => {
 test("exported schema v5 backup remains backward-compatible with legacy backups", () => {
   const oldBackup = { products: [{ id: "p1" }], orders: [], lots: [{ id: "l1", date: "2026-01-01" }] };
   const exported = core.prepareFarmBackup(oldBackup, "2026-12-02T12:00:00.000Z");
-  assert.equal(exported.schemaVersion, 5);
+  assert.equal(exported.schemaVersion, 6);
   assert.equal(exported.exportedAt, "2026-12-02T12:00:00.000Z");
   const restored = core.migrateFarmData(exported);
   assert.equal(restored.lots[0].birthDate, "");
@@ -78,7 +78,7 @@ test("v2 local data migrates additively to stable product and lot identities", (
     health: [{ id: "h1", lot: "Lot A", type: "Mortalité", customHealthField: true }]
   };
   const migrated = core.migrateFarmData(legacy);
-  assert.equal(migrated.schemaVersion, 5);
+  assert.equal(migrated.schemaVersion, 6);
   assert.equal(migrated.orders[0].productId, "");
   assert.equal(migrated.orders[0].customOrderField, "keep");
   assert.equal(migrated.eggs[0].lotId, "");
@@ -368,7 +368,7 @@ test("schema v5 initializes feed receipt history without discarding existing fee
     feeds: [{ id: "f1", name: "Croissance", qty: 500 }],
     consumptions: [{ id: "c1", feed: "Croissance", qty: 10, date: "2026-12-02" }]
   });
-  assert.equal(migrated.schemaVersion, 5);
+  assert.equal(migrated.schemaVersion, 6);
   assert.deepEqual(migrated.feedReceipts, []);
   assert.equal(migrated.feeds[0].qty, 500);
   assert.equal(migrated.consumptions[0].qty, 10);
@@ -505,7 +505,7 @@ test("health register captures building, poultry type, application, vaccines and
 
 test("schema v5 initializes client contacts and commercial reminders without losing existing data", () => {
   const migrated = core.migrateFarmData({ schemaVersion: 4, orders: [{ id: "o1", customer: "Awa" }], lots: [{ id: "l1", birthDate: "2026-09-01" }] });
-  assert.equal(migrated.schemaVersion, 5);
+  assert.equal(migrated.schemaVersion, 6);
   assert.deepEqual(migrated.customers, []);
   assert.deepEqual(migrated.reminders, []);
   assert.equal(migrated.orders[0].customer, "Awa");
@@ -543,7 +543,7 @@ test("commercial reminders resolve composite select values to stable customer an
 test("dedicated farm Preview is isolated from production Supabase reads", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   assert.match(html, /const isIsolatedPreview=location\.hostname\.startsWith\('afe-ci-ferme-boutique-preview-'\)\|\|new URLSearchParams\(location\.search\)\.get\('afe-ci-preview'\)==='1'/);
-  assert.match(html, /const supa=isIsolatedPreview\?null:window\.supabase\.createClient\(SUPABASE_URL,SUPABASE_KEY\)/);
+  assert.match(html, /const supa=isIsolatedPreview\|\|!window\.supabase\?null:window\.supabase\.createClient\(SUPABASE_URL,SUPABASE_KEY\)/);
   const connectStart = html.indexOf("async function connectCloud()");
   const guardIndex = html.indexOf("if(isIsolatedPreview||!supa)", connectStart);
   const queryIndex = html.indexOf("supa.from('products')", connectStart);
