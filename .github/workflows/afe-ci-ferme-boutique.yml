@@ -6,6 +6,7 @@ on:
     paths:
       - "index.html"
       - "ferme-core.js"
+      - "sw.js"
       - "tests/**"
       - "README.md"
       - ".github/workflows/afe-ci-ferme-boutique.yml"
