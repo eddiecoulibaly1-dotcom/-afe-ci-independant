@@ -442,5 +442,15 @@
       projectedNet: income - expenses + projectedReceipts - datedExpenses
     };
   }
-  return { SCHEMA_VERSION, calculateFarmDashboard, forecastLotReadiness, listHealthSchedule, calculateLotUnitCost, calculateGrowthMetrics, forecastCashflow, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
+  function isIsolatedPreviewHost(hostname, search) {
+    const host = typeof hostname === "string" ? hostname.toLowerCase() : "";
+    const query = typeof search === "string" ? search : "";
+    const explicitPreviewAliases = new Set([
+      "afe-ci-ferme-boutique-preview.vercel.app",
+      "afe-ci-ferme-boutique-preview-eddiecoulibaly1-dotcom.vercel.app"
+    ]);
+    const isVercelPreview = host.endsWith(".vercel.app") && host.startsWith("afe-ci-ferme-boutique-preview-");
+    return explicitPreviewAliases.has(host) || isVercelPreview || new URLSearchParams(query).get("afe-ci-preview") === "1";
+  }
+  return { SCHEMA_VERSION, isIsolatedPreviewHost, calculateFarmDashboard, forecastLotReadiness, listHealthSchedule, calculateLotUnitCost, calculateGrowthMetrics, forecastCashflow, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });
