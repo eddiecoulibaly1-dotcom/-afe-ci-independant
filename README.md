@@ -16,9 +16,9 @@ Prototype autonome de gestion de la ferme et de la boutique AGRO FERME ELÉLY. L
 
 ## Dates d'éclosion et âge des sujets
 
-La date réelle d'éclosion (\`birthDate\`) est distincte de la date de mise en lot/arrivée (\`date\`). L'âge est calculé à partir de \`birthDate\` et de la date locale du navigateur, en jours et en semaines + jours.
+La date réelle d'éclosion (`birthDate`) est distincte de la date de mise en lot/arrivée (`date`). L'âge est calculé à partir de `birthDate` et de la date locale du navigateur, en jours et en semaines + jours.
 
-- Une date absente sur un lot historique reste absente : aucune déduction à partir de la date d'arrivée ou de l'ancien champ \`age\`.
+- Une date absente sur un lot historique reste absente : aucune déduction à partir de la date d'arrivée ou de l'ancien champ `age`.
 - Les dates invalides et futures sont signalées et ne produisent pas d'âge.
 - La fenêtre de collecte des œufs sur sept jours utilise elle aussi les jours calendaires locaux ; les dates futures et les quantités non entières sont refusées.
 - Le calcul utilise des jours calendaires, sans dérive liée aux changements d'heure.
@@ -33,7 +33,7 @@ Aucune dépendance npm n'est requise :
     node --check ferme-core.js
     node --test tests/*.test.cjs
 
-Le workflow GitHub Actions \`AFE-CI Ferme & Boutique CI\` exécute les tests de régression et vérifie la syntaxe du JavaScript embarqué dans \`index.html\`.
+Le workflow GitHub Actions `AFE-CI Ferme & Boutique CI` exécute les tests de régression et vérifie la syntaxe du JavaScript embarqué dans `index.html`.
 
 ## Limites et sécurité
 
@@ -45,7 +45,7 @@ Le workflow GitHub Actions \`AFE-CI Ferme & Boutique CI\` exécute les tests de 
 
 ## Démarrage
 
-Ouvrir \`index.html\` dans un navigateur moderne. Pour installer l'application comme PWA, servir le dossier en HTTPS et vérifier le manifeste. L'hébergement public ne rend pas les données locales partagées.
+Ouvrir `index.html` dans un navigateur moderne. Pour installer l'application comme PWA, servir le dossier en HTTPS et vérifier le manifeste. L'hébergement public ne rend pas les données locales partagées.
 
 ## Offline / PWA
 
@@ -55,11 +55,9 @@ A same-origin service worker caches the application shell (HTML, core module, ma
 
 Dynamic lot, product, order, feed, egg, health and finance actions use escaped data attributes rather than interpolated inline JavaScript handlers. Dialog titles are escaped, labels are associated with controls, and opening/closing a dialog manages keyboard focus. Native details elements expose the lot sheet to keyboard users. A full screen-reader and physical-device audit is still required.
 
-
 ## Lot identity for eggs and health events
 
 New egg collections and health/mortality events resolve the selected lot by its stable lot ID, while retaining the lot name as a display snapshot. Historical localStorage entries that contain only a lot name remain readable; no existing record is rewritten or deleted for this optional field.
-
 
 ## Commandes, stock et journal financier
 
@@ -67,14 +65,11 @@ Les nouvelles commandes conservent l'identifiant stable du produit. Le passage �
 
 Limites : les anciennes commandes sans identifiant produit ne peuvent être livrées automatiquement que si leur nom correspond à un seul produit. Les commandes déjà marquées « Livrée » avant cette protection ne sont pas rétroactivement déduites du stock. La gestion du retour physique d'un produit après remboursement reste à ajouter.
 
+## Migration historique v3 et schéma courant v6
 
-## Version 3 migration historique et schéma courant v5
-
-The additive v3 migration initializes optional `productId` on historical orders and `lotId` on historical egg/health records to an empty string while preserving the original product/lot display names and all unknown extension fields. Existing records are not deleted or reinterpreted; old backups remain importable.
-
+The additive v3 migration initializes optional `productId` on historical orders and `lotId` on historical egg/health records to an empty string while preserving the original product/lot display names and all unknown extension fields. Existing records are not deleted or reinterpreted; old backups remain importable. The current persisted schema is version 6.
 
 When local storage contains malformed or newer-version data, mutation dialogs are blocked and the original raw JSON can still be exported without parsing. A compatible import or an explicit user-confirmed reset is required before writes resume.
-
 
 ## Prévisions de trésorerie et ventes à crédit
 
