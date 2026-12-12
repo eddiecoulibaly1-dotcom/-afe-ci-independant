@@ -33,7 +33,7 @@ Aucune dépendance npm n'est requise :
     node --check ferme-core.js
     node --test tests/*.test.cjs
 
-Le workflow GitHub Actions `AFE-CI Ferme & Boutique CI` exécute les tests de régression et vérifie la syntaxe du JavaScript embarqué dans `index.html`.
+Le workflow GitHub Actions `AFE-CI Ferme & Boutique CI` vérifie la syntaxe de `ferme-core.js` et `sw.js`, puis exécute les tests de régression `tests/*.test.cjs`. La syntaxe des scripts intégrés à `index.html` n'est pas contrôlée séparément par ce workflow.
 
 ## Limites et sécurité
 
