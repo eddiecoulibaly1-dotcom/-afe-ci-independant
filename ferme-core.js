@@ -447,7 +447,8 @@
     const query = typeof search === "string" ? search : "";
     const explicitPreviewAliases = new Set([
       "afe-ci-ferme-boutique-preview.vercel.app",
-      "afe-ci-ferme-boutique-preview-eddiecoulibaly1-dotcom.vercel.app"
+      "afe-ci-ferme-boutique-preview-eddiecoulibaly1-dotcom.vercel.app",
+      "afe-ci-independant-dpkm-r22v9f2dr-eddiecoulibaly1-dotcom.vercel.app"
     ]);
     const isVercelPreview = host.endsWith(".vercel.app") && host.startsWith("afe-ci-ferme-boutique-preview-");
     return explicitPreviewAliases.has(host) || isVercelPreview || new URLSearchParams(query).get("afe-ci-preview") === "1";
