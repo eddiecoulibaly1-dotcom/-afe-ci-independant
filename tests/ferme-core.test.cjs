@@ -591,6 +591,12 @@ test("only explicitly verified farm deployment aliases are isolated while produc
     "afe-ci-independant-3q0zap56u-eddiecoulibaly1-dotcom.vercel.app", ""
   ), true);
   assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-independant-bbxo66uld-eddiecoulibaly1-dotcom.vercel.app", ""
+  ), true);
+  assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-independant-git-fix-ferme-7e6733-eddiecoulibaly1-dotcom.vercel.app", ""
+  ), true);
+  assert.equal(core.isIsolatedPreviewHost(
     "afe-ci-independant-3h8b4g4wq-eddiecoulibaly1-dotcom.vercel.app", ""
   ), false);
   assert.equal(core.isIsolatedPreviewHost(
