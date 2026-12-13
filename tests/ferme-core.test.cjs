@@ -586,10 +586,13 @@ test("the verified farm Vercel preview is isolated from Supabase while productio
   assert.equal(core.isIsolatedPreviewHost("unrelated-project.vercel.app", ""), false);
 });
 
-test("all generated farm deployment aliases are isolated while the production alias is excluded", () => {
+test("only explicitly verified farm deployment aliases are isolated while production and unknown aliases are excluded", () => {
+  assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-independant-3q0zap56u-eddiecoulibaly1-dotcom.vercel.app", ""
+  ), true);
   assert.equal(core.isIsolatedPreviewHost(
     "afe-ci-independant-3h8b4g4wq-eddiecoulibaly1-dotcom.vercel.app", ""
-  ), true);
+  ), false);
   assert.equal(core.isIsolatedPreviewHost(
     "afe-ci-independant-dpkm-r22v9f2dr-eddiecoulibaly1-dotcom.vercel.app", ""
   ), true);
