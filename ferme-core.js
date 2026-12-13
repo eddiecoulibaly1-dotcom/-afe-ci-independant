@@ -456,10 +456,7 @@
     const productionHosts = new Set([
       "afe-ci-independant-fqcav3k2z-eddiecoulibaly1-dotcom.vercel.app"
     ]);
-    const isLegacyPreview = host.endsWith(".vercel.app") && host.startsWith("afe-ci-ferme-boutique-preview-");
-    return !productionHosts.has(host) && (
-      explicitPreviewAliases.has(host) || isLegacyPreview
-    );
+    return !productionHosts.has(host) && explicitPreviewAliases.has(host);
   }
   return { SCHEMA_VERSION, isIsolatedPreviewHost, calculateFarmDashboard, forecastLotReadiness, listHealthSchedule, calculateLotUnitCost, calculateGrowthMetrics, forecastCashflow, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
 });
