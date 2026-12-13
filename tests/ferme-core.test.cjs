@@ -562,7 +562,7 @@ test("lot cards and detail sheets display age only from the real hatch date", ()
   assert.match(html, /Date réelle d’éclosion \(facultative\)/);
   assert.match(html, /function lotAgeDescription\(lot\)/);
   assert.match(coreSource, /function calculateAge\(birthDate, todayKey\)/);
-  assert.match(coreSource, /function calculateAge\(birthDate, todayKey\)/);\n  assert.match(coreSource, /const birth = parseDateKey\(birthDate\)/);
+  assert.match(coreSource, /const birth = parseDateKey\(birthDate\)/);
   assert.match(coreSource, /if \(!birth\) return \{ status: "missing"/);
 });
 
