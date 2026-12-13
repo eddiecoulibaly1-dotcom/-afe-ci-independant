@@ -449,7 +449,9 @@
       "afe-ci-ferme-boutique-preview.vercel.app",
       "afe-ci-ferme-boutique-preview-eddiecoulibaly1-dotcom.vercel.app",
       "afe-ci-independant-dpkm-r22v9f2dr-eddiecoulibaly1-dotcom.vercel.app",
-      "afe-ci-independant-3q0zap56u-eddiecoulibaly1-dotcom.vercel.app"
+      "afe-ci-independant-3q0zap56u-eddiecoulibaly1-dotcom.vercel.app",
+      "afe-ci-independant-bbxo66uld-eddiecoulibaly1-dotcom.vercel.app",
+      "afe-ci-independant-git-fix-ferme-7e6733-eddiecoulibaly1-dotcom.vercel.app"
     ]);
     const productionHosts = new Set([
       "afe-ci-independant-fqcav3k2z-eddiecoulibaly1-dotcom.vercel.app"
