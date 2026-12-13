@@ -550,3 +550,28 @@ test("dedicated farm Preview is isolated from production Supabase reads", () => 
   assert.ok(connectStart >= 0 && guardIndex > connectStart && queryIndex > guardIndex);
   assert.match(html, /box\.textContent='🧪 Mode Preview isolé : aucune connexion Supabase\.'/);
 });
+
+test("lot cards and detail sheets display age only from the real hatch date", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  const coreSource = fs.readFileSync(path.join(__dirname, "..", "ferme-core.js"), "utf8");
+  assert.match(html, /const hatch=typeof l\.birthDate==='string'\?l\.birthDate:''/);
+  assert.match(html, /const ageText=lotAgeDescription\(l\)/);
+  assert.match(html, /Âge actuel : '\+esc\(ageText\)/);
+  assert.match(html, /Âge calculé à la date locale du jour : '\+esc\(ageText\)/);
+  assert.match(html, /Date réelle d’éclosion : '\+esc\(hatch\|\|'Non renseignée'\)/);
+  assert.match(html, /Date réelle d’éclosion \(facultative\)/);
+  assert.match(html, /function lotAgeDescription\(lot\)/);
+  assert.match(coreSource, /function calculateAge\(birthDate, todayKey\)/);
+  assert.match(coreSource, /const age=calculateAge\(lot\.birthDate,todayKey\)/);
+  assert.match(coreSource, /if \(!birth\) return \{ status: "missing"/);
+});
+
+test("lot age is refreshed on initial render, local midnight and tab visibility return", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.match(html, /function scheduleMidnightRefresh\(\)/);
+  assert.match(html, /new Date\(now\.getFullYear\(\),now\.getMonth\(\),now\.getDate\(\)\+1,0,0,1\)/);
+  assert.match(html, /midnightRefreshTimer=setTimeout\(\(\)=>\{render\(\);scheduleMidnightRefresh\(\)\}/);
+  assert.match(html, /document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)\{render\(\);scheduleMidnightRefresh\(\)\}\}\)/);
+  assert.match(html, /\}\);render\(\);document\.getElementById\('cDate'\)/);
+  assert.match(html, /scheduleMidnightRefresh\(\);connectCloud\(\)/);
+});
