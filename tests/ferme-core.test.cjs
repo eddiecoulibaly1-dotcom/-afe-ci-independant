@@ -575,3 +575,13 @@ test("lot age is refreshed on initial render, local midnight and tab visibility 
   assert.match(html, /\}\);render\(\);document\.getElementById\('cDate'\)/);
   assert.match(html, /scheduleMidnightRefresh\(\);connectCloud\(\)/);
 });
+
+test("the verified farm Vercel preview is isolated from Supabase while production is not", () => {
+  assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-independant-dpkm-r22v9f2dr-eddiecoulibaly1-dotcom.vercel.app", ""
+  ), true);
+  assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-independant-fqcav3k2z-eddiecoulibaly1-dotcom.vercel.app", ""
+  ), false);
+  assert.equal(core.isIsolatedPreviewHost("unrelated-project.vercel.app", ""), false);
+});
