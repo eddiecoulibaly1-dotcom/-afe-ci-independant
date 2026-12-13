@@ -542,7 +542,7 @@ test("commercial reminders resolve composite select values to stable customer an
 });
 test("dedicated farm Preview is isolated from production Supabase reads", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
-  assert.match(html, /const isIsolatedPreview=AfeCiFarmCore\\.isIsolatedPreviewHost\\(location\\.hostname,location\\.search\\)/);
+  assert.match(html, /const isIsolatedPreview=AfeCiFarmCore\.isIsolatedPreviewHost\(location\.hostname,location\.search\)/);
   assert.match(html, /const supa=isIsolatedPreview\|\|!window\.supabase\?null:window\.supabase\.createClient\(SUPABASE_URL,SUPABASE_KEY\)/);
   const connectStart = html.indexOf("async function connectCloud()");
   const guardIndex = html.indexOf("if(isIsolatedPreview||!supa)", connectStart);
