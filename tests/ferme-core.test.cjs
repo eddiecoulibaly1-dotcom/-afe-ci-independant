@@ -605,4 +605,7 @@ test("only explicitly verified farm deployment aliases are isolated while produc
   assert.equal(core.isIsolatedPreviewHost(
     "afe-ci-independant-fqcav3k2z-eddiecoulibaly1-dotcom.vercel.app", ""
   ), false);
+  assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-ferme-boutique-preview-unverified.vercel.app", ""
+  ), false);
 });
