@@ -1,0 +1,92 @@
+name: AFE-CI Ferme & Boutique CI
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "ferme-core.js"
+      - "sw.js"
+      - "tests/**"
+      - "README.md"
+      - ".github/workflows/afe-ci-ferme-boutique.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "ferme-core.js"
+      - "sw.js"
+      - "tests/**"
+      - "README.md"
+      - "docs/PLAN-TECHNIQUE-FERME-BOUTIQUE-V1.md"
+      - "FERME-MIGRATION-NOTES.md"
+      - ".github/workflows/afe-ci-ferme-boutique.yml"
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check core and offline worker syntax
+        run: |
+          node --check ferme-core.js
+          node --check sw.js
+      - name: Check inline JavaScript in the HTML prototype
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          import tempfile
+
+          class InlineScripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.current = None
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() != "script":
+                      return
+                  attrs = dict(attrs)
+                  if "src" in attrs:
+                      return
+                  kind = attrs.get("type", "text/javascript").split(";")[0].strip().lower()
+                  if kind not in ("", "text/javascript", "application/javascript", "module"):
+                      return
+                  self.current = (kind == "module", [])
+
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current[1].append(data)
+
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.current is not None:
+                      module, chunks = self.current
+                      source = "".join(chunks)
+                      if source.strip():
+                          self.scripts.append((module, source))
+                      self.current = None
+
+          parser = InlineScripts()
+          parser.feed(Path("index.html").read_text(encoding="utf-8"))
+          if not parser.scripts:
+              raise SystemExit("No inline JavaScript blocks found.")
+          with tempfile.TemporaryDirectory() as temp:
+              for index, (module, source) in enumerate(parser.scripts, 1):
+                  candidate = Path(temp) / f"inline-{index}{'.mjs' if module else '.js'}"
+                  candidate.write_text(source, encoding="utf-8")
+                  result = subprocess.run(["node", "--check", str(candidate)], text=True, capture_output=True)
+                  if result.returncode:
+                      print(result.stderr, end="")
+                      raise SystemExit(f"Inline script {index} failed syntax validation.")
+          print(f"Validated {len(parser.scripts)} inline JavaScript block(s).")
+          PY
+      - name: Run farm and shop regression tests
+        run: node --test tests/*.test.cjs
