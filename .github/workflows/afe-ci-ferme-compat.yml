@@ -1,0 +1,40 @@
+name: AFE-CI Ferme Compatibility CI
+
+on:
+  push:
+    branches:
+      - fix/ferme-hatchdate-birthdate-compat-20261211
+    paths:
+      - "ferme-core.js"
+      - "ferme-core.compat.test.cjs"
+      - "FERME-MIGRATION-NOTES.md"
+      - ".github/workflows/afe-ci-ferme-compat.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ferme-core.js"
+      - "ferme-core.compat.test.cjs"
+      - "FERME-MIGRATION-NOTES.md"
+      - ".github/workflows/afe-ci-ferme-compat.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ferme-compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compatibility:
+    name: Farm schema and hatch-date compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run isolated compatibility tests
+        run: node ferme-core.compat.test.cjs
