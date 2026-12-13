@@ -448,17 +448,15 @@
     const explicitPreviewAliases = new Set([
       "afe-ci-ferme-boutique-preview.vercel.app",
       "afe-ci-ferme-boutique-preview-eddiecoulibaly1-dotcom.vercel.app",
-      "afe-ci-independant-dpkm-r22v9f2dr-eddiecoulibaly1-dotcom.vercel.app"
+      "afe-ci-independant-dpkm-r22v9f2dr-eddiecoulibaly1-dotcom.vercel.app",
+      "afe-ci-independant-3q0zap56u-eddiecoulibaly1-dotcom.vercel.app"
     ]);
     const productionHosts = new Set([
       "afe-ci-independant-fqcav3k2z-eddiecoulibaly1-dotcom.vercel.app"
     ]);
-    const isFarmDeploymentPreview = host.endsWith("-eddiecoulibaly1-dotcom.vercel.app") &&
-      host.startsWith("afe-ci-independant-") && !productionHosts.has(host);
     const isLegacyPreview = host.endsWith(".vercel.app") && host.startsWith("afe-ci-ferme-boutique-preview-");
     return !productionHosts.has(host) && (
-      explicitPreviewAliases.has(host) || isFarmDeploymentPreview || isLegacyPreview ||
-      new URLSearchParams(query).get("afe-ci-preview") === "1"
+      explicitPreviewAliases.has(host) || isLegacyPreview
     );
   }
   return { SCHEMA_VERSION, isIsolatedPreviewHost, calculateFarmDashboard, forecastLotReadiness, listHealthSchedule, calculateLotUnitCost, calculateGrowthMetrics, forecastCashflow, parseDateKey, localDateKey, addDaysToDateKey, calculateAge, calculateAgeDetailed, validateEggCollection, validateHealthEvent, validateFeedReceipt, calculateFeedForecast, recommendedFeedType, findFeedForLot, migrateFarmData, prepareFarmBackup, applyFeedConsumption, applyMortalityToLot, applyOrderTransition };
