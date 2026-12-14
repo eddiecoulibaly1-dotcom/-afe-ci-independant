@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+process.env.TZ = 'America/Los_Angeles';
 const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('function today(){');
 const end = html.indexOf('function formatSubjectAge(', start);
@@ -23,7 +24,7 @@ function helpers(now) {
 }
 
 test('today() uses the local calendar date, not the UTC date', () => {
-  const h = helpers('2026-12-14T23:30:00-05:00');
+  const h = helpers('2026-12-15T02:30:00Z');
   assert.equal(h.today(), '2026-12-14');
 });
 
