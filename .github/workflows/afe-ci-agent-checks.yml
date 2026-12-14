@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feature/autonomous-organization-v1
+    paths:
+      - "debate-engine/**"
+      - ".github/workflows/afe-ci-agent-checks.yml"
   pull_request:
     paths:
       - "debate-engine/**"
