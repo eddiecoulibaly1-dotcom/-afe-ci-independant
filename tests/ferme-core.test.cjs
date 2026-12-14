@@ -609,3 +609,13 @@ test("only explicitly verified farm deployment aliases are isolated while produc
     "afe-ci-ferme-boutique-preview-unverified.vercel.app", ""
   ), false);
 });
+
+
+test("the current Farm project deployment alias is isolated only when explicitly listed", () => {
+  assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-independant-dpkm-git-fix-f-2b8a81-eddiecoulibaly1-dotcom.vercel.app", ""
+  ), true);
+  assert.equal(core.isIsolatedPreviewHost(
+    "afe-ci-independant-dpkm-git-fix-f-unknown-eddiecoulibaly1-dotcom.vercel.app", ""
+  ), false);
+});
