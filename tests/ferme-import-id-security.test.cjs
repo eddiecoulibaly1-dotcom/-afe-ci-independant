@@ -71,3 +71,37 @@ test('migration never guesses a hatch date from an arrival or purchase date', ()
   assert.equal(migrated.lots[0].hatchDate, '');
   assert.equal(migrated.lots[0].arrivalDate, '2026-12-01');
 });
+
+test('migration safely preserves malformed legacy rows without crashing collection normalization', () => {
+  const start = html.indexOf('function migrateData(input){');
+  const end = html.indexOf('function load(){', start);
+  assert.ok(start >= 0 && end > start, 'migration function must be present and bounded');
+  const base = {
+    schemaVersion: 2,
+    products: [], orders: [], lots: [], feeds: [], health: [],
+    finance: [], consumptions: [], eggs: []
+  };
+  let sequence = 0;
+  const migrateData = vm.runInNewContext(
+    html.slice(start, end) + '; migrateData',
+    {
+      base,
+      id: () => 'legacy-row-' + (++sequence),
+      structuredClone: value => JSON.parse(JSON.stringify(value))
+    }
+  );
+  const migrated = migrateData({
+    products: [null, 'legacy-product', ['unexpected-array']],
+    lots: [null, 'legacy-lot', ['unexpected-lot-array']]
+  });
+  for (const key of ['products', 'lots']) {
+    assert.equal(migrated[key].length, 3, key);
+    for (const row of migrated[key]) {
+      assert.equal(typeof row, 'object', key);
+      assert.match(row.id, /^[A-Za-z0-9_-]{1,80}$/, key);
+    }
+  }
+  assert.equal(migrated.products[0].legacyValue, null);
+  assert.equal(migrated.products[1].legacyValue, 'legacy-product');
+  assert.deepEqual(Array.from(migrated.lots[2].legacyValue), ['unexpected-lot-array']);
+});
