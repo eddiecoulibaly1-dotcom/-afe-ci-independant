@@ -1,7 +1,7 @@
 name: AFE-CI Ferme hatch age tests
 on:
   push:
-    branches: [fix/ferme-hatch-date-local-age]
+    branches: [fix/ferme-hatch-date-local-age-20261215]
     paths:
       - "index.html"
       - "tests/ferme-hatch-age.test.cjs"
