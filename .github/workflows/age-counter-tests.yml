@@ -1,0 +1,18 @@
+name: AFE-CI age counter tests
+on:
+  push:
+    branches: [feature/lot-hatch-age, fix/ferme-hatch-age-local-date-20261214]
+  pull_request:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tests/age-counter.test.cjs
+      - run: node --test tests/ferme-age.test.cjs
+      - run: node --test tests/ferme-preview-local-mode.test.cjs
+      - run: node --test tests/ferme-migration.test.cjs
