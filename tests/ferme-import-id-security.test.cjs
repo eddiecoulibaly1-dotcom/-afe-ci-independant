@@ -1,20 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const vm = require('node:vm');
 
 const html = fs.readFileSync('index.html', 'utf8');
 
 test('import migration replaces hostile IDs before inline handlers render', () => {
-  assert.match(html, /const safeId=typeof item\.id==='string'&&\/\^\[A-Za-z0-9_-\]\{1,80\}\$\/\.test\(item\.id\)\?item\.id:id\(\)/);
+  assert.match(html, /const safeId=typeof item\\.id==='string'&&\\/\\^\\[A-Za-z0-9_-\\]\\{1,80\\}\\$\\/\\.test\\(item\\.id\\)\\?item\\.id:id\\(\\)/);
   for (const collection of ['products','orders','lots','feeds','health','finance','consumptions','eggs']) {
     assert.match(html, new RegExp(`['"]${collection}['"]`));
   }
 });
 
 test('all imported collections pass through the same ID normalizer', () => {
-  assert.match(html, /for\(const key of \['products','orders','lots','feeds','health','finance','consumptions','eggs'\]\)/);
-  assert.match(html, /migrated\[key\]=migrated\[key\]\.map\(item=>/);
-  assert.match(html, /return \{\.\.\.item,id:safeId\}/);
+  assert.match(html, /for\\(const key of \\['products','orders','lots','feeds','health','finance','consumptions','eggs'\\]\\)/);
+  assert.match(html, /migrated\\[key\\]=migrated\\[key\\]\\.map\\(item=>/);
+  assert.match(html, /return \\{\\.\\.\\.item,id:safeId\\}/);
 });
 
 test('ID allowlist excludes quote and markup characters used by inline handlers', () => {
@@ -23,7 +24,51 @@ test('ID allowlist excludes quote and markup characters used by inline handlers'
     `x');alert(1);//`,
     `x" onmouseover="alert(1)`,
     `<img src=x onerror=alert(1)>`,
-    `x\\${'\\'}');document.body.innerHTML='pwned';//`
+    `x\\\\\\\\');document.body.innerHTML='pwned';//`
   ]) assert.equal(allowed.test(hostile), false);
   assert.equal(allowed.test('lot_2026-01'), true);
+});
+
+test('actual import migration sanitizes hostile IDs in every persisted collection', () => {
+  const start = html.indexOf('function migrateData(input){');
+  const end = html.indexOf('function load(){', start);
+  assert.ok(start >= 0 && end > start, 'migration function must be present and bounded');
+  const base = {
+    schemaVersion: 2,
+    products: [], orders: [], lots: [], feeds: [], health: [],
+    finance: [], consumptions: [], eggs: []
+  };
+  const migrateData = vm.runInNewContext(
+    `${html.slice(start, end)}; migrateData`,
+    { base, id: () => 'generated-safe-id' }
+  );
+  const collections = Object.keys(base).filter(key => key !== 'schemaVersion');
+  const hostile = `lot');alert(1);//`;
+  const input = Object.fromEntries(collections.map(key => [
+    key,
+    [{ id: hostile, retainedCustomField: 'preserved' }]
+  ]));
+  const migrated = migrateData(input);
+  for (const key of collections) {
+    assert.equal(migrated[key][0].id, 'generated-safe-id', key);
+    assert.equal(migrated[key][0].retainedCustomField, 'preserved', key);
+  }
+});
+
+test('migration never guesses a hatch date from an arrival or purchase date', () => {
+  const start = html.indexOf('function migrateData(input){');
+  const end = html.indexOf('function load(){', start);
+  const base = {
+    schemaVersion: 2,
+    products: [], orders: [], lots: [], feeds: [], health: [],
+    finance: [], consumptions: [], eggs: []
+  };
+  const migrateData = vm.runInNewContext(
+    `${html.slice(start, end)}; migrateData`,
+    { base, id: () => 'safe-lot-id' }
+  );
+  const migrated = migrateData({ lots: [{ id: 'lot-1', arrivalDate: '2026-12-01' }] });
+  assert.equal(migrated.lots[0].birthDate, '');
+  assert.equal(migrated.lots[0].hatchDate, '');
+  assert.equal(migrated.lots[0].arrivalDate, '2026-12-01');
 });
