@@ -39,7 +39,7 @@ test('actual import migration sanitizes hostile IDs in every persisted collectio
   };
   const migrateData = vm.runInNewContext(
     html.slice(start, end) + '; migrateData',
-    { base, id: () => 'generated-safe-id' }
+    { base, id: () => 'generated-safe-id', structuredClone: value => JSON.parse(JSON.stringify(value)) }
   );
   const collections = Object.keys(base).filter(key => key !== 'schemaVersion');
   const hostile = "lot');alert(1);//";
@@ -64,7 +64,7 @@ test('migration never guesses a hatch date from an arrival or purchase date', ()
   };
   const migrateData = vm.runInNewContext(
     html.slice(start, end) + '; migrateData',
-    { base, id: () => 'safe-lot-id' }
+    { base, id: () => 'safe-lot-id', structuredClone: value => JSON.parse(JSON.stringify(value)) }
   );
   const migrated = migrateData({ lots: [{ id: 'lot-1', arrivalDate: '2026-12-01' }] });
   assert.equal(migrated.lots[0].birthDate, '');
