@@ -1,7 +1,7 @@
 name: AFE-CI age counter tests
 on:
   push:
-    branches: [feature/lot-hatch-age]
+    branches: [feature/lot-hatch-age, fix/ferme-hatch-age-local-date-20261214]
   pull_request:
     branches: [main]
 jobs:
