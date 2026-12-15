@@ -14,7 +14,7 @@ test('legacy localStorage payload migrates additively without inventing hatch da
   vm.runInContext(source + ';this.migrateData=migrateData;', context);
   const legacy = { products: [{ id: 'p1' }], lots: [{ id: 'l1', date: '2025-01-02', current: 4 }], feeds: [{ id: 'f1', qty: 12 }], eggs: [{ id: 'e1', qty: 8 }] };
   const migrated = context.migrateData(legacy);
-  assert.equal(migrated.schemaVersion, 1);
+  assert.equal(migrated.schemaVersion, 2);
   assert.equal(migrated.lots[0].hatchDate, '');
   assert.equal(migrated.lots[0].birthDate, '');
   assert.equal(migrated.lots[0].date, '2025-01-02');
