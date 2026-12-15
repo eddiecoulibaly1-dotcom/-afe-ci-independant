@@ -1,7 +1,7 @@
 name: AFE-CI age counter tests
 on:
   push:
-    branches: [feature/lot-hatch-age, fix/ferme-hatch-age-local-date-20261214, fix/ferme-egg-mortality-invariants-20261215]
+    branches: [feature/lot-hatch-age, fix/ferme-hatch-age-local-date-20261214, fix/ferme-egg-mortality-invariants-20261215, feat/ferme-lot-detail-20261215]
   pull_request:
     branches: [main, fix/ferme-egg-mortality-invariants-20261215]
 jobs:
@@ -17,3 +17,4 @@ jobs:
       - run: node --test tests/ferme-preview-local-mode.test.cjs
       - run: node --test tests/ferme-migration.test.cjs
       - run: node --test tests/ferme-invariants-source.test.cjs
+      - run: node --test tests/ferme-lot-detail.test.cjs
