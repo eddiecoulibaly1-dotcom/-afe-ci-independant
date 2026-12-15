@@ -6,11 +6,15 @@ const vm = require('node:vm');
 
 process.env.TZ = 'America/Los_Angeles';
 const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+const localStart = html.indexOf('function localDateKey(');
 const start = html.indexOf('function today(){');
 const end = html.indexOf('function formatSubjectAge(', start);
+assert.notEqual(localStart, -1, 'localDateKey() must exist in the application');
 assert.notEqual(start, -1, 'today() must exist in the application');
 assert.notEqual(end, -1, 'age formatter must follow the age calculator');
-const ageSource = html.slice(start, end);
+const localEnd = html.indexOf('function today()', localStart);
+assert.notEqual(localEnd, -1, 'today() must follow localDateKey()');
+const ageSource = html.slice(localStart, localEnd) + html.slice(start, end);
 
 function helpers(now) {
   class FixedDate extends Date {
