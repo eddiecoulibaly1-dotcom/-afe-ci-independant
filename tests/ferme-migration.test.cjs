@@ -39,3 +39,27 @@ test('local-only build does not require a remote Supabase CDN script at startup'
   assert.doesNotMatch(html, /cdn\.jsdelivr\.net\/npm\/@supabase\/supabase-js/);
   assert.doesNotMatch(html, /window\.supabase\.createClient/);
 });
+
+test('unsafe imported IDs are replaced before they reach inline handlers', () => {
+  const match = html.match(/function migrateData\(input\)\{[\s\S]*?\}function load\(\)/);
+  const context = { structuredClone, base: { schemaVersion: 2, products: [], orders: [], lots: [], feeds: [], health: [], finance: [], consumptions: [], eggs: [] }, id: () => 'safe-generated-id' };
+  vm.createContext(context);
+  vm.runInContext(match[0].replace(/function load\(\)$/, '') + ';this.migrateData=migrateData;', context);
+  const payload = `x');alert(1);//`;
+  const migrated = context.migrateData({
+    products: [{ id: payload, name: 'Produit conservé' }],
+    orders: [{ id: payload, customer: 'Client conservé' }],
+    lots: [{ id: payload, name: 'Lot conservé', hatchDate: '2026-12-01' }],
+    feeds: [{ id: payload, name: 'Aliment conservé' }],
+    health: [{ id: payload, note: 'Observation conservée' }],
+    finance: [{ id: payload, amount: 100 }],
+    consumptions: [{ id: payload, qty: 2 }],
+    eggs: [{ id: payload, qty: 3 }]
+  });
+  for (const key of ['products','orders','lots','feeds','health','finance','consumptions','eggs']) {
+    assert.match(migrated[key][0].id, /^[A-Za-z0-9_-]{1,80}$/);
+    assert.notEqual(migrated[key][0].id, payload);
+  }
+  assert.equal(migrated.lots[0].name, 'Lot conservé');
+  assert.equal(migrated.lots[0].birthDate, '2026-12-01');
+});
