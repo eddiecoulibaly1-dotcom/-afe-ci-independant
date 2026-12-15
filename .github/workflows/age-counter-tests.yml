@@ -13,3 +13,5 @@ jobs:
         with:
           node-version: 20
       - run: node tests/age-counter.test.cjs
+      - run: node --test tests/ferme-age.test.cjs
+      - run: node --test tests/ferme-preview-local-mode.test.cjs
