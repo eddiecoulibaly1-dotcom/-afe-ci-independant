@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync('index.html', 'utf8');
 
 test('import migration replaces hostile IDs before inline handlers render', () => {
-  assert.ok(html.includes("const safeId=typeof item.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(item.id)?item.id:id()"));
+  assert.ok(html.includes("const safeId=typeof record.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(record.id)?record.id:id()"));
   for (const collection of ['products','orders','lots','feeds','health','finance','consumptions','eggs']) {
     assert.ok(html.includes("'" + collection + "'"));
   }
@@ -15,7 +15,7 @@ test('import migration replaces hostile IDs before inline handlers render', () =
 test('all imported collections pass through the same ID normalizer', () => {
   assert.ok(html.includes("for(const key of ['products','orders','lots','feeds','health','finance','consumptions','eggs'])"));
   assert.ok(html.includes("migrated[key]=migrated[key].map(item=>"));
-  assert.ok(html.includes("return {...item,id:safeId}"));
+  assert.ok(html.includes("return {...record,id:safeId}"));
 });
 
 test('ID allowlist excludes quote and markup characters used by inline handlers', () => {
