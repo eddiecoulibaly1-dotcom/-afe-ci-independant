@@ -15,3 +15,14 @@ assert.equal(ageDaysFromHatch(date(-1)), null);
 assert.match(formatSubjectAge(date(8)), /1 semaine\(s\) et 1 jour\(s\)/);
 assert.match(formatSubjectAge(''), /non renseignée/);
 console.log('Age counter tests passed');
+
+process.env.TZ = 'America/Los_Angeles';
+const localKeyMatch = html.match(/function localDateKey\(d\)\{[\s\S]*?\}/);
+assert.ok(localKeyMatch, 'shared local calendar formatter must exist');
+eval(localKeyMatch[0] + '; globalThis.localDateKey=localDateKey;');
+const utcBoundary = new Date('2026-12-15T02:30:00Z');
+process.env.TZ = 'America/Los_Angeles';
+assert.equal(localDateKey(utcBoundary), '2026-12-14');
+process.env.TZ = 'Pacific/Kiritimati';
+assert.equal(localDateKey(utcBoundary), '2026-12-15');
+console.log('Local date boundary tests passed in UTC-8 and UTC+14');
