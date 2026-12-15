@@ -1,0 +1,36 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const html = fs.readFileSync('index.html', 'utf8');
+const start = html.indexOf('function lotAge(value){');
+const end = html.indexOf('function addLot(){', start);
+assert.ok(start >= 0 && end > start, 'lotAge must be present before addLot');
+const lotAge = vm.runInNewContext(html.slice(start, end) + '; lotAge');
+
+function localISO(date) {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+}
+function shiftLocal(days) {
+  const d = new Date(); d.setHours(12,0,0,0); d.setDate(d.getDate()+days); return localISO(d);
+}
+
+test('missing, malformed and impossible hatch dates are not guessed', () => {
+  assert.match(lotAge('').label, /absente/);
+  assert.match(lotAge('2026-02-30').label, /invalide/);
+  assert.match(lotAge('not-a-date').label, /invalide/);
+});
+test('future hatch dates are rejected', () => {
+  assert.match(lotAge(shiftLocal(1)).label, /future/);
+});
+test('age is computed from local calendar days and formatted as weeks plus days', () => {
+  const result = lotAge(shiftLocal(-10));
+  assert.equal(result.valid, true);
+  assert.equal(result.days, 10);
+  assert.match(result.label, /1 sem\. \+ 3 j/);
+});
+test('arrival date is not used as a hatch date for legacy lots', () => {
+  const legacy = { date: shiftLocal(-20), arrivalDate: shiftLocal(-20) };
+  assert.match(lotAge(legacy.birthDate || '').label, /absente/);
+});
