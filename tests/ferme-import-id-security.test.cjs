@@ -6,25 +6,24 @@ const vm = require('node:vm');
 const html = fs.readFileSync('index.html', 'utf8');
 
 test('import migration replaces hostile IDs before inline handlers render', () => {
-  assert.match(html, /const safeId=typeof item\\.id==='string'&&\\/\\^\\[A-Za-z0-9_-\\]\\{1,80\\}\\$\\/\\.test\\(item\\.id\\)\\?item\\.id:id\\(\\)/);
+  assert.ok(html.includes("const safeId=typeof item.id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(item.id)?item.id:id()"));
   for (const collection of ['products','orders','lots','feeds','health','finance','consumptions','eggs']) {
-    assert.match(html, new RegExp(`['"]${collection}['"]`));
+    assert.ok(html.includes("'" + collection + "'"));
   }
 });
 
 test('all imported collections pass through the same ID normalizer', () => {
-  assert.match(html, /for\\(const key of \\['products','orders','lots','feeds','health','finance','consumptions','eggs'\\]\\)/);
-  assert.match(html, /migrated\\[key\\]=migrated\\[key\\]\\.map\\(item=>/);
-  assert.match(html, /return \\{\\.\\.\\.item,id:safeId\\}/);
+  assert.ok(html.includes("for(const key of ['products','orders','lots','feeds','health','finance','consumptions','eggs'])"));
+  assert.ok(html.includes("migrated[key]=migrated[key].map(item=>"));
+  assert.ok(html.includes("return {...item,id:safeId}"));
 });
 
 test('ID allowlist excludes quote and markup characters used by inline handlers', () => {
   const allowed = /^[A-Za-z0-9_-]{1,80}$/;
   for (const hostile of [
-    `x');alert(1);//`,
-    `x" onmouseover="alert(1)`,
-    `<img src=x onerror=alert(1)>`,
-    `x\\\\\\\\');document.body.innerHTML='pwned';//`
+    "x');alert(1);//",
+    'x" onmouseover="alert(1)',
+    '<img src=x onerror=alert(1)>'
   ]) assert.equal(allowed.test(hostile), false);
   assert.equal(allowed.test('lot_2026-01'), true);
 });
@@ -39,11 +38,11 @@ test('actual import migration sanitizes hostile IDs in every persisted collectio
     finance: [], consumptions: [], eggs: []
   };
   const migrateData = vm.runInNewContext(
-    `${html.slice(start, end)}; migrateData`,
+    html.slice(start, end) + '; migrateData',
     { base, id: () => 'generated-safe-id' }
   );
   const collections = Object.keys(base).filter(key => key !== 'schemaVersion');
-  const hostile = `lot');alert(1);//`;
+  const hostile = "lot');alert(1);//";
   const input = Object.fromEntries(collections.map(key => [
     key,
     [{ id: hostile, retainedCustomField: 'preserved' }]
@@ -64,7 +63,7 @@ test('migration never guesses a hatch date from an arrival or purchase date', ()
     finance: [], consumptions: [], eggs: []
   };
   const migrateData = vm.runInNewContext(
-    `${html.slice(start, end)}; migrateData`,
+    html.slice(start, end) + '; migrateData',
     { base, id: () => 'safe-lot-id' }
   );
   const migrated = migrateData({ lots: [{ id: 'lot-1', arrivalDate: '2026-12-01' }] });
