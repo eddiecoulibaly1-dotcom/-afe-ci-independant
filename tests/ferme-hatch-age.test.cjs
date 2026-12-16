@@ -66,10 +66,9 @@ test('JSON import uses the same additive migration path', () => {
   assert.match(html, /db=migrateData\(x\);save\(\)/);
 });
 
-test('Vercel branch Preview never starts cloud synchronization', () => {
-  assert.match(html, /function startCloudSync\(\)/);
-  assert.match(html, /host\.endsWith\('\.vercel\.app'\)&&host\.includes\('-git-'\)/);
-  assert.match(html, /startCloudSync\(\);/);
+test('prototype remains local-only regardless of the Preview URL shape', () => {
+  assert.doesNotMatch(html, /supabase-js|SUPABASE_KEY|SUPABASE_URL|connectCloud|startCloudSync\(\)|supa\./i);
+  assert.match(html, /Aucune connexion à une base distante/);
 });
 
 
