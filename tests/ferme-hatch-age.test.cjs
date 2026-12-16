@@ -34,3 +34,14 @@ test('arrival date is not used as a hatch date for legacy lots', () => {
   const legacy = { date: shiftLocal(-20), arrivalDate: shiftLocal(-20) };
   assert.match(lotAge(legacy.birthDate || '').label, /absente/);
 });
+
+test('calendar-day arithmetic remains stable across leap days', () => {
+  const result = lotAge('2024-02-28', new Date(2024, 2, 1, 12, 0, 0));
+  assert.equal(result.valid, true);
+  assert.equal(result.days, 2);
+});
+test('age display is refreshed after local midnight and when the tab becomes visible', () => {
+  assert.match(html, /scheduleNextAgeRefresh/);
+  assert.match(html, /addEventListener\('focus',refreshAgeIfDayChanged\)/);
+  assert.match(html, /addEventListener\('visibilitychange'/);
+});
