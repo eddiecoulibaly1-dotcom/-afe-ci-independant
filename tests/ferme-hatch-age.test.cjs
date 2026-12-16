@@ -151,3 +151,22 @@ test('seven-day egg summary uses local calendar date instead of UTC slicing', ()
   assert.match(html, /let from=\[d\.getFullYear\(\),String\(d\.getMonth\(\)\+1\)/);
   assert.doesNotMatch(html, /d\.toISOString\(\)\.slice\(0,10\)/);
 });
+
+
+test('product creation rejects non-finite prices and non-integer or negative stock', () => {
+  assert.match(html, /Number\.isFinite\(price\),? ?\|\|price<0/);
+  assert.match(html, /Number\.isSafeInteger\(stock\),? ?\|\|stock<0/);
+});
+
+test('lot creation requires positive integer headcount and non-negative integer arrival age', () => {
+  assert.match(html, /Number\.isSafeInteger\(initial\),? ?\|\|initial<=0/);
+  assert.match(html, /Number\.isSafeInteger\(age\),? ?\|\|age<0/);
+  assert.match(html, /const hatch=v\.birthDate\?lotAge\(v\.birthDate\)/);
+});
+
+test('delivery deducts stock exactly once and refuses insufficient or corrupt stock', () => {
+  assert.match(html, /v\.status==='Livrée'&&o\.status!=='Livrée'/);
+  assert.match(html, /!Number\.isSafeInteger\(stock\)\|\|stock<qty/);
+  assert.match(html, /p\.stock=stock-qty/);
+  assert.match(html, /o\.status==='Livrée'&&v\.status!=='Livrée'/);
+});
