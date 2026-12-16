@@ -121,3 +121,33 @@ test('version 2 hatchDate is migrated to canonical birthDate without guessing fr
 test('orders reject fractional quantities before persistence', () => {
   assert.ok(html.includes('!Number.isSafeInteger(q)||q<=0'));
 });
+
+
+test('lot headcount adjustment rejects fractions and non-finite values', () => {
+  assert.match(html, /Number\.isSafeInteger\(current\)\|\|current<0/);
+  assert.match(html, /L’effectif doit être un entier positif ou nul/);
+});
+
+test('feed stock and alert threshold reject negative and non-finite values', () => {
+  assert.match(html, /Number\.isFinite\(qty\),? ?\|\|qty<0/);
+  assert.match(html, /Number\.isFinite\(threshold\),? ?\|\|threshold<0/);
+});
+
+test('feed consumption rejects NaN, infinity and quantities above available stock', () => {
+  assert.match(html, /!Number\.isFinite\(q\)\|\|q<=0/);
+  assert.match(html, /!Number\.isFinite\(Number\(f\.qty\)\)\|\|q>Number\(f\.qty\)/);
+});
+
+test('orders reject invalid shipping costs and non-finite totals', () => {
+  assert.match(html, /!Number\.isFinite\(shipping\)\|\|shipping<0/);
+  assert.match(html, /!Number\.isFinite\(total\)\|\|total<0/);
+});
+
+test('finance entries reject NaN and infinite amounts', () => {
+  assert.match(html, /!Number\.isFinite\(amount\)\|\|amount<=0/);
+});
+
+test('seven-day egg summary uses local calendar date instead of UTC slicing', () => {
+  assert.match(html, /let from=\[d\.getFullYear\(\),String\(d\.getMonth\(\)\+1\)/);
+  assert.doesNotMatch(html, /d\.toISOString\(\)\.slice\(0,10\)/);
+});
