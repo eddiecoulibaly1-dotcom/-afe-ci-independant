@@ -180,3 +180,18 @@ test('orders retain stable product identity and legacy name fallback is ambiguit
   assert.match(html, /productId:p\.id/);
   assert.match(html, /const matches=o\.productId\?db\.products\.filter\(x=>x\.id===o\.productId\):db\.products\.filter\(x=>x\.name===o\.product\),p=matches\.length===1\?matches\[0\]:null/);
 });
+
+
+test('confirmed, preparing and ready orders reserve stock; cancellation releases the derived reservation', () => {
+  assert.match(html, /const RESERVED_ORDER_STATUSES=\['Confirmée','En préparation','Prête'\]/);
+  assert.match(html, /function reservedForProduct\(productId,excludeOrderId=''/);
+  assert.match(html, /stock-alreadyReserved<qty/);
+  assert.match(html, /const otherReserved=reservedForProduct\(p&&p\.id,o\.id\),availableForThisOrder=stock-otherReserved/);
+  assert.match(html, /p\.stock=stock-qty/);
+});
+
+test('two orders cannot reserve or deliver more than the same product stock', () => {
+  assert.match(html, /RESERVED_ORDER_STATUSES\.includes\(o\.status\)/);
+  assert.match(html, /RESERVED_ORDER_STATUSES\.includes\(v\.status\)/);
+  assert.match(html, /availableForThisOrder<qty/);
+});
