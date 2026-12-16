@@ -51,7 +51,7 @@ test('age display is refreshed after local midnight and when the tab becomes vis
 const migrationStart = html.indexOf('function migrateData(raw){');
 const migrationEnd = html.indexOf('function load(){', migrationStart);
 assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, 'versioned migration must precede load');
-const migrateData = vm.runInNewContext('const base={products:[]};' + html.slice(migrationStart, migrationEnd) + ';migrateData');
+const migrateData = vm.runInNewContext('const base={products:[]};' + html.slice(migrationStart, migrationEnd) + ';migrateData', { structuredClone });
 test('version 2 migration preserves legacy data without guessing hatch dates', () => {
   const legacy = { products:[{id:'p1'}], orders:[{id:'o1'}], lots:[{id:'l1',date:'2026-01-01',initial:20,current:18}], feeds:[{id:'f1',qty:40}], finance:[{id:'x1',amount:10}] };
   const migrated = migrateData(legacy);
