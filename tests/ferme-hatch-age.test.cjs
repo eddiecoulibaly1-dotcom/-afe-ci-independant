@@ -62,7 +62,7 @@ test('version 2 migration preserves legacy data without guessing hatch dates', (
   assert.equal(migrated.lots[0].birthDate, '');
   assert.equal(migrated.feeds[0].feedType, 'Non précisé');
 });
-test('JSON import uses the same additive migration path', () => {
+test('version 2 localStorage data persists the version 3 migration', () => {\n  assert.match(html, /Number\\(x\\.schemaVersion\\|\\|0\\)<3/);\n});\n\ntest('JSON import uses the same additive migration path', () => {
   assert.match(html, /db=migrateData\(x\);save\(\)/);
 });
 
