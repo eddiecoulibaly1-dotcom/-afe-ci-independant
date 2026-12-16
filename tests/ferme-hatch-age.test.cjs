@@ -87,3 +87,9 @@ test('migration replaces hostile and duplicate IDs across every imported collect
     assert.ok(migrated[key].every(row => /^[A-Za-z0-9_-]{1,80}$/.test(row.id)));
   }
 });
+
+
+test('local prototype never loads or initializes a remote database client', () => {
+  assert.doesNotMatch(html, /supabase-js|SUPABASE_KEY|SUPABASE_URL|connectCloud|startCloudSync\(\)|supa\./i);
+  assert.match(html, /Aucune connexion à une base distante/);
+});
