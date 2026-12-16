@@ -170,7 +170,7 @@ test('lot creation requires positive integer headcount and non-negative integer 
 
 test('delivery deducts stock exactly once and refuses insufficient or corrupt stock', () => {
   assert.match(html, /v\.status==='Livrée'&&o\.status!=='Livrée'/);
-  assert.match(html, /!Number\.isSafeInteger\(stock\)\|\|stock<qty/);
+  assert.match(html, /!Number\.isSafeInteger\(stock\)\|\|availableForThisOrder<qty/);
   assert.match(html, /p\.stock=stock-qty/);
   assert.match(html, /o\.status==='Livrée'&&v\.status!=='Livrée'/);
 });
