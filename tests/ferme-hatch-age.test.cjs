@@ -92,3 +92,16 @@ test('local prototype never loads or initializes a remote database client', () =
   assert.doesNotMatch(html, /supabase-js|SUPABASE_KEY|SUPABASE_URL|connectCloud|startCloudSync\(\)|supa\./i);
   assert.match(html, /Aucune connexion à une base distante/);
 });
+
+
+test('egg collection rejects zero, fractional and unsafe quantities in both entry paths', () => {
+  assert.match(html, /function addEgg\(\)[\\s\\S]*?Number\\.isSafeInteger\\(qty\\)\\|\\|qty<=0/);
+  assert.match(html, /eggForm'\)\.onsubmit[\\s\\S]*?Number\.isSafeInteger\(qty\)\|\|qty<=0/);
+});
+
+test('mortality requires a positive integer and cannot exceed the selected lot headcount', () => {
+  assert.match(html, /function addHealth\(\)[\\s\\S]*?Number\.isSafeInteger\(count\)/);
+  assert.match(html, /count>Number\(l\.current\)/);
+  assert.match(html, /l\.current=Number\(l\.current\)-count/);
+  assert.doesNotMatch(html, /l\.current=Math\.max\(0,l\.current-\(\+v\.count\)\)/);
+});
