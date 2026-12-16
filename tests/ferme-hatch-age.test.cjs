@@ -65,3 +65,9 @@ test('version 2 migration preserves legacy data without guessing hatch dates', (
 test('JSON import uses the same additive migration path', () => {
   assert.match(html, /db=migrateData\(x\);save\(\)/);
 });
+
+test('Vercel branch Preview never starts cloud synchronization', () => {
+  assert.match(html, /function startCloudSync\(\)/);
+  assert.match(html, /host\.endsWith\('\.vercel\.app'\)&&host\.includes\('-git-'\)/);
+  assert.match(html, /startCloudSync\(\);/);
+});
