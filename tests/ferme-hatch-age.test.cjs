@@ -170,3 +170,9 @@ test('delivery deducts stock exactly once and refuses insufficient or corrupt st
   assert.match(html, /p\.stock=stock-qty/);
   assert.match(html, /o\.status==='Livrée'&&v\.status!=='Livrée'/);
 });
+
+
+test('orders retain stable product identity and legacy name fallback is ambiguity-safe', () => {
+  assert.match(html, /productId:p\.id/);
+  assert.match(html, /const matches=o\.productId\?db\.products\.filter\(x=>x\.id===o\.productId\):db\.products\.filter\(x=>x\.name===o\.product\),p=matches\.length===1\?matches\[0\]:null/);
+});
