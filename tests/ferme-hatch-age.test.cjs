@@ -71,3 +71,19 @@ test('Vercel branch Preview never starts cloud synchronization', () => {
   assert.match(html, /host\.endsWith\('\.vercel\.app'\)&&host\.includes\('-git-'\)/);
   assert.match(html, /startCloudSync\(\);/);
 });
+
+
+test('migration replaces hostile and duplicate IDs across every imported collection', () => {
+  const collections = ['products','orders','lots','feeds','health','finance','consumptions','eggs'];
+  const hostile = `x');alert(1);//`;
+  const raw = Object.fromEntries(collections.map(key => [key, [{id:hostile, note:'kept'}, {id:'safe_id-1', note:'valid'}, {id:'safe_id-1', note:'duplicate'}]]));
+  const migrated = migrateData(raw);
+  for (const key of collections) {
+    assert.equal(migrated[key][0].note, 'kept');
+    assert.notEqual(migrated[key][0].id, hostile);
+    assert.equal(migrated[key][1].id, 'safe_id-1');
+    assert.notEqual(migrated[key][2].id, 'safe_id-1');
+    assert.equal(new Set(migrated[key].map(row => row.id)).size, 3);
+    assert.ok(migrated[key].every(row => /^[A-Za-z0-9_-]{1,80}$/.test(row.id)));
+  }
+});
