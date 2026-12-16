@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 
 const html = fs.readFileSync('index.html', 'utf8');
-const start = html.indexOf('function lotAge(value){');
+const ageDeclaration = html.match(/function lotAge\\(value(?:,now=new Date\\(\\))?\\)\\{/);\nconst start = ageDeclaration ? ageDeclaration.index : -1;
 const end = html.indexOf('function addLot(){', start);
 assert.ok(start >= 0 && end > start, 'lotAge must be present before addLot');
 const lotAge = vm.runInNewContext(html.slice(start, end) + '; lotAge');
