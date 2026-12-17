@@ -225,3 +225,14 @@ test('feed ledger stores positive gram quantities with an explicit in/out direct
   assert.match(html, /kind:'consumption',direction:'out',quantityGrams:grams/);
   assert.match(html, /kind:'opening',direction:'in',quantityGrams:Math\.round\(kg\*1000\)/);
 });
+
+
+test('feed creation dialog is not invoked automatically during page initialization', () => {
+  const start = html.indexOf('function addFeed(){');
+  const end = html.indexOf('function addHealth()', start);
+  assert.ok(start >= 0 && end > start);
+  const section = html.slice(start, end);
+  assert.match(section, /^function addFeed\(\)\{/);
+  assert.match(section, /\}\s*$/);
+  assert.doesNotMatch(section, /\}\s*ask\(['"]Ajouter un aliment['"]/);
+});
