@@ -215,6 +215,6 @@ test('manual feed stock corrections append a signed adjustment with a required r
   assert.match(html, /!v\.reason\.trim\(\)/);
 });
 test('unchanged feed quantity does not create a zero-value ledger movement', () => {
-  assert.match(html, /if\(delta!==0&& !?recordFeedMovement/);
+  assert.match(html, /if\(delta!==0&&!recordFeedMovement/);
   assert.match(html, /grams===0/);
 });
