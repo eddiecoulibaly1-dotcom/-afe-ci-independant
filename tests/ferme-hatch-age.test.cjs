@@ -51,19 +51,19 @@ test('age display is refreshed after local midnight and when the tab becomes vis
 const migrationStart = html.indexOf('function migrateData(raw){');
 const migrationEnd = html.indexOf('function load(){', migrationStart);
 assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, 'versioned migration must precede load');
-const migrateData = vm.runInNewContext('const base={products:[]};' + html.slice(migrationStart, migrationEnd) + ';migrateData', { structuredClone });
-test('version 2 migration preserves legacy data without guessing hatch dates', () => {
+const migrateData = vm.runInNewContext('const base={products:[]};' + html.slice(migrationStart, migrationEnd) + ';migrateData', { structuredClone, today: () => '2026-12-17' });
+test('version 2 migration preserves legacy data without guessing hatch dates and initializes v4 ledger', () => {
   const legacy = { products:[{id:'p1'}], orders:[{id:'o1'}], lots:[{id:'l1',date:'2026-01-01',initial:20,current:18}], feeds:[{id:'f1',qty:40}], finance:[{id:'x1',amount:10}] };
   const migrated = migrateData(legacy);
-  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.schemaVersion, 4);
   assert.equal(migrated.orders[0].id, 'o1');
   assert.equal(migrated.finance[0].amount, 10);
   assert.equal(migrated.lots[0].date, '2026-01-01');
   assert.equal(migrated.lots[0].birthDate, '');
   assert.equal(migrated.feeds[0].feedType, 'Non précisé');
 });
-test('version 2 localStorage data persists the version 3 migration', () => {
-  assert.match(html, /Number\(x\.schemaVersion\|\|0\)<3/);
+test('version 3 localStorage data persists the version 4 migration', () => {
+  assert.match(html, /Number\(x\.schemaVersion\|\|0\)<4/);
 });
 
 test('JSON import uses the same additive migration path', () => {
