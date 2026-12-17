@@ -21,3 +21,21 @@ test('migration does not reconstruct old consumption history as new movements',(
  const migration=source.slice(source.indexOf('function migrateData'),source.indexOf('function load()'));
  assert.doesNotMatch(migration,/y\.consumptions\.map/);
 });
+
+test('v5 migration fills only feeds with no existing ledger movement',()=>{
+ const migration=source.slice(source.indexOf('function migrateData'),source.indexOf('function load()'));
+ assert.match(migration,/y\.feedMovements\.some\(m=>m&&String\(m\.feedId\)===feedId\)/);
+ assert.match(migration,/if\(!hasAnyMovement&&Number\.isFinite\(kg\)&&kg>0\)/);
+ assert.match(migration,/source:'migration-v5'/);
+ assert.match(migration,/y\.schemaVersion=5/);
+});
+
+test('v5 migration persistence guard upgrades previously-versioned v4 data',()=>{
+ assert.match(source,/if\(Number\(x\.schemaVersion\|\|0\)<5\)localStorage\.setItem\(KEY,JSON\.stringify\(y\)\)/);
+});
+
+test('v5 migration does not synthesize an opening when a feed already has consumption history',()=>{
+ const migration=source.slice(source.indexOf('function migrateData'),source.indexOf('function load()'));
+ assert.match(migration,/hasAnyMovement/);
+ assert.doesNotMatch(migration,/y\.feedMovements\.length===0/);
+});
