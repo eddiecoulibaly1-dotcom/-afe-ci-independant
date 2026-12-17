@@ -7,7 +7,7 @@ test('v4 migration creates one opening movement per positive legacy feed stock',
  assert.match(source,/y\.feedMovements=Array\.isArray\(y\.feedMovements\)\?y\.feedMovements:\[\]/);
  assert.match(source,/kind:'opening'/);
  assert.match(source,/Math\.round\(kg\*1000\)/);
- assert.match(source,/y\.schemaVersion=4/);
+ assert.match(source,/y\.schemaVersion=5/);
 });
 
 test('consumption validates and records integer grams before updating legacy projection',()=>{
