@@ -67,7 +67,8 @@ test('version 2 localStorage data persists the version 3 migration', () => {
 });
 
 test('JSON import uses the same additive migration path', () => {
-  assert.match(html, /db=migrateData\(x\);save\(\)/);
+  assert.match(html, /const imported=validateImportPayload\(parsed\)/);
+  assert.match(html, /db=imported;save\(\)/);
 });
 
 test('prototype remains local-only regardless of the Preview URL shape', () => {
@@ -194,4 +195,12 @@ test('two orders cannot reserve or deliver more than the same product stock', ()
   assert.match(html, /RESERVED_ORDER_STATUSES\.includes\(o\.status\)/);
   assert.match(html, /RESERVED_ORDER_STATUSES\.includes\(v\.status\)/);
   assert.match(html, /availableForThisOrder<qty/);
+});
+
+
+test('declared arrival age is displayed separately and never replaces hatch-derived age', () => {
+  assert.match(html, /Âge déclaré à l’arrivée/);
+  assert.match(html, /Âge calculé depuis l’éclosion/);
+  assert.match(html, /lotAge\(l\.birthDate\)/);
+  assert.match(html, /birthDate:\s*v\.birthDate\|\|''/);
 });
