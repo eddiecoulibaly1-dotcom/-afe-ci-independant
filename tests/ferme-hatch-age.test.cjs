@@ -204,3 +204,17 @@ test('declared arrival age is displayed separately and never replaces hatch-deri
   assert.match(html, /lotAge\(l\.birthDate\)/);
   assert.match(html, /birthDate:\s*v\.birthDate\|\|''/);
 });
+
+test('new feed creation records its positive opening balance in the v4 ledger', () => {
+  assert.match(html, /recordFeedMovement\(feed,'opening',qty,today\(\),'feed-creation'\)/);
+  assert.match(html, /kind,quantityGrams:grams,occurredOn,source,reason:reason\|\|null/);
+});
+test('manual feed stock corrections append a signed adjustment with a required reason', () => {
+  assert.match(html, /const qty=Number\(v\.qty\),threshold=Number\(v\.threshold\),previous=Number\(f\.qty\),delta=qty-previous/);
+  assert.match(html, /recordFeedMovement\(f,'adjustment',delta,today\(\),'manual-adjustment',v\.reason\.trim\(\)\)/);
+  assert.match(html, /!v\.reason\.trim\(\)/);
+});
+test('unchanged feed quantity does not create a zero-value ledger movement', () => {
+  assert.match(html, /if\(delta!==0&& !?recordFeedMovement/);
+  assert.match(html, /grams===0/);
+});
