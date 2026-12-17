@@ -10,10 +10,10 @@ const ve=html.indexOf('function importData(){',vs);
 assert.ok(ms>=0&&me>ms&&vs>me&&ve>vs,'migration and import validator must be defined');
 const source=html.slice(ms,me)+html.slice(vs,ve)+';({migrateData,validateImportPayload})';
 const base={products:[],orders:[],lots:[],feeds:[],health:[],finance:[],consumptions:[],eggs:[]};
-const api=vm.runInNewContext('const base='+JSON.stringify(base)+';'+source,{structuredClone});
+const api=vm.runInNewContext('const base='+JSON.stringify(base)+';'+source,{structuredClone,today:()=> '2026-12-17'});
 test('legacy export with required arrays and omitted optional collections remains importable',()=>{
  const migrated=api.validateImportPayload({products:[{id:'p1',name:'Pintade'}],orders:[],lots:[{id:'l1',date:'2025-01-01'}]});
- assert.equal(migrated.schemaVersion,3);
+ assert.equal(migrated.schemaVersion,4);
  assert.equal(migrated.products[0].name,'Pintade');
  assert.equal(migrated.lots[0].birthDate,'');
  assert.deepEqual(Array.from(migrated.eggs),[]);
