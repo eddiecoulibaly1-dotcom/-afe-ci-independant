@@ -1,4 +1,4 @@
-# Ferme & Boutique — plan du registre alimentaire v4
+# Ferme & Boutique — plan du registre alimentaire v5
 
 ## Objectif
 
@@ -10,7 +10,7 @@ Ce lot concerne exclusivement le prototype racine `index.html`, ses tests sous `
 
 ## Modèle proposé
 
-Ajouter `feedMovements: []` à l'état local et incrémenter le schéma de sauvegarde vers v4.
+Ajouter `feedMovements: []` à l'état local et incrémenter le schéma de sauvegarde vers v5.
 
 Chaque mouvement contient :
 - `id` : identifiant unique validé (UUID ou identifiant opaque limité à [A-Za-z0-9_-]) ;
@@ -20,7 +20,7 @@ Chaque mouvement contient :
 - `occurredOn` : date civile locale ISO `YYYY-MM-DD`, validée sans conversion UTC ;
 - `lotId` : référence facultative au lot d'élevage ;
 - `reason` : motif obligatoire pour les ajustements ;
-- `source` : origine technique (`migration-v4`, `manual`, `consumption-form`) ;
+- `source` : origine technique (`migration-v5`, `manual`, `consumption-form`) ;
 - `createdAt` : horodatage ISO de création, distinct de la date métier.
 
 Les entrées augmentent le solde ; les consommations le diminuent. Un ajustement est signé via un champ `direction` (`in` ou `out`) et exige un motif. Le solde est la somme déterministe des mouvements, en grammes, puis affiché en kg.
@@ -31,8 +31,8 @@ Les entrées augmentent le solde ; les consommations le diminuent. Un ajustement
 2. Pour chaque aliment historique sans mouvement, créer exactement un mouvement `opening` égal au stock courant observé au moment de la migration.
 3. Ne pas reconstituer les consommations antérieures à partir de `consumptions` : leur historique peut être incomplet ou déjà reflété dans `feeds.qty`. Cela créerait un double débit.
 4. Marquer la migration avec une version et un identifiant stable ; la relancer doit être idempotent.
-5. Conserver `feeds.qty` comme champ de compatibilité dans les exports v1-v3. Pour les exports v4, l'écrire comme projection du journal.
-6. À l'import, accepter les anciens schémas, valider intégralement le journal v4, vérifier les références et les doublons, puis remplacer l'état seulement après validation complète.
+5. Conserver `feeds.qty` comme champ de compatibilité dans les exports v1-v3. Pour les exports v5, l'écrire comme projection du journal.
+6. À l'import, accepter les anciens schémas, valider intégralement le journal v5, vérifier les références et les doublons, puis remplacer l'état seulement après validation complète.
 7. Ne jamais supprimer ni réécrire les mouvements existants lors d'une migration.
 
 ## Invariants
@@ -47,10 +47,10 @@ Les entrées augmentent le solde ; les consommations le diminuent. Un ajustement
 
 ## Plan de tests
 
-- Migration v3 -> v4 avec stock positif, nul et décimal en kg.
+- Migration v3 -> v5 avec stock positif, nul et décimal en kg.
 - Migration répétée : aucun mouvement d'ouverture dupliqué.
 - Import v1-v3 : mêmes effectifs, stocks et données métier après restauration.
-- Import v4 : référence inconnue, identifiant dupliqué, quantité non entière et solde négatif rejetés sans mutation.
+- Import v5 : référence inconnue, identifiant dupliqué, quantité non entière et solde négatif rejetés sans mutation.
 - Réception : solde augmenté exactement.
 - Consommation : solde diminué ; dépassement refusé sans écriture.
 - Ajustement entrant/sortant : motif obligatoire et calcul exact.
