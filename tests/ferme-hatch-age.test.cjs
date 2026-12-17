@@ -30,7 +30,7 @@ test('age is computed from local calendar days and formatted as weeks plus days'
   const result = lotAge(shiftLocal(-10));
   assert.equal(result.valid, true);
   assert.equal(result.days, 10);
-  assert.match(result.label, /1 sem\\. \\+ 3 j/);
+  assert.match(result.label, /1 sem\. \+ 3 j/);
 });
 test('arrival date is not used as a hatch date for legacy lots', () => {
   const legacy = { date: shiftLocal(-20), arrivalDate: shiftLocal(-20) };
@@ -44,8 +44,8 @@ test('calendar-day arithmetic remains stable across leap days', () => {
 });
 test('age display is refreshed after local midnight and when the tab becomes visible', () => {
   assert.match(html, /scheduleNextAgeRefresh/);
-  assert.match(html, /addEventListener\\('focus',refreshAgeIfDayChanged\\)/);
-  assert.match(html, /addEventListener\\('visibilitychange'/);
+  assert.match(html, /addEventListener\('focus',refreshAgeIfDayChanged\)/);
+  assert.match(html, /addEventListener\('visibilitychange'/);
 });
 
 const migrationStart = html.indexOf('function migrateData(raw){');
@@ -63,16 +63,16 @@ test('version 2 migration preserves legacy data without guessing hatch dates and
   assert.equal(migrated.feeds[0].feedType, 'Non précisé');
 });
 test('version 3 localStorage data persists the version 4 migration', () => {
-  assert.match(html, /Number\\(x\\.schemaVersion\\|\\|0\\)<4/);
+  assert.match(html, /Number\(x\.schemaVersion\|\|0\)<4/);
 });
 
 test('JSON import uses the same additive migration path', () => {
-  assert.match(html, /const imported=validateImportPayload\\(parsed\\)/);
-  assert.match(html, /db=imported;save\\(\\)/);
+  assert.match(html, /const imported=validateImportPayload\(parsed\)/);
+  assert.match(html, /db=imported;save\(\)/);
 });
 
 test('prototype remains local-only regardless of the Preview URL shape', () => {
-  assert.doesNotMatch(html, /supabase-js|SUPABASE_KEY|SUPABASE_URL|connectCloud|startCloudSync\\(\\)|supa\\./i);
+  assert.doesNotMatch(html, /supabase-js|SUPABASE_KEY|SUPABASE_URL|connectCloud|startCloudSync\(\)|supa\./i);
   assert.match(html, /Aucune connexion à une base distante/);
 });
 
@@ -94,7 +94,7 @@ test('migration replaces hostile and duplicate IDs across every imported collect
 
 
 test('local prototype never loads or initializes a remote database client', () => {
-  assert.doesNotMatch(html, /supabase-js|SUPABASE_KEY|SUPABASE_URL|connectCloud|startCloudSync\\(\\)|supa\\./i);
+  assert.doesNotMatch(html, /supabase-js|SUPABASE_KEY|SUPABASE_URL|connectCloud|startCloudSync\(\)|supa\./i);
   assert.match(html, /Aucune connexion à une base distante/);
 });
 
@@ -129,64 +129,78 @@ test('orders reject fractional quantities before persistence', () => {
 
 
 test('lot headcount adjustment rejects fractions and non-finite values', () => {
-  assert.match(html, /Number\\.isSafeInteger\\(current\\)\\|\\|current<0/);
+  assert.match(html, /Number\.isSafeInteger\(current\)\|\|current<0/);
   assert.match(html, /L’effectif doit être un entier positif ou nul/);
 });
 
 test('feed stock and alert threshold reject negative and non-finite values', () => {
-  assert.match(html, /Number\\.isFinite\\(qty\\),? ?\\|\\|qty<0/);
-  assert.match(html, /Number\\.isFinite\\(threshold\\),? ?\\|\\|threshold<0/);
+  assert.match(html, /Number\.isFinite\(qty\),? ?\|\|qty<0/);
+  assert.match(html, /Number\.isFinite\(threshold\),? ?\|\|threshold<0/);
 });
 
 test('feed consumption rejects NaN, infinity and quantities above available stock', () => {
-  assert.match(html, /!Number\\.isFinite\\(q\\)\\|\\|q<=0/);
-  assert.match(html, /!Number\\.isFinite\\(Number\\(f\\.qty\\)\\)\\|\\|q>Number\\(f\\.qty\\)/);
+  assert.match(html, /!Number\.isFinite\(q\)\|\|q<=0/);
+  assert.match(html, /!Number\.isFinite\(Number\(f\.qty\)\)\|\|q>Number\(f\.qty\)/);
 });
 
 test('orders reject invalid shipping costs and non-finite totals', () => {
-  assert.match(html, /!Number\\.isFinite\\(shipping\\)\\|\\|shipping<0/);
-  assert.match(html, /!Number\\.isFinite\\(total\\)\\|\\|total<0/);
+  assert.match(html, /!Number\.isFinite\(shipping\)\|\|shipping<0/);
+  assert.match(html, /!Number\.isFinite\(total\)\|\|total<0/);
 });
 
 test('finance entries reject NaN and infinite amounts', () => {
-  assert.match(html, /!Number\\.isFinite\\(amount\\)\\|\\|amount<=0/);
+  assert.match(html, /!Number\.isFinite\(amount\)\|\|amount<=0/);
 });
 
 test('seven-day egg summary uses local calendar date instead of UTC slicing', () => {
-  assert.match(html, /let from=\\[d\\.getFullYear\\(\\),String\\(d\\.getMonth\\(\\)\\+1\\)/);
-  assert.doesNotMatch(html, /d\\.toISOString\\(\\)\\.slice\\(0,10\\)/);
+  assert.match(html, /let from=\[d\.getFullYear\(\),String\(d\.getMonth\(\)\+1\)/);
+  assert.doesNotMatch(html, /d\.toISOString\(\)\.slice\(0,10\)/);
 });
 
 
 test('product creation rejects non-finite prices and non-integer or negative stock', () => {
-  assert.match(html, /Number\\.isFinite\\(price\\),? ?\\|\\|price<0/);
-  assert.match(html, /Number\\.isSafeInteger\\(stock\\),? ?\\|\\|stock<0/);
+  assert.match(html, /Number\.isFinite\(price\),? ?\|\|price<0/);
+  assert.match(html, /Number\.isSafeInteger\(stock\),? ?\|\|stock<0/);
 });
 
 test('lot creation requires positive integer headcount and non-negative integer arrival age', () => {
-  assert.match(html, /Number\\.isSafeInteger\\(initial\\),? ?\\|\\|initial<=0/);
-  assert.match(html, /Number\\.isSafeInteger\\(age\\),? ?\\|\\|age<0/);
-  assert.match(html, /age=Number\\(v\\.age\\),hatch=v\\.birthDate\\?lotAge\\(v\\.birthDate\\)/);
+  assert.match(html, /Number\.isSafeInteger\(initial\),? ?\|\|initial<=0/);
+  assert.match(html, /Number\.isSafeInteger\(age\),? ?\|\|age<0/);
+  assert.match(html, /age=Number\(v\.age\),hatch=v\.birthDate\?lotAge\(v\.birthDate\)/);
 });
 
 test('delivery deducts stock exactly once and refuses insufficient or corrupt stock', () => {
-  assert.match(html, /v\\.status==='Livrée'&&o\\.status!=='Livrée'/);
-  assert.match(html, /!Number\\.isSafeInteger\\(stock\\)\\|\\|availableForThisOrder<qty/);
-  assert.match(html, /p\\.stock=stock-qty/);
-  assert.match(html, /o\\.status==='Livrée'&&v\\.status!=='Livrée'/);
+  assert.match(html, /v\.status==='Livrée'&&o\.status!=='Livrée'/);
+  assert.match(html, /!Number\.isSafeInteger\(stock\)\|\|availableForThisOrder<qty/);
+  assert.match(html, /p\.stock=stock-qty/);
+  assert.match(html, /o\.status==='Livrée'&&v\.status!=='Livrée'/);
 });
 
 
 test('orders retain stable product identity and legacy name fallback is ambiguity-safe', () => {
-  assert.match(html, /productId:p\\.id/);
-  assert.match(html, /const matches=o\\.productId\\?db\\.products\\.filter\\(x=>x\\.id===o\\.productId\\):db\\.products\\.filter\\(x=>x\\.name===o\\.product\\),p=matches\\.length===1\\?matches\\[0\\]:null/);
+  assert.match(html, /productId:p\.id/);
+  assert.match(html, /const matches=o\.productId\?db\.products\.filter\(x=>x\.id===o\.productId\):db\.products\.filter\(x=>x\.name===o\.product\),p=matches\.length===1\?matches\[0\]:null/);
 });
 
 
 test('confirmed, preparing and ready orders reserve stock; cancellation releases the derived reservation', () => {
-  assert.match(html, /const RESERVED_ORDER_STATUSES=\\['Confirmée','En préparation','Prête'\\]/);
-  assert.match(html, /function reservedForProduct\\(productId,excludeOrderId=''/);
+  assert.match(html, /const RESERVED_ORDER_STATUSES=\['Confirmée','En préparation','Prête'\]/);
+  assert.match(html, /function reservedForProduct\(productId,excludeOrderId=''/);
   assert.match(html, /stock-alreadyReserved<qty/);
-  assert.match(html, /const otherReserved=reservedForProduct\\(p&&p\\.id,o\\.id\\),availableForThisOrder=stock-otherReserved/);
-  assert.match(html, /p\\.stock=stock-qty/);
+  assert.match(html, /const otherReserved=reservedForProduct\(p&&p\.id,o\.id\),availableForThisOrder=stock-otherReserved/);
+  assert.match(html, /p\.stock=stock-qty/);
+});
+
+
+test('two orders cannot reserve or deliver more than the same product stock', () => {
+  assert.match(html, /RESERVED_ORDER_STATUSES\\.includes\\(o\\.status\\)/);
+  assert.match(html, /RESERVED_ORDER_STATUSES\\.includes\\(v\\.status\\)/);
+  assert.match(html, /availableForThisOrder<qty/);
+});
+
+test('declared arrival age is displayed separately and never replaces hatch-derived age', () => {
+  assert.match(html, /Âge déclaré à l’arrivée/);
+  assert.match(html, /Âge calculé depuis l’éclosion/);
+  assert.match(html, /lotAge\\(l\\.birthDate\\)/);
+  assert.match(html, /birthDate:\\s*v\\.birthDate\\|\\|''/);
 });
