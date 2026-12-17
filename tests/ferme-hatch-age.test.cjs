@@ -218,3 +218,10 @@ test('unchanged feed quantity does not create a zero-value ledger movement', () 
   assert.match(html, /if\(delta!==0&&!recordFeedMovement/);
   assert.match(html, /grams===0/);
 });
+
+test('feed ledger stores positive gram quantities with an explicit in/out direction', () => {
+  assert.match(html, /direction=rawGrams<0\?'out':'in'/);
+  assert.match(html, /kind,direction,quantityGrams:grams/);
+  assert.match(html, /kind:'consumption',direction:'out',quantityGrams:grams/);
+  assert.match(html, /kind:'opening',direction:'in',quantityGrams:Math\.round\(kg\*1000\)/);
+});
