@@ -67,7 +67,8 @@ test('version 2 localStorage data persists the version 3 migration', () => {
 });
 
 test('JSON import uses the same additive migration path', () => {
-  assert.match(html, /const imported=validateImportPayload\(parsed\)/);\n  assert.match(html, /db=imported;save\(\)/);
+  assert.match(html, /const imported=validateImportPayload\(parsed\)/);
+  assert.match(html, /db=imported;save\(\)/);
 });
 
 test('prototype remains local-only regardless of the Preview URL shape', () => {
