@@ -4,6 +4,7 @@ on:
     branches:
       - fix/ferme-hatch-date-local-age
       - test/ferme-order-reservation-invariants-*
+      - feat/ferme-stock-ledger-v4-impl-*
     paths:
       - "index.html"
       - "tests/*.test.cjs"
