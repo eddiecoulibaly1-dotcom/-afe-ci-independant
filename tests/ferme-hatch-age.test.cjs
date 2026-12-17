@@ -196,3 +196,11 @@ test('two orders cannot reserve or deliver more than the same product stock', ()
   assert.match(html, /RESERVED_ORDER_STATUSES\.includes\(v\.status\)/);
   assert.match(html, /availableForThisOrder<qty/);
 });
+
+
+test('declared arrival age is displayed separately and never replaces hatch-derived age', () => {
+  assert.match(html, /Âge déclaré à l’arrivée/);
+  assert.match(html, /Âge calculé depuis l’éclosion/);
+  assert.match(html, /lotAge\(l\.birthDate\)/);
+  assert.match(html, /birthDate:\s*v\.birthDate\|\|''/);
+});
