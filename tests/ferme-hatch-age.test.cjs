@@ -55,7 +55,7 @@ const migrateData = vm.runInNewContext('const base={products:[]};' + html.slice(
 test('version 2 migration preserves legacy data without guessing hatch dates and initializes v4 ledger', () => {
   const legacy = { products:[{id:'p1'}], orders:[{id:'o1'}], lots:[{id:'l1',date:'2026-01-01',initial:20,current:18}], feeds:[{id:'f1',qty:40}], finance:[{id:'x1',amount:10}] };
   const migrated = migrateData(legacy);
-  assert.equal(migrated.schemaVersion, 5);
+  assert.equal(migrated.schemaVersion, 6);
   assert.equal(migrated.orders[0].id, 'o1');
   assert.equal(migrated.finance[0].amount, 10);
   assert.equal(migrated.lots[0].date, '2026-01-01');
@@ -63,7 +63,7 @@ test('version 2 migration preserves legacy data without guessing hatch dates and
   assert.equal(migrated.feeds[0].feedType, 'Non précisé');
 });
 test('version 3 localStorage data persists the version 4 migration', () => {
-  assert.match(html, /Number\(x\.schemaVersion\|\|0\)<5/);
+  assert.match(html, /Number\(x\.schemaVersion\|\|0\)<6/);
 });
 
 test('JSON import uses the same additive migration path', () => {
@@ -118,7 +118,7 @@ test('version 2 hatchDate is migrated to canonical birthDate without guessing fr
     {id:'canonical', birthDate:'2025-04-05', hatchDate:'2025-04-01', date:'2025-03-01'},
     {id:'arrival-only', date:'2025-02-01', arrivalDate:'2025-02-01'}
   ]});
-  assert.equal(migrated.schemaVersion, 5);
+  assert.equal(migrated.schemaVersion, 6);
   assert.equal(migrated.lots[0].birthDate, '2025-03-04');
   assert.equal(migrated.lots[1].birthDate, '2025-04-05');
   assert.equal(migrated.lots[2].birthDate, '');
@@ -138,9 +138,9 @@ test('feed stock and alert threshold reject negative and non-finite values', () 
   assert.match(html, /Number\.isFinite\(threshold\),? ?\|\|threshold<0/);
 });
 
-test('feed consumption rejects NaN, infinity and quantities above available stock', () => {
+test('feed consumption validates against the ledger-derived balance', () => {
   assert.match(html, /!Number\.isFinite\(q\)\|\|q<=0/);
-  assert.match(html, /!Number\.isFinite\(Number\(f\.qty\)\)\|\|q>Number\(f\.qty\)/);
+  assert.match(html, /!Number\.isFinite\(feedStockKg\(f\)\)\|\|q>feedStockKg\(f\)/);
 });
 
 test('orders reject invalid shipping costs and non-finite totals', () => {
