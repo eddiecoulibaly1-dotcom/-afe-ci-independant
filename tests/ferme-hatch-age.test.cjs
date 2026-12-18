@@ -250,10 +250,11 @@ test('feed receipt UI exposes a dedicated form with feed, positive kg quantity a
 
 test('feed receipt records one positive inbound movement and updates only the compatibility projection', () => {
   const ledgerStart = html.indexOf('function feedMovementBalanceGrams(');
+  const ledgerEnd = html.indexOf('function feedStockGrams(', ledgerStart);
   const start = html.indexOf('function recordFeedMovement(');
   const end = html.indexOf('function addFeed(){', start);
-  assert.ok(ledgerStart >= 0 && start > ledgerStart && end > start, 'ledger and movement helpers must exist');
-  const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(ledgerStart, start) + html.slice(start, end) + ';({recordFeedMovement,db})');
+  assert.ok(ledgerStart >= 0 && ledgerEnd > ledgerStart && start > ledgerEnd && end > start, 'ledger and movement helpers must exist');
+  const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(ledgerStart, ledgerEnd) + html.slice(start, end) + ';({recordFeedMovement,db})');
   const feed = {id:'feed-1',qty:0};
   const movement = helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18');
   assert.equal(movement.id, 'movement-1');
