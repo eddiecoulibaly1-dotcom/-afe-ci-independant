@@ -13,7 +13,7 @@ const base={products:[],orders:[],lots:[],feeds:[],health:[],finance:[],consumpt
 const api=vm.runInNewContext('const base='+JSON.stringify(base)+';'+source,{structuredClone,today:()=> '2026-12-17'});
 test('legacy export with required arrays and omitted optional collections remains importable',()=>{
  const migrated=api.validateImportPayload({products:[{id:'p1',name:'Pintade'}],orders:[],lots:[{id:'l1',date:'2025-01-01'}]});
- assert.equal(migrated.schemaVersion,5);
+ assert.equal(migrated.schemaVersion,6);
  assert.equal(migrated.products[0].name,'Pintade');
  assert.equal(migrated.lots[0].birthDate,'');
  assert.deepEqual(Array.from(migrated.eggs),[]);
