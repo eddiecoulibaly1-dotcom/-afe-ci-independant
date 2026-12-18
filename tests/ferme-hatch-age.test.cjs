@@ -173,7 +173,7 @@ test('lot creation requires positive integer headcount and non-negative integer 
 
 test('delivery deducts stock exactly once and refuses insufficient or corrupt stock', () => {
   assert.match(html, /v\.status==='Livrée'&&o\.status!=='Livrée'/);
-  assert.match(html, /!Number\.isSafeInteger\(stock\)\|\|availableForThisOrder<qty/);
+  assert.match(html, /!Number\.isSafeInteger\(stock\)\|\|stock<0\|\|!Number\.isSafeInteger\(otherReserved\)\|\|availableForThisOrder<qty/);
   assert.match(html, /p\.stock=stock-qty/);
   assert.match(html, /o\.status==='Livrée'&&v\.status!=='Livrée'/);
 });
@@ -188,7 +188,7 @@ test('orders retain stable product identity and legacy name fallback is ambiguit
 test('confirmed, preparing and ready orders reserve stock; cancellation releases the derived reservation', () => {
   assert.match(html, /const RESERVED_ORDER_STATUSES=\['Confirmée','En préparation','Prête'\]/);
   assert.match(html, /function reservedForProduct\(productId,excludeOrderId=''/);
-  assert.match(html, /stock-alreadyReserved<qty/);
+  assert.match(html, /stock-otherReserved<qty/);
   assert.match(html, /const otherReserved=reservedForProduct\(p&&p\.id,o\.id\),availableForThisOrder=stock-otherReserved/);
   assert.match(html, /p\.stock=stock-qty/);
 });
