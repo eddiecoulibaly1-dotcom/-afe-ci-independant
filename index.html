@@ -50,7 +50,7 @@ if(rows.length>limit)throw new Error('Collection trop volumineuse : '+key);
 if(rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw new Error('Enregistrement invalide : '+key);
 }
 for(const movement of raw.feedMovements||[]){
-if(typeof movement.id!=='string'||!movement.id||movement.id.length>128||typeof movement.feedId!=='string'||!movement.feedId||typeof movement.kind!=='string'||!movement.kind||!['in','out'].includes(movement.direction)||!Number.isSafeInteger(movement.quantityGrams)||movement.quantityGrams<=0||typeof movement.occurredOn!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(movement.occurredOn))throw new Error('Mouvement de stock invalide : registre alimentaire non importable.');
+if(typeof movement.id!=='string'||!movement.id||movement.id.length>128||typeof movement.feedId!=='string'||!movement.feedId||typeof movement.kind!=='string'||!movement.kind||!['in','out'].includes(movement.direction)||!Number.isSafeInteger(movement.quantityGrams)||movement.quantityGrams<=0||typeof movement.occurredOn!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(movement.occurredOn))throw new Error('Mouvement de stock invalide : registre alimentaire non importable.');
 if(movement.operationId!==undefined&&movement.operationId!==null&&typeof movement.operationId!=='string')throw new Error('Clé d’opération invalide dans le registre alimentaire.');
 if(movement.lotId!==undefined&&movement.lotId!==null&&typeof movement.lotId!=='string')throw new Error('Référence de lot invalide dans le registre alimentaire.');
 }
