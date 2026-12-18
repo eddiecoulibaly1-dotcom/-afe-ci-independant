@@ -262,7 +262,7 @@ test('feed receipt records one positive inbound movement and updates only the co
   assert.equal(feed.qty, 12.345);
   assert.deepEqual(JSON.parse(JSON.stringify(helper.db.feedMovements[0])), {
     id:'movement-1', feedId:'feed-1', kind:'receipt', direction:'in', quantityGrams:12345,
-    occurredOn:'2026-12-18', source:'receipt-form', reason:'BL-18', createdAt:helper.db.feedMovements[0].createdAt
+    occurredOn:'2026-12-18', source:'receipt-form', reason:'BL-18', operationId:null, lotId:null, createdAt:helper.db.feedMovements[0].createdAt
   });
   assert.equal(helper.recordFeedMovement(feed, 'consumption', -12.346, '2026-12-18', 'consumption-form'), false);
   assert.equal(helper.db.feedMovements.length, 1);
