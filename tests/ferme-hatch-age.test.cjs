@@ -48,10 +48,11 @@ test('age display is refreshed after local midnight and when the tab becomes vis
   assert.match(html, /addEventListener\('visibilitychange'/);
 });
 
+const helperStart = html.indexOf('function feedMovementBalanceGrams(');
 const migrationStart = html.indexOf('function migrateData(raw){');
 const migrationEnd = html.indexOf('function load(){', migrationStart);
-assert.ok(migrationStart >= 0 && migrationEnd > migrationStart, 'versioned migration must precede load');
-const migrateData = vm.runInNewContext('const base={products:[]};' + html.slice(migrationStart, migrationEnd) + ';migrateData', { structuredClone, today: () => '2026-12-17' });
+assert.ok(helperStart >= 0 && migrationStart > helperStart && migrationEnd > migrationStart, 'ledger helpers and versioned migration must precede load');
+const migrateData = vm.runInNewContext('const base={products:[]};' + html.slice(helperStart, migrationStart) + html.slice(migrationStart, migrationEnd) + ';migrateData', { structuredClone, today: () => '2026-12-17' });
 test('version 2 migration preserves legacy data without guessing hatch dates and initializes v4 ledger', () => {
   const legacy = { products:[{id:'p1'}], orders:[{id:'o1'}], lots:[{id:'l1',date:'2026-01-01',initial:20,current:18}], feeds:[{id:'f1',qty:40}], finance:[{id:'x1',amount:10}] };
   const migrated = migrateData(legacy);
