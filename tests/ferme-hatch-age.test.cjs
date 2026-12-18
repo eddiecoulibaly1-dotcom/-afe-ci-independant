@@ -141,7 +141,7 @@ test('feed stock and alert threshold reject negative and non-finite values', () 
 
 test('feed consumption validates against the ledger-derived balance', () => {
   assert.match(html, /!Number\.isFinite\(q\)\|\|q<=0/);
-  assert.match(html, /!Number\.isFinite\(feedStockKg\(f\)\)\|\|q>feedStockKg\(f\)/);
+  assert.match(html, /recordFeedMovement\(f,'consumption',-q/);\n  assert.match(html, /if\(!Number\.isSafeInteger\(next\)\|\|next<0\)return false/);
 });
 
 test('orders reject invalid shipping costs and non-finite totals', () => {
@@ -257,7 +257,7 @@ test('feed receipt records one positive inbound movement and updates only the co
   const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(ledgerStart, ledgerEnd) + html.slice(start, end) + ';({recordFeedMovement,db})');
   const feed = {id:'feed-1',qty:0};
   const movement = helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18');
-  assert.equal(movement.id, 'movement-1');
+  assert.equal(movement.movement.id, 'movement-1');\n  assert.equal(movement.created, true);
   assert.equal(helper.db.feedMovements.length, 1);
   assert.equal(feed.qty, 12.345);
   assert.deepEqual(JSON.parse(JSON.stringify(helper.db.feedMovements[0])), {
@@ -279,7 +279,7 @@ test('receipt handler validates dates and delegates the stock projection to the 
   const helper = html.slice(helperStart, helperEnd);
   assert.match(handler, /Number\.isFinite\(q\)/);
   assert.match(handler, /calendar\.getFullYear\(\)!==y/);
-  assert.match(handler, /recordFeedMovement\(f,'receipt'/);
+  assert.match(handler, /recordFeedMovement\(f,'receipt'/);\n  assert.match(handler, /operationId/);
   assert.doesNotMatch(handler, /f\.qty\s*=/);
   assert.ok(helper.indexOf('db.feedMovements.push(movement)') < helper.indexOf('feed.qty=next/1000'), 'projection must follow journal append');
 });
