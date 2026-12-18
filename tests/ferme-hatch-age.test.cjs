@@ -258,7 +258,8 @@ test('feed receipt records one positive inbound movement and updates only the co
   const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(ledgerStart, ledgerEnd) + html.slice(start, end) + ';({recordFeedMovement,db})');
   const feed = {id:'feed-1',qty:0};
   const movement = helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18');
-  assert.equal(movement.movement.id, 'movement-1');\n  assert.equal(movement.created, true);
+  assert.equal(movement.movement.id, 'movement-1');
+  assert.equal(movement.created, true);
   assert.equal(helper.db.feedMovements.length, 1);
   assert.equal(feed.qty, 12.345);
   assert.deepEqual(JSON.parse(JSON.stringify(helper.db.feedMovements[0])), {
@@ -280,7 +281,8 @@ test('receipt handler validates dates and delegates the stock projection to the 
   const helper = html.slice(helperStart, helperEnd);
   assert.match(handler, /Number\.isFinite\(q\)/);
   assert.match(handler, /calendar\.getFullYear\(\)!==y/);
-  assert.match(handler, /recordFeedMovement\(f,'receipt'/);\n  assert.match(handler, /operationId/);
+  assert.match(handler, /recordFeedMovement\(f,'receipt'/);
+  assert.match(handler, /operationId/);
   assert.doesNotMatch(handler, /f\.qty\s*=/);
   assert.ok(helper.indexOf('db.feedMovements.push(movement)') < helper.indexOf('feed.qty=next/1000'), 'projection must follow journal append');
 });
