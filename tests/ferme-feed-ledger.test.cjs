@@ -87,7 +87,7 @@ test('zero legacy stock remains zero without inventing a positive opening moveme
 test('stock displays, dashboard, alerts and consumption validation read the ledger', () => {
   assert.match(html, /const stock=feedStockKg\(f\)/);
   assert.match(html, /feedStocks=db\.feeds\.map\(feedStockKg\)/);
-  assert.match(html, /feedStockKg\(f\)<=f\.threshold/);
+  assert.match(html, /Number\.isFinite\(stock\)&&stock<=f\.threshold/);
   assert.match(html, /q>feedStockKg\(f\)/);
-  assert.match(html, /feedStockKg\(f\)\?feedStockKg\(f\)\.toFixed/);
+  assert.match(html, /Number\.isFinite\(feedStockKg\(f\)\)\?feedStockKg\(f\)\.toFixed/);
 });
