@@ -142,7 +142,7 @@ test('feed stock and alert threshold reject negative and non-finite values', () 
 test('feed consumption validates against the ledger-derived balance', () => {
   assert.match(html, /!Number\.isFinite\(q\)\|\|q<=0/);
   assert.match(html, /recordFeedMovement\(f,'consumption',-q/);
-  assert.match(html, /if(!Number.isSafeInteger(next)||next<0)return false/);
+  assert.match(html, /if\(!Number\.isSafeInteger\(next\)\|\|next<0\)return false/);
 });
 
 test('orders reject invalid shipping costs and non-finite totals', () => {
