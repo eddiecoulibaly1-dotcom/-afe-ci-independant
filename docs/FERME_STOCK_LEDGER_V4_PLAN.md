@@ -10,8 +10,10 @@ Le schéma applicatif est actuellement `schemaVersion = 5`. L'état contient `fe
 
 Les parcours actuellement présents dans le prototype comprennent :
 - création d'aliment avec mouvement d'ouverture ;
+- réception d'aliment via formulaire dédié, enregistrée en entrée avec quantité en grammes, date civile validée et référence facultative ;
 - consommation enregistrée en grammes et associée à un lot facultatif ;
 - ajustement manuel de quantité avec motif ;
+- tests ciblés du formulaire de réception, de la direction entrante et de l'ordre journalisation/projection ;
 - validation des quantités et refus des consommations supérieures au stock projeté.
 
 **Limite importante :** le modèle de mouvements est en place, mais les contrôles actuels ne démontrent pas encore que le solde affiché est recalculé exclusivement depuis le journal dans tous les parcours. Le champ historique `feeds.qty` demeure modifié directement par plusieurs opérations. Il s'agit encore d'une projection de compatibilité, pas d'une source de vérité entièrement imposée.
