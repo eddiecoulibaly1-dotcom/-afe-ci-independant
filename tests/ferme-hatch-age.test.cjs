@@ -165,7 +165,7 @@ test('product creation rejects non-finite prices and non-integer or negative sto
 test('lot creation requires positive integer headcount and non-negative integer arrival age', () => {
   assert.match(html, /Number\.isSafeInteger\(initial\),? ?\|\|initial<=0/);
   assert.match(html, /Number\.isSafeInteger\(age\),? ?\|\|age<0/);
-  assert.match(html, /age=Number\(v\.age\),hatch=v\.birthDate\?lotAge\(v\.birthDate\)/);
+  assert.match(html, /const initial=Number\(v\.initial\),age=Number\(v\.age\),hatch=lotAge\(v\.birthDate\)/);
 });
 
 test('delivery deducts stock exactly once and refuses insufficient or corrupt stock', () => {
