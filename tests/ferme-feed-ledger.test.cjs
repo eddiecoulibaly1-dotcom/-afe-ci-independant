@@ -19,6 +19,17 @@ const migrate = vm.runInNewContext(
 );
 const stockReadersSource = html.slice(html.indexOf('function feedStockGrams('), html.indexOf('function migrateData(raw){'));
 
+function movementApi() {
+  const ledgerStart=html.indexOf('function feedMovementBalanceGrams(');
+  const ledgerEnd=html.indexOf('function feedStockGrams(',ledgerStart);
+  const movementStart=html.indexOf('function recordFeedMovement(');
+  const movementEnd=html.indexOf('function addFeed(){',movementStart);
+  assert.ok(ledgerStart>=0&&ledgerEnd>ledgerStart&&movementStart>ledgerEnd&&movementEnd>movementStart);
+  const source='const db={feedMovements:[]};let sequence=0;function id(){return "movement-"+(++sequence)};' +
+    html.slice(ledgerStart,ledgerEnd) + html.slice(movementStart,movementEnd) + ';({recordFeedMovement,db})';
+  return vm.runInNewContext(source);
+}
+
 test('ledger computes signed integer grams per feed only', () => {
   const rows = [
     {feedId:'f1',direction:'in',quantityGrams:12000},
