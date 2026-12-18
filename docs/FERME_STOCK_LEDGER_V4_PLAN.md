@@ -1,62 +1,68 @@
-# Ferme & Boutique — plan du registre alimentaire v5
-
-## Objectif
-
-Remplacer les modifications directes et dispersées de `feeds.qty` par un journal append-only de mouvements, sans perdre les sauvegardes historiques ni recalculer artificiellement le passé.
+# Ferme & Boutique — registre alimentaire v5 : état réel et critères de clôture
 
 ## Périmètre
 
-Ce lot concerne exclusivement le prototype racine `index.html`, ses tests sous `tests/` et cette documentation. Il ne modifie ni COO ni Debate Engine, ni Supabase, ni les paramètres Vercel.
+Ce document concerne exclusivement le prototype racine `index.html`, les tests sous `tests/` et le registre local. Il ne modifie ni COO ni Debate Engine, ni Supabase, ni les paramètres Vercel.
 
-## Modèle proposé
+## État constaté sur la branche de travail
 
-Ajouter `feedMovements: []` à l'état local et incrémenter le schéma de sauvegarde vers v5.
+Le schéma applicatif est actuellement `schemaVersion = 5`. L'état contient `feedMovements` et la migration crée un mouvement `opening` pour chaque aliment positif qui ne possède encore aucun mouvement. Elle ne reconstruit pas les consommations historiques, afin d'éviter un double débit.
+
+Les parcours actuellement présents dans le prototype comprennent :
+- création d'aliment avec mouvement d'ouverture ;
+- consommation enregistrée en grammes et associée à un lot facultatif ;
+- ajustement manuel de quantité avec motif ;
+- validation des quantités et refus des consommations supérieures au stock projeté.
+
+**Limite importante :** le modèle de mouvements est en place, mais les contrôles actuels ne démontrent pas encore que le solde affiché est recalculé exclusivement depuis le journal dans tous les parcours. Le champ historique `feeds.qty` demeure modifié directement par plusieurs opérations. Il s'agit encore d'une projection de compatibilité, pas d'une source de vérité entièrement imposée.
+
+## Modèle cible
 
 Chaque mouvement contient :
-- `id` : identifiant unique validé (UUID ou identifiant opaque limité à [A-Za-z0-9_-]) ;
+- `id` : identifiant unique limité à [A-Za-z0-9_-] ;
 - `feedId` : référence à un aliment existant ;
 - `kind` : `opening`, `receipt`, `consumption` ou `adjustment` ;
-- `quantityGrams` : entier strictement positif en grammes ;
-- `occurredOn` : date civile locale ISO `YYYY-MM-DD`, validée sans conversion UTC ;
-- `lotId` : référence facultative au lot d'élevage ;
-- `reason` : motif obligatoire pour les ajustements ;
-- `source` : origine technique (`migration-v5`, `manual`, `consumption-form`) ;
-- `createdAt` : horodatage ISO de création, distinct de la date métier.
+- `quantityGrams` : entier sûr strictement positif ;
+- `direction` : `in` ou `out` ;
+- `occurredOn` : date civile locale ISO `YYYY-MM-DD` ;
+- `lotId` : référence facultative au lot ;
+- `reason` : obligatoire pour un ajustement ;
+- `source` et `createdAt` : provenance et horodatage technique.
 
-Les entrées augmentent le solde ; les consommations le diminuent. Un ajustement est signé via un champ `direction` (`in` ou `out`) et exige un motif. Le solde est la somme déterministe des mouvements, en grammes, puis affiché en kg.
+Le solde cible est la somme déterministe des entrées moins les sorties, calculée en grammes. Aucun solde négatif n'est permis.
 
-## Migration additive et rétrocompatibilité
+## Migration et rétrocompatibilité
 
-1. Si `feedMovements` existe et est valide, ne pas recréer d'ouverture.
-2. Pour chaque aliment historique sans mouvement, créer exactement un mouvement `opening` égal au stock courant observé au moment de la migration.
-3. Ne pas reconstituer les consommations antérieures à partir de `consumptions` : leur historique peut être incomplet ou déjà reflété dans `feeds.qty`. Cela créerait un double débit.
-4. Marquer la migration avec une version et un identifiant stable ; la relancer doit être idempotent.
-5. Conserver `feeds.qty` comme champ de compatibilité dans les exports v1-v3. Pour les exports v5, l'écrire comme projection du journal.
-6. À l'import, accepter les anciens schémas, valider intégralement le journal v5, vérifier les références et les doublons, puis remplacer l'état seulement après validation complète.
-7. Ne jamais supprimer ni réécrire les mouvements existants lors d'une migration.
+1. Ne jamais recréer une ouverture si l'aliment possède déjà un mouvement.
+2. Pour un aliment historique sans mouvement, créer au plus une ouverture correspondant au stock observé au moment de la migration.
+3. Ne pas reconstituer les consommations anciennes depuis `consumptions` : leur historique peut déjà être reflété dans `feeds.qty`.
+4. Préserver les mouvements existants et les collections métier historiques.
+5. Accepter les sauvegardes historiques seulement après validation complète des collections.
+6. Refuser les références inconnues, identifiants dupliqués, quantités non entières et soldes négatifs avant toute mutation.
+7. Garder `feeds.qty` comme projection rétrocompatible jusqu'à la migration complète des lecteurs/écrivains.
 
-## Invariants
+## Invariants de clôture obligatoires
 
-- Toutes les quantités sont des entiers sûrs en grammes, strictement positifs.
-- Aucun mouvement ne référence un aliment ou un lot inexistant.
-- Aucun solde ne peut devenir négatif.
-- Une consommation est atomique : validation du solde, ajout du mouvement et mise à jour de la projection dans une seule opération locale.
-- Un ajustement exige un motif non vide.
-- Un identifiant de mouvement ne peut apparaître qu'une fois.
-- Une date métier invalide ou future est rejetée selon la règle retenue pour les formulaires ; aucun passage par `toISOString().slice(0,10)` pour les dates civiles locales.
+- Les réceptions augmentent le solde une seule fois.
+- Les consommations diminuent le solde une seule fois.
+- Les ajustements ont une direction explicite et un motif non vide.
+- Les IDs de mouvements sont uniques et les références existent.
+- Une répétition d'opération ne crée pas de double mouvement.
+- Le solde est dérivé du journal ; aucun chemin ne peut le modifier indépendamment.
+- Export/import conserve les mouvements et le solde projeté.
+- Une migration répétée ne duplique aucune ouverture.
 
-## Plan de tests
+## Tests requis avant clôture
 
-- Migration v3 -> v5 avec stock positif, nul et décimal en kg.
-- Migration répétée : aucun mouvement d'ouverture dupliqué.
-- Import v1-v3 : mêmes effectifs, stocks et données métier après restauration.
-- Import v5 : référence inconnue, identifiant dupliqué, quantité non entière et solde négatif rejetés sans mutation.
-- Réception : solde augmenté exactement.
-- Consommation : solde diminué ; dépassement refusé sans écriture.
-- Ajustement entrant/sortant : motif obligatoire et calcul exact.
-- Export puis import : projection du stock identique.
-- Deux soumissions répétées avec le même identifiant : une seule écriture.
+- Migration v1/v3/v4 vers v5, répétée deux fois.
+- Stock historique positif, nul et décimal en kg.
+- Réception, consommation, ajustement entrant et sortant.
+- Refus d'un stock négatif et d'une consommation excessive sans mutation.
+- Idempotence d'une même opération.
+- Référence aliment/lot inexistante et ID dupliqué.
+- Export puis import rétrocompatible.
+- Vérification que tous les écrans lisent le même solde calculé.
 
 ## Limites et séquencement
 
-Cette PR ne déploie pas le registre et ne modifie aucune donnée utilisateur. L'implémentation doit être livrée dans un lot séparé avec tests automatisés avant activation. Les anciennes consommations sans référence fiable au stock initial restent historiques et ne doivent pas être additionnées une seconde fois. La recette mobile et hors ligne doit être exécutée sur Preview uniquement.
+La CI verte et une Preview READY ne prouvent pas la recette utilisateur complète. La migration est locale au navigateur ; aucune donnée utilisateur ni base distante n'est modifiée par ce lot. Les tests mobiles et hors ligne restent à effectuer sur Preview. Le registre ne doit pas être déclaré terminé tant que le solde dérivé du journal n'est pas la source de vérité de tous les parcours.
