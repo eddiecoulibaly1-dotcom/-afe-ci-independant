@@ -89,7 +89,7 @@ test('stock displays, dashboard, alerts and consumption validation read the ledg
   assert.match(html, /feedStocks=db\.feeds\.map\(feedStockKg\)/);
   assert.match(html, /Number\.isFinite\(stock\)&&stock<=f\.threshold/);
   assert.match(html, /recordFeedMovement\(f,'consumption',-q/);
-  assert.match(html, /if(!Number.isSafeInteger(next)||next<0)return false/);
+  assert.match(html, /if\(!Number\.isSafeInteger\(next\)\|\|next<0\)return false/);
   assert.match(html, /Number\.isFinite\(feedStockKg\(f\)\)\?feedStockKg\(f\)\.toFixed/);
 });
 
