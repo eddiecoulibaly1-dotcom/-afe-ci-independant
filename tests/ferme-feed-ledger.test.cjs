@@ -88,6 +88,52 @@ test('stock displays, dashboard, alerts and consumption validation read the ledg
   assert.match(html, /const stock=feedStockKg\(f\)/);
   assert.match(html, /feedStocks=db\.feeds\.map\(feedStockKg\)/);
   assert.match(html, /Number\.isFinite\(stock\)&&stock<=f\.threshold/);
-  assert.match(html, /q>feedStockKg\(f\)/);
+  assert.match(html, /recordFeedMovement\(f,'consumption',-q/);\n  assert.match(html, /if\(!Number\.isSafeInteger\(next\)\|\|next<0\)return false/);
   assert.match(html, /Number\.isFinite\(feedStockKg\(f\)\)\?feedStockKg\(f\)\.toFixed/);
+});
+
+test('replayed receipt with the same operation key creates only one inbound movement', () => {
+  const api=movementApi(),feed={id:'receipt-feed',qty:0};
+  const first=api.recordFeedMovement(feed,'receipt',5,'2026-12-18','receipt-form','BL-42','receipt-op-42');
+  const retry=api.recordFeedMovement(feed,'receipt',5,'2026-12-18','receipt-form','BL-42','receipt-op-42');
+  assert.equal(first.created,true);
+  assert.equal(retry.created,false);
+  assert.equal(retry.movement.id,first.movement.id);
+  assert.equal(api.db.feedMovements.length,1);
+  assert.equal(feed.qty,5);
+  assert.equal(balance('receipt-feed',api.db.feedMovements),5000);
+});
+
+test('replayed consumption with the same operation key decrements stock only once', () => {
+  const api=movementApi(),feed={id:'consume-feed',qty:0};
+  api.recordFeedMovement(feed,'opening',5,'2026-12-18','feed-creation','', 'opening-consume-feed');
+  const first=api.recordFeedMovement(feed,'consumption',-2,'2026-12-18','consumption-form','', 'consume-op-1');
+  const retry=api.recordFeedMovement(feed,'consumption',-2,'2026-12-18','consumption-form','', 'consume-op-1');
+  assert.equal(first.created,true);
+  assert.equal(retry.created,false);
+  assert.equal(retry.movement.id,first.movement.id);
+  assert.equal(api.db.feedMovements.length,2);
+  assert.equal(balance('consume-feed',api.db.feedMovements),3000);
+  assert.equal(feed.qty,3);
+});
+
+test('an idempotency key cannot be reused with a different movement payload', () => {
+  const api=movementApi(),feed={id:'key-feed',qty:0};
+  const first=api.recordFeedMovement(feed,'receipt',1,'2026-12-18','receipt-form','REF-1','same-key');
+  const conflict=api.recordFeedMovement(feed,'receipt',2,'2026-12-18','receipt-form','REF-1','same-key');
+  assert.equal(first.created,true);
+  assert.equal(conflict,false);
+  assert.equal(api.db.feedMovements.length,1);
+  assert.equal(feed.qty,1);
+});
+
+test('receipt and consumption forms persist separate idempotency keys and rotate them after submission', () => {
+  assert.match(html, /id="cOperationId"/);
+  assert.match(html, /id="rOperationId"/);
+  assert.match(html, /localStorage\.getItem\(key\)/);
+  assert.match(html, /localStorage\.setItem\(key,value\)/);
+  assert.match(html, /feedOperationId\('consumption'\)/);
+  assert.match(html, /feedOperationId\('receipt'\)/);
+  assert.match(html, /rotateFeedOperationId\('consumption','cOperationId'\)/);
+  assert.match(html, /rotateFeedOperationId\('receipt','rOperationId'\)/);
 });
