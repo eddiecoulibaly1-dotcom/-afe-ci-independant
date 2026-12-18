@@ -12,7 +12,7 @@ test('legacy stock migration creates opening movements before v6 reconciliation'
 
 test('consumption validates and records integer grams before updating legacy projection',()=>{
  assert.match(source,/const grams=Math\.round\(q\*1000\)/);
- assert.match(source,/kind:'consumption'/);
+ assert.match(source,/recordFeedMovement\(f,'consumption',-q/);
  assert.match(source,/quantityGrams:grams/);
  assert.match(source,/feedId:String\(f\.id\)/);
 });
