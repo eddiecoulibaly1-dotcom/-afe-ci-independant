@@ -248,28 +248,48 @@ test('feed receipt UI exposes a dedicated form with feed, positive kg quantity a
   assert.match(html, /document\.getElementById\('rFeed'\)\.innerHTML/);
 });
 
-test('feed receipt records one positive inbound movement in integer grams', () => {
+test('feed receipt records one positive inbound movement and updates only the compatibility projection', () => {
+  const ledgerStart = html.indexOf('function feedMovementBalanceGrams(');
   const start = html.indexOf('function recordFeedMovement(');
   const end = html.indexOf('function addFeed(){', start);
-  assert.ok(start >= 0 && end > start, 'feed movement helper must exist');
-  const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(start, end) + ';({recordFeedMovement,db})');
-  const feed = {id:'feed-1'};
-  assert.equal(helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18'), true);
+  assert.ok(ledgerStart >= 0 && start > ledgerStart && end > start, 'ledger and movement helpers must exist');
+  const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(ledgerStart, start) + html.slice(start, end) + ';({recordFeedMovement,db})');
+  const feed = {id:'feed-1',qty:0};
+  const movement = helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18');
+  assert.equal(movement.id, 'movement-1');
   assert.equal(helper.db.feedMovements.length, 1);
+  assert.equal(feed.qty, 12.345);
   assert.deepEqual(JSON.parse(JSON.stringify(helper.db.feedMovements[0])), {
     id:'movement-1', feedId:'feed-1', kind:'receipt', direction:'in', quantityGrams:12345,
     occurredOn:'2026-12-18', source:'receipt-form', reason:'BL-18', createdAt:helper.db.feedMovements[0].createdAt
   });
+  assert.equal(helper.recordFeedMovement(feed, 'consumption', -12.346, '2026-12-18', 'consumption-form'), false);
+  assert.equal(helper.db.feedMovements.length, 1);
+  assert.equal(feed.qty, 12.345);
 });
 
-test('receipt handler validates calendar dates and updates the legacy stock projection only after journaling', () => {
+test('receipt handler validates dates and delegates the stock projection to the movement helper', () => {
   const start = html.indexOf("document.getElementById('receipt').onsubmit=");
   const end = html.indexOf("document.getElementById('eggForm').onsubmit=", start);
   assert.ok(start >= 0 && end > start, 'receipt handler must precede egg collection handler');
   const handler = html.slice(start, end);
-  assert.match(handler, /Number\.isFinite\(q\)/);
-  assert.match(handler, /Number\.isSafeInteger\(Math\.round\(q\*1000\)\)/);
-  assert.match(handler, /calendar\.getFullYear\(\)!==y/);
-  assert.ok(handler.indexOf("recordFeedMovement(f,'receipt'") < handler.indexOf('f.qty=+('), 'journal must be written before compatibility projection');
-  assert.match(handler, /f\.qty=\+\(Number\(f\.qty\)\+Math\.round\(q\*1000\)\/1000\)\.toFixed\(3\)/);
+  const helperStart = html.indexOf('function recordFeedMovement(');
+  const helperEnd = html.indexOf('function addFeed(){', helperStart);
+  const helper = html.slice(helperStart, helperEnd);
+  assert.match(handler, /Number\\.isFinite\\(q\\)/);
+  assert.match(handler, /calendar\\.getFullYear\\(\\)!==y/);
+  assert.match(handler, /recordFeedMovement\\(f,'receipt'/);
+  assert.doesNotMatch(handler, /f\\.qty\\s*=/);
+  assert.ok(helper.indexOf('db.feedMovements.push(movement)') < helper.indexOf('feed.qty=next/1000'), 'projection must follow journal append');
+});
+
+test('receipt, consumption, adjustment and creation handlers never write feeds.qty directly', () => {
+  const addStart=html.indexOf('function addFeed(){'), addEnd=html.indexOf('function addHealth(){',addStart);
+  const adjustStart=html.indexOf('function adjustFeed('), consumeStart=html.indexOf("document.getElementById('consume').onsubmit="), receiptStart=html.indexOf("document.getElementById('receipt').onsubmit="), eggStart=html.indexOf("document.getElementById('eggForm').onsubmit=");
+  assert.doesNotMatch(html.slice(addStart,addEnd), /feed\\.qty\\s*=/);
+  assert.doesNotMatch(html.slice(adjustStart,consumeStart), /f\\.qty\\s*=/);
+  assert.doesNotMatch(html.slice(consumeStart,receiptStart), /f\\.qty\\s*=/);
+  assert.doesNotMatch(html.slice(receiptStart,eggStart), /f\\.qty\\s*=/);
+  assert.match(html.slice(addStart,addEnd), /qty:0/);
+  assert.match(html.slice(consumeStart,receiptStart), /recordFeedMovement\\(f,'consumption',-q/);
 });
