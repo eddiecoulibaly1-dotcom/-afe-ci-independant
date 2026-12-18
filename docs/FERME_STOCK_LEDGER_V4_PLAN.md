@@ -39,17 +39,17 @@ Le solde est la somme des entrées moins les sorties, calculée en grammes. Un m
 1. **Source de vérité** : solde dérivé de `feedMovements`, migration v6 additive et tests de réconciliation répétée.
 2. **Écritures directes** : les formulaires métier ne modifient plus directement `feeds.qty`. Les seules affectations restantes sont la projection après ajout d'un mouvement et la projection issue de la migration.
 3. **Idempotence** : les réceptions et consommations utilisent une clé persistée par formulaire ; le même payload rejoué ne crée pas de mouvement ni de débit supplémentaire.
+4. **Migrations répétées** : tests couvrant les schémas v2 à v6, répétition sans mouvement ajouté, identifiants déterministes d'ouverture et conservation des clés d'idempotence et des références de lots.
 
 ## Vérifications
 
 - CI push et CI Pull Request exécutées sur la branche dédiée.
 - Tests couvrant calcul du solde signé, mouvements mal formés, migration v6, répétition de migration, projection de compatibilité, idempotence des réceptions/consommations, conflit de clé et conservation du lot.
-- Dernier résultat de test : 66 tests réussis, 0 échec sur le commit validé de l'étape 3.
+- Dernier résultat de test : 69 tests réussis, 0 échec sur le commit validé de l'étape 4.
 - Preview Vercel uniquement ; aucun déploiement Production demandé.
 
 ## Étapes restantes, dans l'ordre
 
-4. Étendre les tests de migrations répétées et de non-duplication aux anciennes versions/sauvegardes.
 5. Vérifier la cohérence des commandes, réservations et ventes.
 6. Finaliser les tests de mortalité et d'effectifs.
 7. Tester export/import JSON avec les anciennes sauvegardes.
