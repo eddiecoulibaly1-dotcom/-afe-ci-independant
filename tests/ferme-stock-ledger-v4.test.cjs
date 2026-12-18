@@ -14,7 +14,7 @@ test('consumption validates and records integer grams before updating legacy pro
  assert.match(source,/const rawGrams=Math\.round\(Number\(quantityKg\)\*1000\)/);
  assert.match(source,/recordFeedMovement\(f,'consumption',-q/);
  assert.match(source,/quantityGrams:grams/);
- assert.match(source,/feedId:String\(f\.id\)/);
+ assert.match(source,/feedId:String\(feed\.id\)/);
 });
 
 test('migration does not reconstruct old consumption history as new movements',()=>{
