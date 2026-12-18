@@ -8,11 +8,13 @@ on:
     paths:
       - "index.html"
       - "tests/*.test.cjs"
+      - "docs/FERME_STOCK_LEDGER_V4_PLAN.md"
       - ".github/workflows/ferme-hatch-age-tests.yml"
   pull_request:
     paths:
       - "index.html"
       - "tests/*.test.cjs"
+      - "docs/FERME_STOCK_LEDGER_V4_PLAN.md"
       - ".github/workflows/ferme-hatch-age-tests.yml"
 jobs:
   ferme-tests:
