@@ -50,5 +50,5 @@ jobs:
       - run: npm ci
       - name: TypeScript strict typecheck
         run: npm run typecheck
-      - name: Autonomous Organization unit and integration tests
-        run: node --import tsx --test test/autonomous-*.test.ts test/coo-*.test.ts test/mission-coordination.test.ts
+      - name: Unit and integration tests
+        run: npm test
