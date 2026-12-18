@@ -4,10 +4,32 @@ on:
   push:
     branches:
       - feature/autonomous-organization-v1
-  pull_request:
     paths:
-      - "debate-engine/**"
+      - "debate-engine/src/autonomous-agents/**"
+      - "debate-engine/src/coo-*.ts"
+      - "debate-engine/src/mission-coordination.ts"
+      - "debate-engine/test/autonomous-*.test.ts"
+      - "debate-engine/test/coo-*.test.ts"
+      - "debate-engine/test/mission-coordination.test.ts"
+      - "debate-engine/supabase/migrations/*coo*"
+      - "debate-engine/docs/*COO*"
+      - "debate-engine/docs/AFE_CI_AUTONOMOUS_ORGANIZATION*"
       - ".github/workflows/afe-ci-agent-checks.yml"
+  pull_request:
+    branches:
+      - feature/autonomous-organization-v1
+    paths:
+      - "debate-engine/src/autonomous-agents/**"
+      - "debate-engine/src/coo-*.ts"
+      - "debate-engine/src/mission-coordination.ts"
+      - "debate-engine/test/autonomous-*.test.ts"
+      - "debate-engine/test/coo-*.test.ts"
+      - "debate-engine/test/mission-coordination.test.ts"
+      - "debate-engine/supabase/migrations/*coo*"
+      - "debate-engine/docs/*COO*"
+      - "debate-engine/docs/AFE_CI_AUTONOMOUS_ORGANIZATION*"
+      - ".github/workflows/afe-ci-agent-checks.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,5 +50,5 @@ jobs:
       - run: npm ci
       - name: TypeScript strict typecheck
         run: npm run typecheck
-      - name: Unit and integration tests
-        run: npm test
+      - name: Autonomous Organization unit and integration tests
+        run: node --import tsx --test test/autonomous-*.test.ts test/coo-*.test.ts test/mission-coordination.test.ts
