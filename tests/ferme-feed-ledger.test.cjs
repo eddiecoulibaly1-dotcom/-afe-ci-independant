@@ -162,3 +162,50 @@ test('same consumption operation key with a different lot is rejected as a paylo
   assert.equal(api.db.feedMovements.length,2);
   assert.equal(balance('lot-conflict-feed',api.db.feedMovements),3000);
 });
+
+test('schema versions 2 through 6 migrate repeatedly without duplicate ledger entries', () => {
+  for (const version of [2,3,4,5,6]) {
+    const feedId='matrix-v'+version;
+    const legacy={schemaVersion:version,feeds:[{id:feedId,qty:10}],feedMovements:[]};
+    let expectedGrams=10000;
+    if(version===5){
+      legacy.feeds[0].qty=8;
+      legacy.feedMovements=[{id:'legacy-consume-v5',feedId,kind:'consumption',direction:'out',quantityGrams:2000,occurredOn:'2026-12-17'}];
+      expectedGrams=8000;
+    }
+    if(version===6){
+      legacy.feedMovements=[{id:'opening-'+feedId,feedId,kind:'opening',direction:'in',quantityGrams:10000,occurredOn:'2026-12-17'}];
+      legacy.feeds[0].qty=999;
+    }
+    const once=migrate(legacy),twice=migrate(once);
+    assert.equal(once.schemaVersion,6);
+    assert.equal(twice.schemaVersion,6);
+    assert.equal(twice.feedMovements.length,once.feedMovements.length, 'version '+version+' must not append on the second pass');
+    assert.equal(JSON.stringify(twice.feedMovements),JSON.stringify(once.feedMovements));
+    assert.equal(new Set(twice.feedMovements.map(m=>m.id)).size,twice.feedMovements.length);
+    assert.equal(balance(feedId,twice.feedMovements),expectedGrams);
+    assert.equal(twice.feeds[0].qty,expectedGrams/1000);
+  }
+});
+
+test('migration opening and reconciliation identifiers are deterministic across multiple feeds', () => {
+  const legacy={schemaVersion:4,feeds:[{id:'feed-a',qty:2.5},{id:'feed-b',qty:7}],feedMovements:[]};
+  const once=migrate(legacy),twice=migrate(once);
+  assert.deepEqual(once.feedMovements.map(m=>m.id).sort(),['opening-feed-a','opening-feed-b']);
+  assert.deepEqual(twice.feedMovements.map(m=>m.id).sort(),['opening-feed-a','opening-feed-b']);
+  assert.equal(balance('feed-a',twice.feedMovements),2500);
+  assert.equal(balance('feed-b',twice.feedMovements),7000);
+});
+
+test('repeated migration preserves idempotency keys and lot references on existing movements', () => {
+  const legacy={schemaVersion:6,feeds:[{id:'feed-preserve',qty:3}],feedMovements:[
+    {id:'consume-preserve',feedId:'feed-preserve',kind:'consumption',direction:'out',quantityGrams:1000,occurredOn:'2026-12-18',operationId:'op-preserve',lotId:'lot-preserve'},
+    {id:'opening-preserve',feedId:'feed-preserve',kind:'opening',direction:'in',quantityGrams:4000,occurredOn:'2026-12-17'}
+  ]};
+  const once=migrate(legacy),twice=migrate(once);
+  assert.equal(twice.feedMovements.length,2);
+  const consumption=twice.feedMovements.find(m=>m.id==='consume-preserve');
+  assert.equal(consumption.operationId,'op-preserve');
+  assert.equal(consumption.lotId,'lot-preserve');
+  assert.equal(balance('feed-preserve',twice.feedMovements),3000);
+});
