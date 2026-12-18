@@ -39,13 +39,20 @@ document.getElementById('consume').onsubmit=e=>{e.preventDefault();const f=db.fe
 document.getElementById('receipt').onsubmit=e=>{e.preventDefault();const f=db.feeds.find(x=>x.id===document.getElementById('rFeed').value),q=Number(document.getElementById('rQty').value),date=document.getElementById('rDate').value,reference=document.getElementById('rReference').value.trim(),operationId=document.getElementById('rOperationId').value||feedOperationId('receipt');const match=/^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(date);if(!f||!Number.isFinite(q)||q<=0||!Number.isSafeInteger(Math.round(q*1000))||Math.round(q*1000)<=0||!match){alert('Vérifiez l’aliment, la quantité et la date de réception.');return;}const y=Number(match[1]),m=Number(match[2]),d=Number(match[3]),calendar=new Date(y,m-1,d);if(calendar.getFullYear()!==y||calendar.getMonth()!==m-1||calendar.getDate()!==d){alert('La date de réception est invalide.');return;}if(!Number.isFinite(feedStockKg(f))||feedStockKg(f)<0){alert('Le stock actuel du registre est invalide.');return;}const result=recordFeedMovement(f,'receipt',q,date,'receipt-form',reference,operationId);if(!result){alert('Réception refusée : stock invalide, données incorrectes ou clé d’opération déjà utilisée avec d’autres valeurs.');return;}save();e.target.reset();document.getElementById('rDate').value=today();rotateFeedOperationId('receipt','rOperationId');if(!result.created)alert('Cette réception était déjà enregistrée : aucun nouveau mouvement n’a été créé.');};
 document.getElementById('eggForm').onsubmit=e=>{e.preventDefault();let qty=Number(document.getElementById('eQty').value);if(!Number.isSafeInteger(qty)||qty<=0){alert('La collecte doit contenir un nombre entier strictement positif.');return;}db.eggs=db.eggs||[];db.eggs.unshift({id:id(),date:document.getElementById('eDate').value,lot:document.getElementById('eLot').value,qty:qty,note:document.getElementById('eNote').value||''});save();e.target.reset();document.getElementById('eDate').value=today();go('eggs')};function exportData(){let a=document.createElement('a'),b=new Blob([JSON.stringify(db,null,2)],{type:'application/json'});a.href=URL.createObjectURL(b);a.download='afe-ci-sauvegarde-'+today()+'.json';a.click();URL.revokeObjectURL(a.href)}function validateImportPayload(raw){
 if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('Sauvegarde JSON invalide.');
-if(!Array.isArray(raw.products)||!Array.isArray(raw.orders))throw new Error('Sauvegarde incomplète : produits et commandes requis.');
-const collections=['products','orders','lots','feeds','health','finance','consumptions','eggs'];
+const version=Number(raw.schemaVersion);
+if(raw.schemaVersion!==undefined&&(raw.schemaVersion===null||!Number.isSafeInteger(version)||version<0||version>6))throw new Error('Version de sauvegarde non prise en charge.');
+const collections=['products','orders','lots','feeds','health','finance','consumptions','eggs','feedMovements'];
+if(!collections.some(key=>Array.isArray(raw[key])))throw new Error('Sauvegarde incompatible : aucune collection reconnue.');
 for(const key of collections){
 if(raw[key]!==undefined&&!Array.isArray(raw[key]))throw new Error('Collection invalide : '+key);
-const rows=raw[key]||[];
-if(rows.length>5000)throw new Error('Collection trop volumineuse : '+key);
+const rows=raw[key]||[],limit=key==='feedMovements'?20000:5000;
+if(rows.length>limit)throw new Error('Collection trop volumineuse : '+key);
 if(rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw new Error('Enregistrement invalide : '+key);
+}
+for(const movement of raw.feedMovements||[]){
+if(typeof movement.id!=='string'||!movement.id||movement.id.length>128||typeof movement.feedId!=='string'||!movement.feedId||typeof movement.kind!=='string'||!movement.kind||!['in','out'].includes(movement.direction)||!Number.isSafeInteger(movement.quantityGrams)||movement.quantityGrams<=0||typeof movement.occurredOn!=='string'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(movement.occurredOn))throw new Error('Mouvement de stock invalide : registre alimentaire non importable.');
+if(movement.operationId!==undefined&&movement.operationId!==null&&typeof movement.operationId!=='string')throw new Error('Clé d’opération invalide dans le registre alimentaire.');
+if(movement.lotId!==undefined&&movement.lotId!==null&&typeof movement.lotId!=='string')throw new Error('Référence de lot invalide dans le registre alimentaire.');
 }
 return migrateData(raw);
 }
