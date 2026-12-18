@@ -40,21 +40,21 @@ Le solde est la somme des entrées moins les sorties, calculée en grammes. Un m
 2. **Écritures directes** : les formulaires métier ne modifient plus directement `feeds.qty`. Les seules affectations restantes sont la projection après ajout d'un mouvement et la projection issue de la migration.
 3. **Idempotence** : les réceptions et consommations utilisent une clé persistée par formulaire ; le même payload rejoué ne crée pas de mouvement ni de débit supplémentaire.
 4. **Migrations répétées** : tests couvrant les schémas v2 à v6, répétition sans mouvement ajouté, identifiants déterministes d'ouverture et conservation des clés d'idempotence et des références de lots.
+5. **Commandes, réservations et ventes** : les états Confirmée/En préparation/Prête réservent le stock; la livraison n'est possible qu'à partir de Prête, déduit le stock une seule fois et fait de la commande livrée l'enregistrement de vente. Les ventes livrées et montants réglés sont synthétisés sans créer une seconde recette financière. Les commandes réservées/livrées ne peuvent pas être supprimées; le stock produit ne peut pas être abaissé sous les réservations.
 
 ## Vérifications
 
 - CI push et CI Pull Request exécutées sur la branche dédiée.
 - Tests couvrant calcul du solde signé, mouvements mal formés, migration v6, répétition de migration, projection de compatibilité, idempotence des réceptions/consommations, conflit de clé et conservation du lot.
-- Dernier résultat de test : 69 tests réussis, 0 échec sur le commit validé de l'étape 4.
+- Dernier résultat de test : 79 tests réussis, 0 échec sur le commit validé de l'étape 5.
 - Preview Vercel uniquement ; aucun déploiement Production demandé.
 
 ## Étapes restantes, dans l'ordre
 
-5. Vérifier la cohérence des commandes, réservations et ventes.
 6. Finaliser les tests de mortalité et d'effectifs.
 7. Tester export/import JSON avec les anciennes sauvegardes.
 8. Réaliser la recette mobile et hors ligne.
 
 ## Limites
 
-La CI verte et une Preview READY ne prouvent pas la recette utilisateur complète. Les clés d'idempotence sont locales au navigateur et sont conservées avec les mouvements ; une restauration de sauvegarde doit donc être testée séparément. Aucune base distante, donnée utilisateur, clé secrète, paiement ou environnement Production n'est modifié par ce lot.
+La CI verte et une Preview READY ne prouvent pas la recette utilisateur complète. Les clés d'idempotence sont locales au navigateur et sont conservées avec les mouvements ; une restauration de sauvegarde doit donc être testée séparément. Les ventes sont dérivées des commandes livrées; les écritures du journal financier restent manuelles pour éviter un double comptage. Un remboursement ne restaure pas automatiquement le stock physique : le retour doit être vérifié et ajusté. Aucune base distante, donnée utilisateur, clé secrète, paiement ou environnement Production n'est modifié par ce lot.
