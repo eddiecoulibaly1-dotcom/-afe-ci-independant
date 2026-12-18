@@ -107,14 +107,15 @@ test('replayed receipt with the same operation key creates only one inbound move
 test('replayed consumption with the same operation key decrements stock only once', () => {
   const api=movementApi(),feed={id:'consume-feed',qty:0};
   api.recordFeedMovement(feed,'opening',5,'2026-12-18','feed-creation','', 'opening-consume-feed');
-  const first=api.recordFeedMovement(feed,'consumption',-2,'2026-12-18','consumption-form','', 'consume-op-1');
-  const retry=api.recordFeedMovement(feed,'consumption',-2,'2026-12-18','consumption-form','', 'consume-op-1');
+  const first=api.recordFeedMovement(feed,'consumption',-2,'2026-12-18','consumption-form','', 'consume-op-1','lot-7');
+  const retry=api.recordFeedMovement(feed,'consumption',-2,'2026-12-18','consumption-form','', 'consume-op-1','lot-7');
   assert.equal(first.created,true);
   assert.equal(retry.created,false);
   assert.equal(retry.movement.id,first.movement.id);
   assert.equal(api.db.feedMovements.length,2);
   assert.equal(balance('consume-feed',api.db.feedMovements),3000);
   assert.equal(feed.qty,3);
+  assert.equal(first.movement.lotId,'lot-7');
 });
 
 test('an idempotency key cannot be reused with a different movement payload', () => {
@@ -134,6 +135,18 @@ test('receipt and consumption forms persist separate idempotency keys and rotate
   assert.match(html, /localStorage\.setItem\(key,value\)/);
   assert.match(html, /feedOperationId\('consumption'\)/);
   assert.match(html, /feedOperationId\('receipt'\)/);
+  assert.match(html, /recordFeedMovement\(f,'consumption',-q,date,'consumption-form','',operationId,lot\)/);
   assert.match(html, /rotateFeedOperationId\('consumption','cOperationId'\)/);
   assert.match(html, /rotateFeedOperationId\('receipt','rOperationId'\)/);
+});
+
+test('same consumption operation key with a different lot is rejected as a payload conflict', () => {
+  const api=movementApi(),feed={id:'lot-conflict-feed',qty:0};
+  api.recordFeedMovement(feed,'opening',4,'2026-12-18','feed-creation','', 'opening-lot-conflict');
+  const first=api.recordFeedMovement(feed,'consumption',-1,'2026-12-18','consumption-form','', 'same-consume-key','lot-A');
+  const conflict=api.recordFeedMovement(feed,'consumption',-1,'2026-12-18','consumption-form','', 'same-consume-key','lot-B');
+  assert.equal(first.created,true);
+  assert.equal(conflict,false);
+  assert.equal(api.db.feedMovements.length,2);
+  assert.equal(balance('lot-conflict-feed',api.db.feedMovements),3000);
 });
