@@ -276,20 +276,20 @@ test('receipt handler validates dates and delegates the stock projection to the 
   const helperStart = html.indexOf('function recordFeedMovement(');
   const helperEnd = html.indexOf('function addFeed(){', helperStart);
   const helper = html.slice(helperStart, helperEnd);
-  assert.match(handler, /Number\\.isFinite\\(q\\)/);
-  assert.match(handler, /calendar\\.getFullYear\\(\\)!==y/);
-  assert.match(handler, /recordFeedMovement\\(f,'receipt'/);
-  assert.doesNotMatch(handler, /f\\.qty\\s*=/);
+  assert.match(handler, /Number\.isFinite\(q\)/);
+  assert.match(handler, /calendar\.getFullYear\(\)!==y/);
+  assert.match(handler, /recordFeedMovement\(f,'receipt'/);
+  assert.doesNotMatch(handler, /f\.qty\s*=/);
   assert.ok(helper.indexOf('db.feedMovements.push(movement)') < helper.indexOf('feed.qty=next/1000'), 'projection must follow journal append');
 });
 
 test('receipt, consumption, adjustment and creation handlers never write feeds.qty directly', () => {
   const addStart=html.indexOf('function addFeed(){'), addEnd=html.indexOf('function addHealth(){',addStart);
   const adjustStart=html.indexOf('function adjustFeed('), consumeStart=html.indexOf("document.getElementById('consume').onsubmit="), receiptStart=html.indexOf("document.getElementById('receipt').onsubmit="), eggStart=html.indexOf("document.getElementById('eggForm').onsubmit=");
-  assert.doesNotMatch(html.slice(addStart,addEnd), /feed\\.qty\\s*=/);
-  assert.doesNotMatch(html.slice(adjustStart,consumeStart), /f\\.qty\\s*=/);
-  assert.doesNotMatch(html.slice(consumeStart,receiptStart), /f\\.qty\\s*=/);
-  assert.doesNotMatch(html.slice(receiptStart,eggStart), /f\\.qty\\s*=/);
+  assert.doesNotMatch(html.slice(addStart,addEnd), /feed\.qty\s*=/);
+  assert.doesNotMatch(html.slice(adjustStart,consumeStart), /f\.qty\s*=/);
+  assert.doesNotMatch(html.slice(consumeStart,receiptStart), /f\.qty\s*=/);
+  assert.doesNotMatch(html.slice(receiptStart,eggStart), /f\.qty\s*=/);
   assert.match(html.slice(addStart,addEnd), /qty:0/);
-  assert.match(html.slice(consumeStart,receiptStart), /recordFeedMovement\\(f,'consumption',-q/);
+  assert.match(html.slice(consumeStart,receiptStart), /recordFeedMovement\(f,'consumption',-q/);
 });
