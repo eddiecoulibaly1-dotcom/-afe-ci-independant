@@ -211,7 +211,7 @@ test('new feed creation records its positive opening balance in the v4 ledger', 
   assert.match(html, /kind,direction,quantityGrams:grams,occurredOn,source,reason:reason\|\|null/);
 });
 test('manual feed stock corrections append a signed adjustment with a required reason', () => {
-  assert.match(html, /const qty=Number\(v\.qty\),threshold=Number\(v\.threshold\),previous=Number\(f\.qty\),delta=qty-previous/);
+  assert.match(html, /const qty=Number\(v\.qty\),threshold=Number\(v\.threshold\),previous=feedStockKg\(f\),delta=qty-previous/);
   assert.match(html, /recordFeedMovement\(f,'adjustment',delta,today\(\),'manual-adjustment',v\.reason\.trim\(\)\)/);
   assert.match(html, /!v\.reason\.trim\(\)/);
 });
