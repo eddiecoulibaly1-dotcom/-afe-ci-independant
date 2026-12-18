@@ -236,3 +236,39 @@ test('feed creation dialog is not invoked automatically during page initializati
   assert.match(section, /\}\s*$/);
   assert.doesNotMatch(section, /\}\s*ask\(['"]Ajouter un aliment['"]/);
 });
+
+
+test('feed receipt UI exposes a dedicated form with feed, positive kg quantity and local date', () => {
+  assert.match(html, /id="receipt"/);
+  assert.match(html, /id="rFeed"/);
+  assert.match(html, /id="rQty" type="number" min="\.001" step="\.001"/);
+  assert.match(html, /id="rDate" type="date" required/);
+  assert.match(html, /id="rReference"/);
+  assert.match(html, /document\.getElementById\('rFeed'\)\.innerHTML/);
+});
+
+test('feed receipt records one positive inbound movement in integer grams', () => {
+  const start = html.indexOf('function recordFeedMovement(');
+  const end = html.indexOf('function addFeed(){', start);
+  assert.ok(start >= 0 && end > start, 'feed movement helper must exist');
+  const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(start, end) + ';({recordFeedMovement,db})');
+  const feed = {id:'feed-1'};
+  assert.equal(helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18'), true);
+  assert.equal(helper.db.feedMovements.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(helper.db.feedMovements[0])), {
+    id:'movement-1', feedId:'feed-1', kind:'receipt', direction:'in', quantityGrams:12345,
+    occurredOn:'2026-12-18', source:'receipt-form', reason:'BL-18', createdAt:helper.db.feedMovements[0].createdAt
+  });
+});
+
+test('receipt handler validates calendar dates and updates the legacy stock projection only after journaling', () => {
+  const start = html.indexOf("document.getElementById('receipt').onsubmit=");
+  const end = html.indexOf("document.getElementById('eggForm').onsubmit=", start);
+  assert.ok(start >= 0 && end > start, 'receipt handler must precede egg collection handler');
+  const handler = html.slice(start, end);
+  assert.match(handler, /Number\.isFinite\(q\)/);
+  assert.match(handler, /Number\.isSafeInteger\(Math\.round\(q\*1000\)\)/);
+  assert.match(handler, /calendar\.getFullYear\(\)!==y/);
+  assert.ok(handler.indexOf("recordFeedMovement(f,'receipt'") < handler.indexOf('f.qty=+('), 'journal must be written before compatibility projection');
+  assert.match(handler, /f\.qty=\+\(Number\(f\.qty\)\+Math\.round\(q\*1000\)\/1000\)\.toFixed\(3\)/);
+});
