@@ -122,3 +122,15 @@ test('service worker never intercepts cross-origin requests',()=>{
   worker.listeners.fetch(event);
   assert.equal(event.response,null);
 });
+
+test('offline status exposes cache readiness and failure without implying remote synchronization',()=>{
+  assert.match(html,/Cache hors ligne prêt/);
+  assert.match(html,/Cache hors ligne indisponible/);
+  assert.match(html,/sans synchronisation distante/);
+});
+
+test('farm records remain persisted locally for offline operation',()=>{
+  assert.match(html,/localStorage\.getItem\(KEY\)/);
+  assert.match(html,/localStorage\.setItem\(KEY,JSON\.stringify\(db\)\)/);
+  assert.match(html,/Aucune connexion à une base distante/);
+});
