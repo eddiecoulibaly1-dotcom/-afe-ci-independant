@@ -1,70 +1,60 @@
-# Ferme & Boutique — registre alimentaire v5 : état réel et critères de clôture
+# Ferme & Boutique — registre alimentaire v6 : état réel et critères de clôture
 
 ## Périmètre
 
 Ce document concerne exclusivement le prototype racine `index.html`, les tests sous `tests/` et le registre local. Il ne modifie ni COO ni Debate Engine, ni Supabase, ni les paramètres Vercel.
 
-## État constaté sur la branche de travail
+## État validé sur la branche de travail
 
-Le schéma applicatif est actuellement `schemaVersion = 5`. L'état contient `feedMovements` et la migration crée un mouvement `opening` pour chaque aliment positif qui ne possède encore aucun mouvement. Elle ne reconstruit pas les consommations historiques, afin d'éviter un double débit.
+Le schéma applicatif est actuellement `schemaVersion = 6`. `feedMovements` est la source de vérité du stock : les écrans Aliments, les listes de sélection, le tableau de bord, les alertes et les contrôles de consommation lisent le solde calculé en grammes entiers à partir des mouvements entrants et sortants.
 
-Les parcours actuellement présents dans le prototype comprennent :
-- création d'aliment avec mouvement d'ouverture ;
-- réception d'aliment via formulaire dédié, enregistrée en entrée avec quantité en grammes, date civile validée et référence facultative ;
-- consommation enregistrée en grammes et associée à un lot facultatif ;
-- ajustement manuel de quantité avec motif ;
-- tests ciblés du formulaire de réception, de la direction entrante et de l'ordre journalisation/projection ;
-- validation des quantités et refus des consommations supérieures au stock projeté.
+La migration additive v6 :
+- préserve les mouvements historiques ;
+- crée une ouverture v5 uniquement pour les anciens aliments sans mouvement ;
+- ajoute, une seule fois, un mouvement de réconciliation pour aligner le registre sur le solde historique connu ;
+- ne reconstitue pas artificiellement les anciennes consommations ;
+- ne relance pas la réconciliation pour les données déjà en v6 ;
+- recalcule `feeds.qty` comme projection de compatibilité à partir du journal.
 
-**Limite importante :** le modèle de mouvements est en place, mais les contrôles actuels ne démontrent pas encore que le solde affiché est recalculé exclusivement depuis le journal dans tous les parcours. Le champ historique `feeds.qty` demeure modifié directement par plusieurs opérations. Il s'agit encore d'une projection de compatibilité, pas d'une source de vérité entièrement imposée.
+Les écritures métier passent désormais par `recordFeedMovement`. Le stock projeté est mis à jour uniquement après l'ajout du mouvement. Les formulaires de réception et de consommation portent chacun une clé d'opération persistée localement ; le même identifiant rejoué avec le même contenu renvoie le mouvement existant sans nouvel effet. La réutilisation de cette clé avec un contenu ou un lot différent est refusée. Les mouvements de consommation conservent leur `lotId`.
 
-## Modèle cible
+## Modèle des mouvements
 
 Chaque mouvement contient :
-- `id` : identifiant unique limité à [A-Za-z0-9_-] ;
-- `feedId` : référence à un aliment existant ;
-- `kind` : `opening`, `receipt`, `consumption` ou `adjustment` ;
+- `id` : identifiant du mouvement ;
+- `feedId` : référence à un aliment ;
+- `kind` : `opening`, `receipt`, `consumption`, `adjustment` ou `reconciliation` ;
 - `quantityGrams` : entier sûr strictement positif ;
 - `direction` : `in` ou `out` ;
-- `occurredOn` : date civile locale ISO `YYYY-MM-DD` ;
-- `lotId` : référence facultative au lot ;
-- `reason` : obligatoire pour un ajustement ;
+- `occurredOn` : date civile `YYYY-MM-DD` ;
+- `lotId` : référence facultative pour une consommation ;
+- `reason` : motif facultatif, requis pour les ajustements ;
+- `operationId` : clé facultative d'idempotence des formulaires ;
 - `source` et `createdAt` : provenance et horodatage technique.
 
-Le solde cible est la somme déterministe des entrées moins les sorties, calculée en grammes. Aucun solde négatif n'est permis.
+Le solde est la somme des entrées moins les sorties, calculée en grammes. Un mouvement mal formé ou un solde négatif rend le stock indisponible ; il n'est pas masqué par la valeur historique.
 
-## Migration et rétrocompatibilité
+## Étapes terminées
 
-1. Ne jamais recréer une ouverture si l'aliment possède déjà un mouvement.
-2. Pour un aliment historique sans mouvement, créer au plus une ouverture correspondant au stock observé au moment de la migration.
-3. Ne pas reconstituer les consommations anciennes depuis `consumptions` : leur historique peut déjà être reflété dans `feeds.qty`.
-4. Préserver les mouvements existants et les collections métier historiques.
-5. Accepter les sauvegardes historiques seulement après validation complète des collections.
-6. Refuser les références inconnues, identifiants dupliqués, quantités non entières et soldes négatifs avant toute mutation.
-7. Garder `feeds.qty` comme projection rétrocompatible jusqu'à la migration complète des lecteurs/écrivains.
+1. **Source de vérité** : solde dérivé de `feedMovements`, migration v6 additive et tests de réconciliation répétée.
+2. **Écritures directes** : les formulaires métier ne modifient plus directement `feeds.qty`. Les seules affectations restantes sont la projection après ajout d'un mouvement et la projection issue de la migration.
+3. **Idempotence** : les réceptions et consommations utilisent une clé persistée par formulaire ; le même payload rejoué ne crée pas de mouvement ni de débit supplémentaire.
 
-## Invariants de clôture obligatoires
+## Vérifications
 
-- Les réceptions augmentent le solde une seule fois.
-- Les consommations diminuent le solde une seule fois.
-- Les ajustements ont une direction explicite et un motif non vide.
-- Les IDs de mouvements sont uniques et les références existent.
-- Une répétition d'opération ne crée pas de double mouvement.
-- Le solde est dérivé du journal ; aucun chemin ne peut le modifier indépendamment.
-- Export/import conserve les mouvements et le solde projeté.
-- Une migration répétée ne duplique aucune ouverture.
+- CI push et CI Pull Request exécutées sur la branche dédiée.
+- Tests couvrant calcul du solde signé, mouvements mal formés, migration v6, répétition de migration, projection de compatibilité, idempotence des réceptions/consommations, conflit de clé et conservation du lot.
+- Dernier résultat de test : 66 tests réussis, 0 échec sur le commit validé de l'étape 3.
+- Preview Vercel uniquement ; aucun déploiement Production demandé.
 
-## Tests requis avant clôture
+## Étapes restantes, dans l'ordre
 
-- Migration v1/v3/v4 vers v5, répétée deux fois.
-- Stock historique positif, nul et décimal en kg.
-- Réception, consommation, ajustement entrant et sortant.
-- Refus d'un stock négatif et d'une consommation excessive sans mutation.
-- Idempotence d'une même opération.
-- Référence aliment/lot inexistante et ID dupliqué.
-- Export puis import rétrocompatible.
-- Vérification que tous les écrans lisent le même solde calculé.
+4. Étendre les tests de migrations répétées et de non-duplication aux anciennes versions/sauvegardes.
+5. Vérifier la cohérence des commandes, réservations et ventes.
+6. Finaliser les tests de mortalité et d'effectifs.
+7. Tester export/import JSON avec les anciennes sauvegardes.
+8. Réaliser la recette mobile et hors ligne.
 
-## Limites et séquencement
+## Limites
 
-La CI verte et une Preview READY ne prouvent pas la recette utilisateur complète. La migration est locale au navigateur ; aucune donnée utilisateur ni base distante n'est modifiée par ce lot. Les tests mobiles et hors ligne restent à effectuer sur Preview. Le registre ne doit pas être déclaré terminé tant que le solde dérivé du journal n'est pas la source de vérité de tous les parcours.
+La CI verte et une Preview READY ne prouvent pas la recette utilisateur complète. Les clés d'idempotence sont locales au navigateur et sont conservées avec les mouvements ; une restauration de sauvegarde doit donc être testée séparément. Aucune base distante, donnée utilisateur, clé secrète, paiement ou environnement Production n'est modifié par ce lot.
