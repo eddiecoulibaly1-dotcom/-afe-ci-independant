@@ -81,7 +81,7 @@ function scheduleNextAgeRefresh(){const now=new Date();const next=new Date(now.g
 window.addEventListener('focus',refreshAgeIfDayChanged);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshAgeIfDayChanged()});
 scheduleNextAgeRefresh();
-function updateNetworkStatus(){const status=document.getElementById('networkStatus');if(!status)return;const offline=navigator.onLine===false;status.textContent=offline?'Hors ligne — données conservées sur cet appareil.':'Connexion disponible — données locales uniquement, sans synchronisation distante.';status.classList.toggle('offline',offline)}
+let offlineCacheReady=false,offlineCacheError=false;function updateNetworkStatus(){const status=document.getElementById('networkStatus');if(!status)return;const offline=navigator.onLine===false;status.textContent=(offline?'Hors ligne — données conservées sur cet appareil.':'Connexion disponible — données locales uniquement, sans synchronisation distante.')+(offlineCacheReady?' Cache hors ligne prêt.':offlineCacheError?' Cache hors ligne indisponible; gardez la page ouverte en cas de coupure.':'');status.classList.toggle('offline',offline||offlineCacheError)}
 window.addEventListener('online',updateNetworkStatus);window.addEventListener('offline',updateNetworkStatus);updateNetworkStatus();
-if('serviceWorker' in navigator&&location.protocol==='https:'&&(location.pathname==='/'||location.pathname.endsWith('/index.html'))){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).catch(()=>{}))}
+if('serviceWorker' in navigator&&location.protocol==='https:'&&(location.pathname==='/'||location.pathname.endsWith('/index.html'))){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(()=>navigator.serviceWorker.ready).then(()=>{offlineCacheReady=true;updateNetworkStatus()}).catch(()=>{offlineCacheError=true;updateNetworkStatus()}))}
 </script></body></html>
