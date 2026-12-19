@@ -1,7 +1,6 @@
 (function (root) {
   "use strict";
-  // Calendar-date arithmetic: YYYY-MM-DD is interpreted in the farm's local calendar,
-  // never via UTC parsing (which can shift the date in West Africa and other zones).
+  // YYYY-MM-DD is a local calendar date, not a UTC timestamp.
   function parseLocalDate(value) {
     if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
     const parts = value.split("-").map(Number);
