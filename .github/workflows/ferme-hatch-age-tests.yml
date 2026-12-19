@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/ferme-hatch-date-local-age
+      - fix/ferme-calendar-age-ordinal-20261218
       - test/ferme-order-reservation-invariants-*
       - feat/ferme-stock-ledger-v4-impl-*
     paths:
