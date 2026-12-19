@@ -1,0 +1,27 @@
+name: AFE-CI Ferme hatch age and order reservation tests
+on:
+  push:
+    branches:
+      - fix/ferme-hatch-date-local-age
+      - fix/ferme-calendar-age-ordinal-20261218
+      - test/ferme-order-reservation-invariants-*
+      - feat/ferme-stock-ledger-v4-impl-*
+    paths:
+      - "index.html"
+      - "tests/*.test.cjs"
+      - ".github/workflows/ferme-hatch-age-tests.yml"
+  pull_request:
+    paths:
+      - "index.html"
+      - "tests/*.test.cjs"
+      - ".github/workflows/ferme-hatch-age-tests.yml"
+jobs:
+  ferme-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Run hatch-age and stock-reservation tests
+        run: node --test tests/*.test.cjs
