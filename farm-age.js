@@ -2,7 +2,7 @@
   "use strict";
   // YYYY-MM-DD is a local calendar date, not a UTC timestamp.
   function parseLocalDate(value) {
-    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+    if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
     const parts = value.split("-").map(Number);
     const date = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
     if (date.getFullYear() !== parts[0] || date.getMonth() !== parts[1] - 1 || date.getDate() !== parts[2]) return null;
