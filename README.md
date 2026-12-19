@@ -31,4 +31,4 @@ La date d’arrivée / mise en lot et la date d’éclosion sont deux champs dis
 
 La migration locale est additive (schéma 2) : elle conserve les champs existants et ajoute `hatchDate: ""` aux lots anciens. L’import JSON passe par la même normalisation; les exports conservent le champ de version. Le calcul utilise des dates calendrier locales, refuse les dates impossibles et futures, et l’affichage est recalculé au chargement, au retour sur l’onglet et après minuit local.
 
-Tests ciblés : `node --test tests/farm-age.test.cjs`. La migration reste côté navigateur/localStorage; aucun accès à Supabase n’est requis pour ce parcours.
+Tests ciblés : `node --test tests/farm-age.test.cjs tests/farm-migration.test.cjs`. La migration reste côté navigateur/localStorage; aucun accès à Supabase n’est requis pour ce parcours.
