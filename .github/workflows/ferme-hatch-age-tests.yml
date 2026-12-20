@@ -1,0 +1,39 @@
+name: AFE-CI Ferme & Boutique — âge des lots
+
+on:
+  push:
+    branches:
+      - feat/ferme-hatch-age-ui-integration-20261220
+    paths:
+      - "farm-age.js"
+      - "index.html"
+      - "tests/farm-age.test.cjs"
+      - ".github/workflows/ferme-hatch-age-tests.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "farm-age.js"
+      - "index.html"
+      - "tests/farm-age.test.cjs"
+      - ".github/workflows/ferme-hatch-age-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ferme-hatch-age-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Hatch age and migration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run hatch-age regression tests
+        run: node --test tests/farm-age.test.cjs
