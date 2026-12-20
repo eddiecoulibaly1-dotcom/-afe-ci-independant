@@ -1,0 +1,31 @@
+name: AFE-CI Ferme & Boutique prototype checks
+
+on:
+  push:
+    branches:
+      - feat/ferme-hatch-age-ui-integration-20261220
+    paths:
+      - index.html
+      - tests/lot-age.test.cjs
+      - .github/workflows/ferme-prototype-tests.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - index.html
+      - tests/lot-age.test.cjs
+      - .github/workflows/ferme-prototype-tests.yml
+
+permissions:
+  contents: read
+
+jobs:
+  prototype-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test hatch-age calculation and date validation
+        run: node --test tests/lot-age.test.cjs
