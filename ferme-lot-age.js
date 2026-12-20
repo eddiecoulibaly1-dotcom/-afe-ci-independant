@@ -19,7 +19,7 @@
     if(days<0)return {status:'future'};
     return {status:'ok',days,weeks:Math.floor(days/7),remainingDays:days%7};
   }
-  const api={parseISODate,localDateISO,calculateAge};
+  function migrateLots(lots){return (Array.isArray(lots)?lots:[]).map(lot=>({...lot,hatchDate:typeof lot.hatchDate==='string'?lot.hatchDate:''}));}\n  const api={parseISODate,localDateISO,calculateAge,migrateLots};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   if(root)root.FermeLotAge=api;
 })(typeof window!=='undefined'?window:null);
