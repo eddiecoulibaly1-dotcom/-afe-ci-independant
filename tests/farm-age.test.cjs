@@ -37,3 +37,11 @@ test("le script inline du prototype est syntaxiquement valide", () => {
   const inline = scripts[scripts.length - 1][1];
   assert.doesNotThrow(() => new vm.Script(inline, { filename: "index.html:inline-script" }));
 });
+
+test("gère les années 0000–0099 et les années bissextiles", () => {
+  assert.deepEqual(age.ageOn("0099-12-31", "0100-01-01"), {
+    status: "ok", days: 1, weeks: 0, remainderDays: 1
+  });
+  assert.equal(age.ageOn("0096-02-28", "0096-03-01").days, 2);
+  assert.equal(age.ageOn("0001-01-01", "0001-01-08").days, 7);
+});
