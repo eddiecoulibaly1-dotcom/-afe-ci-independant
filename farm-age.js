@@ -28,7 +28,7 @@
     if (result.status !== "ok") return "Âge indisponible — date d’éclosion à renseigner";
     return result.days + " j · " + result.weeks + " sem. + " + result.remainderDays + " j";
   }
-  const api = Object.freeze({ parseLocalDate, ageOn, localToday, format });
+  function migrateData(data) {\n    const source = data && typeof data === "object" ? data : {};\n    const lots = Array.isArray(source.lots) ? source.lots.map(lot => {\n      const item = lot && typeof lot === "object" ? { ...lot } : {};\n      if (!item.birthDate && typeof item.hatchDate === "string") item.birthDate = item.hatchDate;\n      return item;\n    }) : [];\n    return { ...source, lots, schemaVersion: Math.max(2, Number(source.schemaVersion) || 0) };\n  }\n  const api = Object.freeze({ parseLocalDate, ageOn, localToday, format, migrateData });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.AfeLotAge = api;
 })(typeof window !== "undefined" ? window : null);
