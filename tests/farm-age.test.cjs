@@ -14,3 +14,4 @@ test("refuse dates impossibles, manquantes et futures", () => {
 test("ne décale pas les dates calendrier locales", () => {
   assert.equal(age.localToday(new Date(2026,11,3,0,5)), "2026-12-03");
 });
+\ntest("migre hatchDate vers birthDate sans déduire depuis date d’arrivée", () => {\n  const input = { lots: [{ id: "a", date: "2026-01-02", hatchDate: "2026-01-01" }, { id: "b", date: "2026-01-02" }] };\n  const migrated = age.migrateData(input);\n  assert.equal(migrated.lots[0].birthDate, "2026-01-01");\n  assert.equal(migrated.lots[1].birthDate, undefined);\n  assert.equal(migrated.schemaVersion, 2);\n  assert.equal(age.migrateData(migrated).lots[0].birthDate, "2026-01-01");\n});\ntest("actualise le jour civil local sans parser YYYY-MM-DD en UTC", () => {\n  assert.equal(age.localToday(new Date(2026, 11, 20, 0, 1)), "2026-12-20");\n});\n
