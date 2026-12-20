@@ -1,0 +1,44 @@
+name: AFE-CI Ferme hatch age tests
+
+on:
+  push:
+    branches:
+      - "feat/ferme-hatch-age-ui-20261220"
+      - "fix/ferme-preview-local-only-20261220"
+    paths:
+      - "index.html"
+      - "farm-age.js"
+      - "tests/farm-age.test.cjs"
+      - ".github/workflows/ferme-hatch-age-tests.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "farm-age.js"
+      - "tests/farm-age.test.cjs"
+      - ".github/workflows/ferme-hatch-age-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  farm-age:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run hatch-age regression tests
+        run: node --test tests/farm-age.test.cjs
+      - name: Verify no production Supabase bootstrap in prototype
+        run: |
+          if grep -qE 'SUPABASE_URL|createClient\(' index.html; then
+            echo "Unexpected remote Supabase bootstrap in local-only prototype" >&2
+            exit 1
+          fi
