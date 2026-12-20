@@ -23,3 +23,17 @@ test('conversion date locale ne dépend pas de toISOString UTC',()=>{
   const d=new Date(2026,11,20,0,15);
   assert.equal(localDateISO(d),'2026-12-20');
 });
+
+test('migration additive préserve les champs historiques et n’infère pas la date',()=>{
+  const legacy=[{id:'lot-1',date:'2026-12-10',age:4,custom:'preserve'},{id:'lot-2',hatchDate:'2026-12-01'}];
+  const migrated=require('../ferme-lot-age.js').migrateLots(legacy);
+  assert.deepEqual(migrated[0],{id:'lot-1',date:'2026-12-10',age:4,custom:'preserve',hatchDate:''});
+  assert.equal(migrated[1].hatchDate,'2026-12-01');
+  assert.equal(migrated[0].date,'2026-12-10');
+});
+test('migration répétée ne duplique pas les champs ni les lots',()=>{
+  const once=require('../ferme-lot-age.js').migrateLots([{id:'x',hatchDate:'2026-12-01'}]);
+  const twice=require('../ferme-lot-age.js').migrateLots(once);
+  assert.deepEqual(twice,once);
+  assert.equal(twice.length,1);
+});
