@@ -26,3 +26,14 @@ test("migre hatchDate vers birthDate sans déduire depuis date d’arrivée", ()
 test("actualise le jour civil local sans parser YYYY-MM-DD en UTC", () => {
   assert.equal(age.localToday(new Date(2026, 11, 20, 0, 1)), "2026-12-20");
 });
+
+
+test("le script inline du prototype est syntaxiquement valide", () => {
+  const fs = require("node:fs");
+  const vm = require("node:vm");
+  const html = fs.readFileSync(require("node:path").join(__dirname, "..", "index.html"), "utf8");
+  const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)];
+  assert.ok(scripts.length >= 1, "un script inline doit être présent");
+  const inline = scripts[scripts.length - 1][1];
+  assert.doesNotThrow(() => new vm.Script(inline, { filename: "index.html:inline-script" }));
+});
