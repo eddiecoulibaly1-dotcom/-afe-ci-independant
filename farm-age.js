@@ -8,13 +8,23 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
   const DATA_VERSION = 2;
+  const DAY_MS = 86400000;
+
+  function calendarDayNumber(year, month, day) {
+    const date = new Date(0);
+    date.setUTCHours(0, 0, 0, 0);
+    date.setUTCFullYear(year, month - 1, day);
+    return Math.floor(date.getTime() / DAY_MS);
+  }
 
   function parseLocalDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
     const [year, month, day] = value.split("-").map(Number);
-    const date = new Date(year, month - 1, day, 12, 0, 0, 0);
+    const date = new Date(0);
+    date.setHours(12, 0, 0, 0);
+    date.setFullYear(year, month - 1, day);
     if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return null;
-    return { year, month, day, dayNumber: Math.floor(Date.UTC(year, month - 1, day) / 86400000) };
+    return { year, month, day, dayNumber: calendarDayNumber(year, month, day) };
   }
 
   function localDateString(date) {
@@ -35,8 +45,6 @@
     return { status: "ok", days, weeks, remainingDays, label: days + " jour(s) · " + weeks + " semaine(s) + " + remainingDays + " jour(s)" };
   }
 
-  // Migration additive: conserve toutes les clés et ne déduit jamais l'éclosion
-  // de la date d'arrivée, d'achat ou de création d'un lot.
   function migrateFarmData(input) {
     const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
     const lots = Array.isArray(source.lots) ? source.lots.map(lot => {
@@ -49,7 +57,6 @@
   }
 
   function normalizeImportedFarmData(input) {
-    // Accepte les anciennes sauvegardes sans schemaVersion; champs inconnus préservés.
     return migrateFarmData(input);
   }
 
