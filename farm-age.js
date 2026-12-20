@@ -5,7 +5,10 @@
   function parseLocalDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
     const parts = value.split("-").map(Number);
-    const date = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0, 0);
+    // setFullYear avoids Date's special 1900 offset for numeric years 0–99.
+    const date = new Date(0);
+    date.setHours(12, 0, 0, 0);
+    date.setFullYear(parts[0], parts[1] - 1, parts[2]);
     if (date.getFullYear() !== parts[0] || date.getMonth() !== parts[1] - 1 || date.getDate() !== parts[2]) return null;
     return date;
   }
@@ -13,8 +16,13 @@
     const hatch = parseLocalDate(hatchDate);
     const today = parseLocalDate(todayDate);
     if (!hatch || !today) return { status: "invalid", days: null, weeks: null, remainderDays: null };
-    const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
-      Date.UTC(hatch.getFullYear(), hatch.getMonth(), hatch.getDate())) / 86400000);
+    const ordinal = date => {
+      const utc = new Date(0);
+      utc.setUTCHours(0, 0, 0, 0);
+      utc.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+      return utc.getTime() / 86400000;
+    };
+    const days = ordinal(today) - ordinal(hatch);
     if (days < 0) return { status: "future", days: null, weeks: null, remainderDays: null };
     return { status: "ok", days, weeks: Math.floor(days / 7), remainderDays: days % 7 };
   }
