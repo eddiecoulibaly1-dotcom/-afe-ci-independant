@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const path = require('node:path');
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const start = html.indexOf('function localDate(');
 const end = html.indexOf('function go(', start);
 assert.ok(start >= 0 && end > start, 'age helpers must remain in index.html');
