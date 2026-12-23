@@ -241,6 +241,7 @@ export async function runDebateAgentStep(
       });
       round = { ...round, redTeam, redTeamCompleted: true };
     } else {
+      if (!round.redTeamCompleted) throw new Error("RED_TEAM_STEP_REQUIRED");
       if (round.judge.decision) throw new Error("STEP_ALREADY_COMPLETED");
       const rawJudge = await modelCaller<JudgeDecision>({
         ...cfg.judge, system: JUDGE_SYSTEM,
