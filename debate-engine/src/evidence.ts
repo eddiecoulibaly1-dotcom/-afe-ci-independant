@@ -1,6 +1,6 @@
 import type { Claim } from "./types.js";
 
-export type EvidenceStatus = "supported" | "unsupported" | "not_required";
+export type EvidenceStatus = "supported" | "unsupported" | "unverified" | "contradicted" | "not_required";
 export type ClaimClassification = "fact" | "hypothesis" | "opinion";
 export type EvidenceImpact = "low" | "medium" | "high" | "critical";
 
@@ -32,7 +32,7 @@ function impactForClaim(claim: Claim): EvidenceImpact {
 
 export function auditClaims(claims: Claim[]): EvidenceAudit {
   const records: EvidenceRecord[] = claims.map((claim) => {
-    const refs = claim.evidenceRefs ?? [];
+    const refs = (claim.evidenceRefs ?? []).map((ref) => ref.trim()).filter(Boolean);
     const impact = impactForClaim(claim);
 
     if (claim.type === "opinion" || !claim.evidenceRequired) {
@@ -53,7 +53,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
         classification: claim.type,
         status: "unsupported",
         evidenceRefs: [],
-        rationale: "Aucune référence justificative n'a été fournie. Cette affirmation ne peut pas être considérée comme un fait établi.",
+        rationale: "Aucune référence justificative exploitable n'a été fournie. Cette affirmation ne peut pas être considérée comme un fait établi.",
         confidence: 0,
         impact
       };
@@ -62,21 +62,23 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     return {
       claimId: claim.id,
       classification: claim.type,
-      status: "supported",
+      status: "unverified",
       evidenceRefs: refs,
-      rationale: "La proposition déclare des références justificatives ; leur vérification externe reste une étape distincte.",
-      confidence: claim.confidence,
+      rationale: "Une ou plusieurs références sont déclarées, mais leur contenu et leur capacité à étayer l'affirmation n'ont pas été vérifiés.",
+      confidence: 0,
       impact
     };
   });
 
   const unsupported = records.filter((record) => record.status === "unsupported");
-  const unsupportedCriticalClaims = unsupported.filter((record) => record.impact === "critical").map((record) => record.claimId);
-  const unsupportedHighImpactClaims = unsupported.filter((record) => record.impact === "high").map((record) => record.claimId);
-  const scored = records.filter((record) => record.status !== "not_required");
-  const confidence = scored.length === 0
-    ? 1
-    : scored.reduce((sum, record) => sum + record.confidence, 0) / scored.length;
+  const unverified = records.filter((record) => record.status === "unverified");
+  const unresolved = records.filter((record) => record.status === "unsupported" || record.status === "unverified");
+  const unsupportedCriticalClaims = unresolved.filter((record) => record.impact === "critical").map((record) => record.claimId);
+  const unsupportedHighImpactClaims = unresolved.filter((record) => record.impact === "high").map((record) => record.claimId);
+  const verified = records.filter((record) => record.status === "supported" || record.status === "contradicted");
+  const confidence = verified.length === 0
+    ? 0
+    : verified.reduce((sum, record) => sum + record.confidence, 0) / verified.length;
 
   return {
     records,
@@ -84,6 +86,8 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     unsupportedHighImpactClaims: [...new Set(unsupportedHighImpactClaims)],
     confidence,
     blocking: unsupportedCriticalClaims.length > 0 || unsupportedHighImpactClaims.length > 0,
-    nextTests: unsupported.map((record) => `Obtenir ou vérifier une preuve pour l'affirmation ${record.claimId}.`)
+    nextTests: unresolved.map((record) => record.status === "unverified"
+      ? `Examiner les sources déclarées et vérifier si elles étayent l'affirmation ${record.claimId}.`
+      : `Obtenir une référence exploitable pour l'affirmation ${record.claimId}.`)
   };
 }
