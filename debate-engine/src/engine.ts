@@ -192,6 +192,7 @@ export async function runDebate(question: string, context: string | undefined, c
     try {
       partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: RED_TEAM_SYSTEM, prompt: redTeamPrompt(question, context, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
       validateRedTeamCritique(partial.redTeam, architect);
+      partial.redTeamCompleted = true;
     } catch (error) {
       throw new Error(`RED_TEAM_AGENT_FAILED (tour ${roundNo}): ${error instanceof Error ? error.message : String(error)}`);
     }
