@@ -215,8 +215,10 @@ export async function runDebate(question: string, context: string | undefined, c
     debate.rounds.push(partial);
     // Always complete the configured debate rounds. An intermediate provisional decision is not a stop condition.
   }
-  debate.status = "unresolved";
   debate.finalDecision = debate.rounds.at(-1)?.judge;
+  debate.status = debate.finalDecision?.status === "converged" || debate.finalDecision?.status === "provisional"
+    ? debate.finalDecision.status
+    : "unresolved";
   return debate;
 }
 
