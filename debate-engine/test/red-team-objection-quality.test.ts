@@ -70,3 +70,34 @@ test("accepts a traceable objection and marks the Red Team step complete", async
   assert.equal(result.rounds[0].redTeamCompleted, true);
   assert.equal(result.rounds[0].redTeam.attacks[0].claimId, "claim-budget");
 });
+
+
+test("applies the same objection gate in the full debate path before calling the Judge", async () => {
+  const { runDebate } = await import("../src/engine.js");
+  let judgeCalls = 0;
+  const modelCaller = (async (input: { schemaName: string }) => {
+    if (input.schemaName === "architect_proposal") {
+      return {
+        position: "Financer un pilote limité.",
+        claims: [{ id: "claim-budget", statement: "Le budget est suffisant.", type: "fact", confidence: 0.7, evidenceRequired: true }],
+        assumptions: [], risks: [], alternatives: [], scoreExpected: 50, nextTests: []
+      };
+    }
+    if (input.schemaName === "red_team_critique") {
+      return { verdict: "challenge", attacks: [], unresolvedQuestions: [] };
+    }
+    judgeCalls += 1;
+    throw new Error("Judge must not be called");
+  }) as never;
+
+  await assert.rejects(
+    runDebate("Faut-il financer le projet ?", undefined, {
+      maxRounds: 1, convergenceScore: 85,
+      architect: { provider: "openai", model: "mock" },
+      redTeam: { provider: "openai", model: "mock" },
+      judge: { provider: "openai", model: "mock" }
+    }, modelCaller),
+    /RED_TEAM_AGENT_FAILED.*RED_TEAM_OBJECTIONS_REQUIRED/
+  );
+  assert.equal(judgeCalls, 0);
+});
