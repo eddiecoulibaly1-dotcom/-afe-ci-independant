@@ -14,7 +14,8 @@ const config: DebateConfig = {
 };
 const debate: Debate = { id: "resume-test", question: "Quelle option choisir ?", status: "running", rounds: [], config };
 const architect: Proposal = { position: "Option A", claims: [], assumptions: [], risks: [], alternatives: [], scoreExpected: 80, nextTests: [] };
-const emptyCritique: Critique = { verdict: "challenge", attacks: [], unresolvedQuestions: [] };
+// An explicit acceptance is valid without attacks; a challenge must contain traceable objections.
+const emptyCritique: Critique = { verdict: "accept", attacks: [], unresolvedQuestions: [] };
 const judge: JudgeDecision = {
   status: "converged", winner: "architect", architectScore: 90, redTeamScore: 20,
   architectScorecard: scorecard, redTeamScorecard: scorecard, acceptedClaims: [], rejectedClaims: [],
@@ -34,13 +35,11 @@ test("durable orchestration executes architect, red team and judge as resumable 
   assert.deepEqual(afterRedTeam.rounds[0].redTeam, emptyCritique);
   assert.equal(afterRedTeam.rounds[0].redTeamCompleted, true);
   await assert.rejects(() => runDebateAgentStep(afterRedTeam, "red_team", 1, mockedCaller), /STEP_ALREADY_COMPLETED/);
-  // An empty Red Team response is valid; the journal determines recovery order.
   const afterJudge = await runDebateAgentStep(afterRedTeam, "judge", 1, mockedCaller);
   assert.equal(afterJudge.rounds.length, 1);
   assert.notEqual(afterJudge.status, "running");
   assert.ok(afterJudge.finalDecision?.decision);
 });
-
 
 test("Red Team and Judge receive complete prior-round context in durable orchestration", async () => {
   const historyRound: DebateRound = {
@@ -102,11 +101,7 @@ test("all provider JSON schemas satisfy strict required-property rules recursive
     if (!schema || typeof schema !== "object") return;
     if (schema.type === "object" && schema.properties) {
       assert.equal(schema.additionalProperties, false, path + " must reject additional properties");
-      assert.deepEqual(
-        [...(schema.required ?? [])].sort(),
-        Object.keys(schema.properties).sort(),
-        path + " must require every declared property for strict JSON output"
-      );
+      assert.deepEqual([...(schema.required ?? [])].sort(), Object.keys(schema.properties).sort(), path + " must require every declared property for strict JSON output");
       for (const [key, child] of Object.entries(schema.properties)) visit(child, path + "." + key);
     }
     if (schema.items) visit(schema.items, path + "[]");
