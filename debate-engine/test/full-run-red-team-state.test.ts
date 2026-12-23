@@ -42,4 +42,6 @@ test("full debate persists Red Team completion after a valid critique", async ()
     modelCaller as never
   );
   assert.equal(debate.rounds[0].redTeamCompleted, true);
+  assert.equal(debate.status, debate.finalDecision?.status);
+  assert.equal(debate.status, "provisional");
 });
