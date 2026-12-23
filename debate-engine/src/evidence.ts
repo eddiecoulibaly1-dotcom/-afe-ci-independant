@@ -70,8 +70,6 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     };
   });
 
-  const unsupported = records.filter((record) => record.status === "unsupported");
-  const unverified = records.filter((record) => record.status === "unverified");
   const unresolved = records.filter((record) => record.status === "unsupported" || record.status === "unverified");
   const unsupportedCriticalClaims = unresolved.filter((record) => record.impact === "critical").map((record) => record.claimId);
   const unsupportedHighImpactClaims = unresolved.filter((record) => record.impact === "high").map((record) => record.claimId);
