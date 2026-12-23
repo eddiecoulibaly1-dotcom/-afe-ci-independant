@@ -14,11 +14,12 @@ const option = (label: string, price: number, feedCost: number | null): Quantita
 test("end-to-end: an incomplete financial input overrides an AI-declared economic winner", async () => {
   const architect: Proposal = {
     position: "Option A est nettement plus rentable et doit gagner.",
-    claims: [], assumptions: [], risks: [], alternatives: ["Option B"], scoreExpected: 95, nextTests: [],
+    claims: [{ id: "feed-cost-a", statement: "Le coût alimentaire de A est incomplet.", type: "fact", confidence: 0.5, evidenceRequired: true }],
+    assumptions: [], risks: [], alternatives: ["Option B"], scoreExpected: 95, nextTests: [],
     quantitativeOptions: [option("Option A", 5000, null), option("Option B", 4000, 1500)]
   };
   const redTeam: Critique = {
-    verdict: "challenge", attacks: [{ severity: "critical", argument: "Le coût alimentaire de A est absent.", evidenceNeeded: ["Coût alimentaire unitaire"], confidence: 1 }],
+    verdict: "challenge", attacks: [{ claimId: "feed-cost-a", severity: "critical", argument: "Le coût alimentaire de A est absent.", evidenceNeeded: ["Coût alimentaire unitaire"], confidence: 1 }],
     unresolvedQuestions: ["Quel est le coût alimentaire réel de A ?"]
   };
   const judge: JudgeDecision = {
