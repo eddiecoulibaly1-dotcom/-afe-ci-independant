@@ -12,4 +12,4 @@ Règles appliquées par le moteur lors de l'étape progressive Red Team :
 
 Ces contrôles valident la traçabilité et la complétude minimale, pas la vérité de l'objection. Le Judge doit encore déterminer si l'argument est pertinent, réfuté, non résolu ou étayé. Les références documentaires ne sont jamais inventées par ces contrôles.
 
-Le même validateur est appelé par les deux parcours : `runDebateAgentStep` et `runDebate`. Dans le parcours complet, une critique non recevable interrompt le tour avant tout appel au Judge; dans le parcours progressif, l'étape n'est pas marquée terminée.
+Le même validateur est appelé par les deux parcours : `runDebateAgentStep` et `runDebate`. Dans le parcours complet, une critique non recevable interrompt le tour avant tout appel au Judge; après validation réussie, `redTeamCompleted` est persisté à `true` dans l'objet retourné. Dans le parcours progressif, l'étape n'est pas marquée terminée tant que la validation n'a pas réussi.
