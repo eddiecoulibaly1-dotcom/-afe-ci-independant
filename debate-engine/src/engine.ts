@@ -21,11 +21,18 @@ function buildActionableDecision(judge: JudgeDecision, evidenceAudit: ReturnType
   const winner = winnerFromScores(judge);
   if (!finalRound) return { ...judge, status: "revise", winner, confidence: "low" };
   if (winner === "neither") {
+    const evidenceBlocked = evidenceAudit.blocking;
     return {
-      ...judge, status: "unresolved", winner: "neither", confidence: "low",
-      decision: "Aucune option ne domine suffisamment : conserver les deux options et exécuter un test discriminant avant de choisir.",
-      rationale: [...judge.rationale, `Écart final inférieur à ${DECISION_GAP} points : les alternatives restent réellement indissociables après arbitrage.`],
-      risks: [...(judge.risks ?? []), "Le moteur ne dispose pas d'un avantage suffisamment net pour recommander une option."],
+      ...judge, status: evidenceBlocked ? "provisional" : "unresolved", winner: "neither", confidence: "low",
+      decision: evidenceBlocked
+        ? "Décision provisoire : aucune option ne peut être retenue tant que l'audit des preuves reste bloquant."
+        : "Aucune option ne domine suffisamment : conserver les deux options et exécuter un test discriminant avant de choisir.",
+      rationale: [
+        ...judge.rationale,
+        `Écart final inférieur à ${DECISION_GAP} points : les alternatives restent réellement indissociables après arbitrage.`,
+        ...(evidenceBlocked ? ["L'audit des preuves est bloquant ; l'absence de gagnant ne lève pas cette réserve."] : [])
+      ],
+      risks: [...(judge.risks ?? []), "Le moteur ne dispose pas d'un avantage suffisamment net pour recommander une option.", ...(evidenceBlocked ? ["Les preuves doivent être vérifiées avant toute décision définitive."] : [])],
       tests: [...(judge.tests ?? []), ...(evidenceAudit.nextTests ?? [])]
     };
   }
