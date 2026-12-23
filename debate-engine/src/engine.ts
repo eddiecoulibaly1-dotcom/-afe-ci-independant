@@ -7,6 +7,24 @@ import { ARCHITECT_SYSTEM, RED_TEAM_SYSTEM, JUDGE_SYSTEM, architectPrompt, redTe
 import { finalizeJudgeScore, scoreDelta } from "./scoring.js";
 import { auditClaims } from "./evidence.js";
 
+function validateRedTeamCritique(critique: Critique, architect: Proposal): void {
+  const claimIds = new Set(architect.claims.map(claim => claim.id));
+  if (critique.verdict === "challenge" && critique.attacks.length === 0) {
+    throw new Error("RED_TEAM_OBJECTIONS_REQUIRED");
+  }
+  for (const attack of critique.attacks) {
+    if (!attack.claimId || !claimIds.has(attack.claimId)) {
+      throw new Error("RED_TEAM_ATTACK_CLAIM_ID_REQUIRED");
+    }
+    if (!attack.argument.trim()) {
+      throw new Error("RED_TEAM_ATTACK_ARGUMENT_REQUIRED");
+    }
+    if ((attack.severity === "high" || attack.severity === "critical") && attack.evidenceNeeded.length === 0) {
+      throw new Error("RED_TEAM_ATTACK_EVIDENCE_REQUIRED");
+    }
+  }
+}
+
 const emptyScorecard = (): Scorecard => ({ buyerValue: 0, sellerValue: 0, coteDIvoireFit: 0, marketplaceLiquidity: 0, differentiation: 0, trustFraud: 0, technicalFeasibility: 0, acquisition: 0, monetization: 0 });
 const DECISION_GAP = 2.5;
 
@@ -239,6 +257,7 @@ export async function runDebateAgentStep(
         prompt: redTeamPrompt(debate.question, debate.context, round, debate.rounds.filter(item => item.round < roundNo)),
         schemaName: "red_team_critique", schema: critiqueSchema
       });
+      validateRedTeamCritique(redTeam, round.architect);
       round = { ...round, redTeam, redTeamCompleted: true };
     } else {
       if (!round.redTeamCompleted) throw new Error("RED_TEAM_STEP_REQUIRED");
