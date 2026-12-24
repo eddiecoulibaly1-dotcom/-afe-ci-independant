@@ -1,7 +1,8 @@
+import { researchIndependentData } from "./independent-research.js";
 import { decisionMode, macroDecision } from "./decision-mode.js";
 import { buildQuantitativeAudit, canDeclareEconomicWinner } from "./quantitative-reasoning.js";
 import { randomUUID } from "node:crypto";
-import type { Debate, DebateConfig, DebateRound, Proposal, Critique, JudgeDecision, Scorecard } from "./types.js";
+import type { Debate, DebateConfig, DebateRound, Proposal, Critique, JudgeDecision, Scorecard, ResearchRecheck } from "./types.js";
 import { proposalSchema, critiqueSchema, judgeSchema } from "./schema.js";
 import { callModel } from "./providers.js";
 import { ARCHITECT_SYSTEM, RED_TEAM_SYSTEM, JUDGE_SYSTEM, architectPrompt, redTeamPrompt, judgePrompt } from "./prompts.js";
@@ -177,7 +178,42 @@ function buildContinuityDebate(question: string, context: string | undefined, co
   return { id: randomUUID(), question, context, status: "provisional", rounds: [round], finalDecision: judge, config };
 }
 
-export async function runDebate(question: string, context: string | undefined, config: DebateConfig, modelCaller: typeof callModel = callModel, researcher: typeof researchPublicData | undefined = modelCaller === callModel ? researchPublicData : undefined): Promise<Debate> {
+/** Keep acquisition phases separate in persisted proposals/critique; combine only
+ * for exact claim verification, never to average dissimilar definitions. */
+function combineResearch(a?:ResearchDossier,b?:ResearchDossier):ResearchDossier|undefined{
+  if(!a)return b;if(!b)return a;
+  const observations=[...new Map([...a.observations,...b.observations].map(o=>[JSON.stringify([o.statement,o.url,o.nature]),o])).values()];
+  const gaps=[...new Set([...a.gaps,...b.gaps])];
+  return {provider:"multi-source-public",retrievedAt:b.retrievedAt,observations,gaps,documents:[...(a.documents??[]),...(b.documents??[])],status:observations.length?(gaps.length||a.status!=="complete"||b.status!=="complete"?"partial":"complete"):"unavailable"};
+}
+function refreshEvidence(round:DebateRound,question:string,dossier?:ResearchDossier){
+  round.architect={...round.architect,claims:resolveObservationClaims(round.architect.claims,dossier)};
+  round.evidenceAudit=auditClaims(round.architect.claims,dossier?.observations,decisionMode(question)==="macroeconomic");
+  return round.evidenceAudit;
+}
+function recheckPrevious(rounds:DebateRound[],dossier?:ResearchDossier):ResearchRecheck[]{
+  if(!dossier)return [];
+  return rounds.flatMap(r=>{
+    const previous=r.evidenceAudit??r.judge.evidenceAudit;
+    if(!previous)return [];
+    const contested=new Set(r.redTeam.attacks.map(a=>a.claimId));
+    return r.architect.claims.flatMap(c=>{
+      const record=previous.records.find(x=>x.claimId===c.id);
+      if(!record||(!contested.has(c.id)&&record.status!=="unsupported"&&record.status!=="unverified"))return [];
+      const [claim]=resolveObservationClaims([c],dossier);
+      const check=auditClaims([claim!],dossier.observations,true).records[0]!;
+      return [{round:r.round,claimId:c.id,statement:claim!.statement,previousStatus:record.status,status:check.status,evidenceRefs:check.status==="supported"?check.evidenceRefs:[]}];
+    });
+  }).slice(-40);
+}
+async function collectIndependent(question:string,researcher:typeof researchIndependentData|undefined){
+  if(!researcher||decisionMode(question)!=="macroeconomic")return undefined;
+  try{return await researcher(question);}catch{return {provider:"multi-source-public" as const,status:"unavailable" as const,observations:[],gaps:["Recherche complémentaire Red Team échouée; aucune donnée inventée."],retrievedAt:new Date().toISOString()};}
+}
+function independentContext(context:string|undefined,dossier?:ResearchDossier){
+  return dossier?researchContext(context,dossier)+"\nRECHERCHE COMPLÉMENTAIRE RED TEAM : comparer les observations par périmètre, source, unité et période; distinguer les données régionales, nationales et modélisées. Ne pas qualifier automatiquement les divergences de contradiction.":context;
+}
+export async function runDebate(question: string, context: string | undefined, config: DebateConfig, modelCaller: typeof callModel = callModel, researcher: typeof researchPublicData | undefined = modelCaller === callModel ? researchPublicData : undefined, independentResearcher: typeof researchIndependentData | undefined = modelCaller === callModel ? researchIndependentData : undefined): Promise<Debate> {
   const debate: Debate = { id: randomUUID(), question, context, status: "running", rounds: [], config };
   const dossier = researcher ? await researcher(question) : undefined;
   const agentContext = dossier ? researchContext(context, dossier) : context;
@@ -196,18 +232,25 @@ export async function runDebate(question: string, context: string | undefined, c
     const evidenceAudit = auditClaims(architect.claims, dossier?.observations, decisionMode(question) === "macroeconomic");
     const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, decisionMode(question) === "financial_comparison");
     const partial: DebateRound = { round: roundNo, architect, evidenceAudit, quantitativeAudit, redTeam: { verdict: "challenge", attacks: [], unresolvedQuestions: [] }, redTeamCompleted: false, judge: { status: "revise", winner: "neither", architectScore: 0, redTeamScore: 0, architectScorecard: emptyScorecard(), redTeamScorecard: emptyScorecard(), acceptedClaims: [], rejectedClaims: [], criticalDisagreements: [], decision: "", rationale: [], evidenceAudit }, createdAt: new Date().toISOString() };
+    const independent = await collectIndependent(question,independentResearcher);
+    const combined=combineResearch(dossier,independent);
+    const rechecks=independent?recheckPrevious(debate.rounds,combined):[];
+    const reviewContext=rechecks.length?(independentContext(agentContext,independent)??"")+(rechecks.length?"\nRÉEXAMEN DES AFFIRMATIONS CONTESTÉES ANTÉRIEURES : "+JSON.stringify(rechecks):""):independentContext(agentContext,independent);
+    if(independent)refreshEvidence(partial,question,combined);
     try {
-      partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: RED_TEAM_SYSTEM, prompt: redTeamPrompt(question, agentContext, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
-      validateRedTeamCritique(partial.redTeam, architect);
+      partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: RED_TEAM_SYSTEM, prompt: redTeamPrompt(question, reviewContext, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
+      delete partial.redTeam.researchDossier;delete partial.redTeam.researchRechecks;
+      if(independent){partial.redTeam.researchDossier=independent;partial.redTeam.researchRechecks=rechecks;}
+      validateRedTeamCritique(partial.redTeam, partial.architect);
       partial.redTeamCompleted = true;
     } catch (error) {
       throw new Error(`RED_TEAM_AGENT_FAILED (tour ${roundNo}): ${error instanceof Error ? error.message : String(error)}`);
     }
     try {
-      const rawJudge = await modelCaller<JudgeDecision>({ ...config.judge, system: JUDGE_SYSTEM, prompt: judgePrompt(question, agentContext, partial, config.convergenceScore, debate.rounds.filter(item => item.round < roundNo)), schemaName: "judge_decision", schema: judgeSchema });
-      const arbitrated = applyConvergencePolicy({ ...rawJudge, evidenceAudit }, partial.redTeam.unresolvedQuestions.length, partial.redTeam.attacks.filter((attack) => attack.severity === "critical").length, finalRound);
+      const rawJudge = await modelCaller<JudgeDecision>({ ...config.judge, system: JUDGE_SYSTEM, prompt: judgePrompt(question, reviewContext, partial, config.convergenceScore, debate.rounds.filter(item => item.round < roundNo)), schemaName: "judge_decision", schema: judgeSchema });
+      const arbitrated = applyConvergencePolicy({ ...rawJudge, evidenceAudit:partial.evidenceAudit }, partial.redTeam.unresolvedQuestions.length, partial.redTeam.attacks.filter((attack) => attack.severity === "critical").length, finalRound);
       const quantitativeGateRequired = quantitativeAudit.applicable;
-      partial.judge = decisionMode(question) === "macroeconomic" ? macroDecision({ ...rawJudge, architectScore: arbitrated.architectScore, redTeamScore: arbitrated.redTeamScore }, evidenceAudit, dossier, finalRound) : quantitativeGateRequired && !canDeclareEconomicWinner(quantitativeAudit)
+      partial.judge = decisionMode(question) === "macroeconomic" ? macroDecision({ ...rawJudge, architectScore: arbitrated.architectScore, redTeamScore: arbitrated.redTeamScore }, partial.evidenceAudit??evidenceAudit, combined, finalRound) : quantitativeGateRequired && !canDeclareEconomicWinner(quantitativeAudit)
         ? {
             ...arbitrated, status: finalRound ? "unresolved" : "revise", winner: "neither", confidence: "low",
             decision: "Arbitrage économique suspendu : les données quantitatives obligatoires sont incomplètes ou la comparaison calculée est indisponible.",
@@ -238,7 +281,8 @@ export async function runDebateAgentStep(
   role: "architect" | "red_team" | "judge",
   roundNo: number,
   modelCaller: typeof callModel = callModel,
-  researcher: typeof researchPublicData | undefined = modelCaller === callModel ? researchPublicData : undefined
+  researcher: typeof researchPublicData | undefined = modelCaller === callModel ? researchPublicData : undefined,
+  independentResearcher: typeof researchIndependentData | undefined = modelCaller === callModel ? researchIndependentData : undefined
 ): Promise<Debate> {
   const finalRound = roundNo >= (debate.config ?? defaultConfig()).maxRounds;
   const cfg = debate.config ?? defaultConfig();
@@ -272,19 +316,30 @@ export async function runDebateAgentStep(
     const agentContext = dossier ? researchContext(debate.context, dossier) : debate.context;
     if (role === "red_team") {
       if (round.redTeamCompleted || round.redTeam.attacks.length > 0 || round.redTeam.unresolvedQuestions.length > 0 || round.redTeam.verdict !== "challenge") throw new Error("STEP_ALREADY_COMPLETED");
+      const independent=await collectIndependent(debate.question,independentResearcher);
+      const combined=combineResearch(dossier,independent);
+      if(independent)refreshEvidence(round,debate.question,combined);
+      const rechecks=independent?recheckPrevious(debate.rounds.filter(r=>r.round<roundNo),combined):[];
+      const reviewContext=rechecks.length?(independentContext(agentContext,independent)??"")+"\nRÉEXAMEN DES AFFIRMATIONS CONTESTÉES ANTÉRIEURES : "+JSON.stringify(rechecks):independentContext(agentContext,independent);
       const redTeam = await modelCaller<Critique>({
         ...cfg.redTeam, system: RED_TEAM_SYSTEM,
-        prompt: redTeamPrompt(debate.question, agentContext, round, debate.rounds.filter(item => item.round < roundNo)),
+        prompt: redTeamPrompt(debate.question, reviewContext, round, debate.rounds.filter(item => item.round < roundNo)),
         schemaName: "red_team_critique", schema: critiqueSchema
       });
+      delete redTeam.researchDossier;delete redTeam.researchRechecks;
+      if(independent){redTeam.researchDossier=independent;redTeam.researchRechecks=rechecks;}
       validateRedTeamCritique(redTeam, round.architect);
       round = { ...round, redTeam, redTeamCompleted: true };
     } else {
       if (!round.redTeamCompleted) throw new Error("RED_TEAM_STEP_REQUIRED");
       if (round.judge.decision) throw new Error("STEP_ALREADY_COMPLETED");
+      const independent=round.redTeam.researchDossier;
+      const combined=combineResearch(dossier,independent);
+      if(independent)refreshEvidence(round,debate.question,combined);
+      const reviewContext=independentContext(agentContext,independent);
       const rawJudge = await modelCaller<JudgeDecision>({
         ...cfg.judge, system: JUDGE_SYSTEM,
-        prompt: judgePrompt(debate.question, agentContext, round, cfg.convergenceScore, debate.rounds.filter(item => item.round < roundNo)),
+        prompt: judgePrompt(debate.question, reviewContext, round, cfg.convergenceScore, debate.rounds.filter(item => item.round < roundNo)),
         schemaName: "judge_decision", schema: judgeSchema
       });
       const arbitrated = applyConvergencePolicy(
@@ -294,7 +349,7 @@ export async function runDebateAgentStep(
         finalRound
       );
       const qa = round.quantitativeAudit;
-      round = { ...round, judge: decisionMode(debate.question) === "macroeconomic" ? macroDecision({ ...rawJudge, architectScore: arbitrated.architectScore, redTeamScore: arbitrated.redTeamScore }, round.evidenceAudit ?? auditClaims(round.architect.claims, dossier?.observations, true), dossier, finalRound) : qa?.applicable && !canDeclareEconomicWinner(qa) ? {
+      round = { ...round, judge: decisionMode(debate.question) === "macroeconomic" ? macroDecision({ ...rawJudge, architectScore: arbitrated.architectScore, redTeamScore: arbitrated.redTeamScore }, round.evidenceAudit ?? auditClaims(round.architect.claims, combined?.observations, true), combined, finalRound) : qa?.applicable && !canDeclareEconomicWinner(qa) ? {
         ...arbitrated, status: finalRound ? "unresolved" : "revise", winner: "neither", confidence: "low",
         decision: "Arbitrage économique suspendu : les données quantitatives obligatoires sont incomplètes ou la comparaison calculée est indisponible.",
         rationale: [...qa.instructions, "Les scores qualitatifs ne permettent pas de désigner un gagnant financier. Aucun gagnant économique ne peut être désigné avant une comparaison déterministe complète."],
