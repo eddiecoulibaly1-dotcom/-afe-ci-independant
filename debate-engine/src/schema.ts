@@ -20,7 +20,7 @@ const evidenceAuditSchema = {
   properties: {
     records: { type: "array", items: { type: "object", additionalProperties: false, properties: {
       claimId: { type: "string" }, classification: { type: "string", enum: ["fact", "hypothesis", "opinion"] },
-      status: { type: "string", enum: ["supported", "unsupported", "not_required"] }, evidenceRefs: { type: "array", items: { type: "string" } },
+      status: { type: "string", enum: ["supported", "unsupported", "unverified", "contradicted", "not_required"] }, evidenceRefs: { type: "array", items: { type: "string" } },
       rationale: { type: "string" }, confidence: { type: "number", minimum: 0, maximum: 1 }, impact: { type: "string", enum: ["low", "medium", "high", "critical"] }
     }, required: ["claimId", "classification", "status", "evidenceRefs", "rationale", "confidence", "impact"] } },
     unsupportedCriticalClaims: { type: "array", items: { type: "string" } },
