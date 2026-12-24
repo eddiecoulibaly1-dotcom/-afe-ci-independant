@@ -43,5 +43,6 @@ test("full debate persists Red Team completion after a valid critique", async ()
   );
   assert.equal(debate.rounds[0].redTeamCompleted, true);
   assert.equal(debate.status, debate.finalDecision?.status);
-  assert.equal(debate.status, "provisional");
+  // A simulated provisional verdict cannot override the arbitration policy for tied scores.
+  assert.equal(debate.status, "unresolved");
 });
