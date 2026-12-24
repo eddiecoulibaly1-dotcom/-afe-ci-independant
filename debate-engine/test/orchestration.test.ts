@@ -111,3 +111,36 @@ test("all provider JSON schemas satisfy strict required-property rules recursive
   visit(critiqueSchema, "critiqueSchema");
   visit(judgeSchema, "judgeSchema");
 });
+
+test("server dossier is reused and sent to all three agents in both orchestration paths", async () => {
+  const dossier = {
+    provider: "world-bank-wdi" as const, status: "partial" as const,
+    observations: [], gaps: ["DOSSIER_TEST_SENTINEL"], retrievedAt: "2026-12-24T00:00:00.000Z"
+  };
+  let calls=0;
+  const researcher=async()=>{calls++;return dossier;};
+  const captured: string[]=[];
+  const caller: typeof callModel=async <T>(args: Parameters<typeof callModel>[0])=>{
+    captured.push(args.prompt);
+    return responses[args.schemaName] as T;
+  };
+  const twoRoundConfig={...config,maxRounds:2};
+  let state: Debate={...debate,config:twoRoundConfig,rounds:[]};
+  for(let round=1;round<=2;round++){
+    for(const role of ["architect","red_team","judge"] as const){
+      state=await runDebateAgentStep(state,role,round,caller,researcher);
+      // Simulate durable serialization between calls.
+      state=JSON.parse(JSON.stringify(state));
+    }
+  }
+  assert.equal(calls,1);
+  assert.equal(captured.length,6);
+  assert.ok(captured.every(prompt=>prompt.includes("DOSSIER_TEST_SENTINEL")));
+  assert.deepEqual(state.rounds[1]?.architect.researchDossier,dossier);
+  captured.length=0;calls=0;
+  const result=await runDebate("Question",undefined,twoRoundConfig,caller,researcher);
+  assert.equal(calls,1);
+  assert.equal(captured.length,6);
+  assert.ok(captured.every(prompt=>prompt.includes("DOSSIER_TEST_SENTINEL")));
+  assert.deepEqual(result.rounds[1]?.architect.researchDossier,dossier);
+});

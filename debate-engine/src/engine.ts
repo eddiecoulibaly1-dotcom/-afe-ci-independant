@@ -6,6 +6,7 @@ import { callModel } from "./providers.js";
 import { ARCHITECT_SYSTEM, RED_TEAM_SYSTEM, JUDGE_SYSTEM, architectPrompt, redTeamPrompt, judgePrompt } from "./prompts.js";
 import { finalizeJudgeScore, scoreDelta } from "./scoring.js";
 import { auditClaims } from "./evidence.js";
+import { researchPublicData, researchContext, type ResearchDossier } from "./public-research.js";
 
 function validateRedTeamCritique(critique: Critique, architect: Proposal): void {
   const claimIds = new Set(architect.claims.map(claim => claim.id));
@@ -175,29 +176,34 @@ function buildContinuityDebate(question: string, context: string | undefined, co
   return { id: randomUUID(), question, context, status: "provisional", rounds: [round], finalDecision: judge, config };
 }
 
-export async function runDebate(question: string, context: string | undefined, config: DebateConfig, modelCaller: typeof callModel = callModel): Promise<Debate> {
+export async function runDebate(question: string, context: string | undefined, config: DebateConfig, modelCaller: typeof callModel = callModel, researcher: typeof researchPublicData | undefined = modelCaller === callModel ? researchPublicData : undefined): Promise<Debate> {
   const debate: Debate = { id: randomUUID(), question, context, status: "running", rounds: [], config };
+  const dossier = researcher ? await researcher(question) : undefined;
+  const agentContext = dossier ? researchContext(context, dossier) : context;
   for (let roundNo = 1; roundNo <= config.maxRounds; roundNo++) {
     const finalRound = roundNo === config.maxRounds;
     let architect: Proposal;
     try {
-      architect = await modelCaller<Proposal>({ ...config.architect, system: ARCHITECT_SYSTEM, prompt: architectPrompt(question, context, debate.rounds, debate.rounds.at(-1)?.judge.nextRoundObjective), schemaName: "architect_proposal", schema: proposalSchema });
+      architect = await modelCaller<Proposal>({ ...config.architect, system: ARCHITECT_SYSTEM, prompt: architectPrompt(question, agentContext, debate.rounds, debate.rounds.at(-1)?.judge.nextRoundObjective), schemaName: "architect_proposal", schema: proposalSchema });
     } catch (error) {
       throw new Error(`ARCHITECT_AGENT_FAILED (tour ${roundNo}): ${error instanceof Error ? error.message : String(error)}`);
     }
 
-    const evidenceAudit = auditClaims(architect.claims);
+    architect = { ...architect };
+    delete architect.researchDossier;
+    if (dossier) architect.researchDossier = dossier;
+    const evidenceAudit = auditClaims(architect.claims, dossier?.observations);
     const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, /coût|cout|prix|budget|rentab|marge|revenu|profit|invest|compar|financ|économ/i.test(question));
     const partial: DebateRound = { round: roundNo, architect, evidenceAudit, quantitativeAudit, redTeam: { verdict: "challenge", attacks: [], unresolvedQuestions: [] }, redTeamCompleted: false, judge: { status: "revise", winner: "neither", architectScore: 0, redTeamScore: 0, architectScorecard: emptyScorecard(), redTeamScorecard: emptyScorecard(), acceptedClaims: [], rejectedClaims: [], criticalDisagreements: [], decision: "", rationale: [], evidenceAudit }, createdAt: new Date().toISOString() };
     try {
-      partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: RED_TEAM_SYSTEM, prompt: redTeamPrompt(question, context, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
+      partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: RED_TEAM_SYSTEM, prompt: redTeamPrompt(question, agentContext, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
       validateRedTeamCritique(partial.redTeam, architect);
       partial.redTeamCompleted = true;
     } catch (error) {
       throw new Error(`RED_TEAM_AGENT_FAILED (tour ${roundNo}): ${error instanceof Error ? error.message : String(error)}`);
     }
     try {
-      const rawJudge = await modelCaller<JudgeDecision>({ ...config.judge, system: JUDGE_SYSTEM, prompt: judgePrompt(question, context, partial, config.convergenceScore, debate.rounds.filter(item => item.round < roundNo)), schemaName: "judge_decision", schema: judgeSchema });
+      const rawJudge = await modelCaller<JudgeDecision>({ ...config.judge, system: JUDGE_SYSTEM, prompt: judgePrompt(question, agentContext, partial, config.convergenceScore, debate.rounds.filter(item => item.round < roundNo)), schemaName: "judge_decision", schema: judgeSchema });
       const arbitrated = applyConvergencePolicy({ ...rawJudge, evidenceAudit }, partial.redTeam.unresolvedQuestions.length, partial.redTeam.attacks.filter((attack) => attack.severity === "critical").length, finalRound);
       const quantitativeGateRequired = quantitativeAudit.applicable;
       partial.judge = quantitativeGateRequired && !canDeclareEconomicWinner(quantitativeAudit)
@@ -230,19 +236,26 @@ export async function runDebateAgentStep(
   debate: Debate,
   role: "architect" | "red_team" | "judge",
   roundNo: number,
-  modelCaller: typeof callModel = callModel
+  modelCaller: typeof callModel = callModel,
+  researcher: typeof researchPublicData | undefined = modelCaller === callModel ? researchPublicData : undefined
 ): Promise<Debate> {
   const finalRound = roundNo >= (debate.config ?? defaultConfig()).maxRounds;
   const cfg = debate.config ?? defaultConfig();
   let round = debate.rounds.find(item => item.round === roundNo);
   if (role === "architect") {
     if (round?.architect) throw new Error("STEP_ALREADY_COMPLETED");
-    const architect = await modelCaller<Proposal>({
+    const previousDossier = debate.rounds.find(item => item.architect.researchDossier)?.architect.researchDossier;
+    const dossier: ResearchDossier | undefined = previousDossier ?? (researcher ? await researcher(debate.question) : undefined);
+    const agentContext = dossier ? researchContext(debate.context, dossier) : debate.context;
+    const rawArchitect = await modelCaller<Proposal>({
       ...cfg.architect, system: ARCHITECT_SYSTEM,
-      prompt: architectPrompt(debate.question, debate.context, debate.rounds, debate.rounds.at(-1)?.judge.nextRoundObjective),
+      prompt: architectPrompt(debate.question, agentContext, debate.rounds, debate.rounds.at(-1)?.judge.nextRoundObjective),
       schemaName: "architect_proposal", schema: proposalSchema
     });
-    const evidenceAudit = auditClaims(architect.claims);
+    const architect: Proposal = { ...rawArchitect };
+    delete architect.researchDossier;
+    if (dossier) architect.researchDossier = dossier;
+    const evidenceAudit = auditClaims(architect.claims, dossier?.observations);
     const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, /coût|cout|prix|budget|rentab|marge|revenu|profit|invest|compar|financ|économ/i.test(debate.question));
     round = {
       round: roundNo, architect, evidenceAudit, quantitativeAudit,
@@ -254,11 +267,13 @@ export async function runDebateAgentStep(
     };
   } else {
     if (!round?.architect) throw new Error("ARCHITECT_STEP_REQUIRED");
+    const dossier = round.architect.researchDossier;
+    const agentContext = dossier ? researchContext(debate.context, dossier) : debate.context;
     if (role === "red_team") {
       if (round.redTeamCompleted || round.redTeam.attacks.length > 0 || round.redTeam.unresolvedQuestions.length > 0 || round.redTeam.verdict !== "challenge") throw new Error("STEP_ALREADY_COMPLETED");
       const redTeam = await modelCaller<Critique>({
         ...cfg.redTeam, system: RED_TEAM_SYSTEM,
-        prompt: redTeamPrompt(debate.question, debate.context, round, debate.rounds.filter(item => item.round < roundNo)),
+        prompt: redTeamPrompt(debate.question, agentContext, round, debate.rounds.filter(item => item.round < roundNo)),
         schemaName: "red_team_critique", schema: critiqueSchema
       });
       validateRedTeamCritique(redTeam, round.architect);
@@ -268,7 +283,7 @@ export async function runDebateAgentStep(
       if (round.judge.decision) throw new Error("STEP_ALREADY_COMPLETED");
       const rawJudge = await modelCaller<JudgeDecision>({
         ...cfg.judge, system: JUDGE_SYSTEM,
-        prompt: judgePrompt(debate.question, debate.context, round, cfg.convergenceScore, debate.rounds.filter(item => item.round < roundNo)),
+        prompt: judgePrompt(debate.question, agentContext, round, cfg.convergenceScore, debate.rounds.filter(item => item.round < roundNo)),
         schemaName: "judge_decision", schema: judgeSchema
       });
       const arbitrated = applyConvergencePolicy(

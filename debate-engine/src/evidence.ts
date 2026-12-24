@@ -1,3 +1,4 @@
+import type { PublicObservation } from "./public-research.js";
 import type { Claim } from "./types.js";
 
 export type EvidenceStatus = "supported" | "unsupported" | "unverified" | "contradicted" | "not_required";
@@ -30,7 +31,7 @@ function impactForClaim(claim: Claim): EvidenceImpact {
   return "low";
 }
 
-export function auditClaims(claims: Claim[]): EvidenceAudit {
+export function auditClaims(claims: Claim[], observations: readonly PublicObservation[] = []): EvidenceAudit {
   const records: EvidenceRecord[] = claims.map((claim) => {
     const refs = (claim.evidenceRefs ?? []).map((ref) => ref.trim()).filter(Boolean);
     const impact = impactForClaim(claim);
@@ -46,6 +47,16 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
         impact: "low"
       };
     }
+
+    // Only the exact, server-retrieved observation is verified; a citation alone
+    // cannot establish a paraphrase, inference, different year or altered number.
+    const matched = claim.type === "fact" && refs.length === 1 &&
+      observations.some(o => o.url === refs[0] && o.statement === claim.statement);
+    if (matched) return {
+      claimId: claim.id, classification: claim.type, status: "supported",
+      evidenceRefs: refs, rationale: "Observation statistique retrouvée dans la réponse de la source officielle. Source unique, sans recoupement indépendant.",
+      confidence: 0.8, impact
+    };
 
     if (refs.length === 0) {
       return {
@@ -73,10 +84,8 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
   const unresolved = records.filter((record) => record.status === "unsupported" || record.status === "unverified");
   const unsupportedCriticalClaims = unresolved.filter((record) => record.impact === "critical").map((record) => record.claimId);
   const unsupportedHighImpactClaims = unresolved.filter((record) => record.impact === "high").map((record) => record.claimId);
-  const verified = records.filter((record) => record.status === "supported" || record.status === "contradicted");
-  const confidence = verified.length === 0
-    ? 0
-    : verified.reduce((sum, record) => sum + record.confidence, 0) / verified.length;
+  const scored = records.filter(record => record.status !== "not_required");
+  const confidence = scored.length === 0 ? 0 : scored.reduce((sum, record) => sum + record.confidence, 0) / scored.length;
 
   return {
     records,
