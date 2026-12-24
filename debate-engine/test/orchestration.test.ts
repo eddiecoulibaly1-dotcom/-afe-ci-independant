@@ -144,3 +144,29 @@ test("server dossier is reused and sent to all three agents in both orchestratio
   assert.ok(captured.every(prompt=>prompt.includes("DOSSIER_TEST_SENTINEL")));
   assert.deepEqual(result.rounds[1]?.architect.researchDossier,dossier);
 });
+
+test("macro T01 bypasses financial calculator in durable and full orchestration, keeping a cited conditional verdict", async()=>{
+  const question="La politique économique de la Côte d’Ivoire permet-elle une croissance inclusive en 2030 ? Dette publique et PIB.";
+  const observation={indicator:"DGF.DEBT.RATIO",country:"Côte d’Ivoire",year:2025,value:55,unit:"% du PIB",statement:"OBS_FIXTURE 55 % du PIB.",url:"https://web.dgf.gouv.ci/fr",retrievedAt:"2026-12-24T00:00:00.000Z"};
+  const dossier={provider:"multi-source-public" as const,status:"partial" as const,observations:[observation],gaps:["Fixture: données manquantes"],retrievedAt:observation.retrievedAt};
+  const researcher=async()=>dossier;
+  const a={...architect,claims:[{id:"debt",statement:observation.statement,type:"fact" as const,confidence:0.8,evidenceRequired:false,evidenceRefs:[observation.url]}]};
+  const seen:string[]=[];
+  const caller:typeof callModel=async <T>(args:Parameters<typeof callModel>[0])=>{
+    seen.push(args.prompt);
+    return (args.schemaName==="architect_proposal"?a:args.schemaName==="red_team_critique"?emptyCritique:judge) as T;
+  };
+  const full=await runDebate(question,undefined,config,caller,researcher);
+  assert.equal(full.rounds[0]?.quantitativeAudit?.applicable,false);
+  assert.equal(full.finalDecision?.status,"provisional");
+  assert.equal(full.finalDecision?.winner,"neither");
+  assert.equal(full.rounds[0]?.evidenceAudit?.records[0]?.status,"supported");
+  assert.doesNotMatch(full.finalDecision?.decision??"",/Arbitrage économique suspendu/);
+  let state:Debate={...debate,question,rounds:[]};
+  for(const role of ["architect","red_team","judge"] as const)state=JSON.parse(JSON.stringify(await runDebateAgentStep(state,role,1,caller,researcher)));
+  assert.equal(state.rounds[0]?.quantitativeAudit?.applicable,false);
+  assert.equal(state.finalDecision?.decisionMode,"macroeconomic");
+  assert.equal(state.finalDecision?.status,"provisional");
+  assert.equal(state.finalDecision?.winner,"neither");
+  assert.ok(seen.every(prompt=>prompt.includes("MODE MACROÉCONOMIQUE")&&prompt.includes("OBS_FIXTURE")));
+});

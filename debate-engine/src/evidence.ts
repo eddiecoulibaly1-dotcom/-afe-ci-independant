@@ -31,12 +31,12 @@ function impactForClaim(claim: Claim): EvidenceImpact {
   return "low";
 }
 
-export function auditClaims(claims: Claim[], observations: readonly PublicObservation[] = []): EvidenceAudit {
+export function auditClaims(claims: Claim[], observations: readonly PublicObservation[] = [], strictFacts = false): EvidenceAudit {
   const records: EvidenceRecord[] = claims.map((claim) => {
     const refs = (claim.evidenceRefs ?? []).map((ref) => ref.trim()).filter(Boolean);
     const impact = impactForClaim(claim);
 
-    if (claim.type === "opinion" || !claim.evidenceRequired) {
+    if (claim.type === "opinion" || (!claim.evidenceRequired && !(strictFacts && claim.type === "fact"))) {
       return {
         claimId: claim.id,
         classification: claim.type,
@@ -51,10 +51,10 @@ export function auditClaims(claims: Claim[], observations: readonly PublicObserv
     // Only the exact, server-retrieved observation is verified; a citation alone
     // cannot establish a paraphrase, inference, different year or altered number.
     const matched = claim.type === "fact" && refs.length === 1 &&
-      observations.some(o => o.url === refs[0] && o.statement === claim.statement);
+      observations.find(o => o.url === refs[0] && o.statement === claim.statement);
     if (matched) return {
       claimId: claim.id, classification: claim.type, status: "supported",
-      evidenceRefs: refs, rationale: "Observation statistique retrouvée dans la réponse de la source officielle. Source unique, sans recoupement indépendant.",
+      evidenceRefs: refs, rationale: "Énoncé retrouvé dans la source " + (matched.source ?? "officielle") + " (" + (matched.nature ?? "nature non précisée") + "). Cette correspondance vérifie la publication de l’énoncé, pas la réalisation d’une projection ni un recoupement indépendant.",
       confidence: 0.8, impact
     };
 

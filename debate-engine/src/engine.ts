@@ -1,3 +1,4 @@
+import { decisionMode, macroDecision } from "./decision-mode.js";
 import { buildQuantitativeAudit, canDeclareEconomicWinner } from "./quantitative-reasoning.js";
 import { randomUUID } from "node:crypto";
 import type { Debate, DebateConfig, DebateRound, Proposal, Critique, JudgeDecision, Scorecard } from "./types.js";
@@ -192,8 +193,8 @@ export async function runDebate(question: string, context: string | undefined, c
     architect = { ...architect };
     delete architect.researchDossier;
     if (dossier) architect.researchDossier = dossier;
-    const evidenceAudit = auditClaims(architect.claims, dossier?.observations);
-    const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, /coût|cout|prix|budget|rentab|marge|revenu|profit|invest|compar|financ|économ/i.test(question));
+    const evidenceAudit = auditClaims(architect.claims, dossier?.observations, decisionMode(question) === "macroeconomic");
+    const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, decisionMode(question) === "financial_comparison");
     const partial: DebateRound = { round: roundNo, architect, evidenceAudit, quantitativeAudit, redTeam: { verdict: "challenge", attacks: [], unresolvedQuestions: [] }, redTeamCompleted: false, judge: { status: "revise", winner: "neither", architectScore: 0, redTeamScore: 0, architectScorecard: emptyScorecard(), redTeamScorecard: emptyScorecard(), acceptedClaims: [], rejectedClaims: [], criticalDisagreements: [], decision: "", rationale: [], evidenceAudit }, createdAt: new Date().toISOString() };
     try {
       partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: RED_TEAM_SYSTEM, prompt: redTeamPrompt(question, agentContext, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
@@ -206,11 +207,11 @@ export async function runDebate(question: string, context: string | undefined, c
       const rawJudge = await modelCaller<JudgeDecision>({ ...config.judge, system: JUDGE_SYSTEM, prompt: judgePrompt(question, agentContext, partial, config.convergenceScore, debate.rounds.filter(item => item.round < roundNo)), schemaName: "judge_decision", schema: judgeSchema });
       const arbitrated = applyConvergencePolicy({ ...rawJudge, evidenceAudit }, partial.redTeam.unresolvedQuestions.length, partial.redTeam.attacks.filter((attack) => attack.severity === "critical").length, finalRound);
       const quantitativeGateRequired = quantitativeAudit.applicable;
-      partial.judge = quantitativeGateRequired && !canDeclareEconomicWinner(quantitativeAudit)
+      partial.judge = decisionMode(question) === "macroeconomic" ? macroDecision({ ...rawJudge, architectScore: arbitrated.architectScore, redTeamScore: arbitrated.redTeamScore }, evidenceAudit, dossier, finalRound) : quantitativeGateRequired && !canDeclareEconomicWinner(quantitativeAudit)
         ? {
             ...arbitrated, status: finalRound ? "unresolved" : "revise", winner: "neither", confidence: "low",
             decision: "Arbitrage économique suspendu : les données quantitatives obligatoires sont incomplètes ou la comparaison calculée est indisponible.",
-            rationale: [...arbitrated.rationale, ...quantitativeAudit.instructions, "Aucun gagnant économique ne peut être désigné avant une comparaison déterministe complète."],
+            rationale: [...quantitativeAudit.instructions, "Les scores qualitatifs ne permettent pas de désigner un gagnant financier. Aucun gagnant économique ne peut être désigné avant une comparaison déterministe complète."],
             risks: [...(arbitrated.risks ?? []), "Données quantitatives insuffisantes pour départager économiquement les options."],
             tests: [...new Set([...(arbitrated.tests ?? []), ...quantitativeAudit.options.flatMap(option => option.missingInputs.map(input => `Renseigner : ${input} (${option.label})`))])]
           }
@@ -255,8 +256,8 @@ export async function runDebateAgentStep(
     const architect: Proposal = { ...rawArchitect };
     delete architect.researchDossier;
     if (dossier) architect.researchDossier = dossier;
-    const evidenceAudit = auditClaims(architect.claims, dossier?.observations);
-    const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, /coût|cout|prix|budget|rentab|marge|revenu|profit|invest|compar|financ|économ/i.test(debate.question));
+    const evidenceAudit = auditClaims(architect.claims, dossier?.observations, decisionMode(debate.question) === "macroeconomic");
+    const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, decisionMode(debate.question) === "financial_comparison");
     round = {
       round: roundNo, architect, evidenceAudit, quantitativeAudit,
       redTeam: { verdict: "challenge", attacks: [], unresolvedQuestions: [] },
@@ -293,10 +294,10 @@ export async function runDebateAgentStep(
         finalRound
       );
       const qa = round.quantitativeAudit;
-      round = { ...round, judge: qa?.applicable && !canDeclareEconomicWinner(qa) ? {
+      round = { ...round, judge: decisionMode(debate.question) === "macroeconomic" ? macroDecision({ ...rawJudge, architectScore: arbitrated.architectScore, redTeamScore: arbitrated.redTeamScore }, round.evidenceAudit ?? auditClaims(round.architect.claims, dossier?.observations, true), dossier, finalRound) : qa?.applicable && !canDeclareEconomicWinner(qa) ? {
         ...arbitrated, status: finalRound ? "unresolved" : "revise", winner: "neither", confidence: "low",
         decision: "Arbitrage économique suspendu : les données quantitatives obligatoires sont incomplètes ou la comparaison calculée est indisponible.",
-        rationale: [...arbitrated.rationale, ...qa.instructions, "Aucun gagnant économique ne peut être désigné avant une comparaison déterministe complète."],
+        rationale: [...qa.instructions, "Les scores qualitatifs ne permettent pas de désigner un gagnant financier. Aucun gagnant économique ne peut être désigné avant une comparaison déterministe complète."],
         risks: [...(arbitrated.risks ?? []), "Données quantitatives insuffisantes pour départager économiquement les options."],
         tests: [...new Set([...(arbitrated.tests ?? []), ...qa.options.flatMap(option => option.missingInputs.map(input => `Renseigner : ${input} (${option.label})`))])]
       } : arbitrated };
