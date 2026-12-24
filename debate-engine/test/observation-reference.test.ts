@@ -52,3 +52,16 @@ test("both orchestration paths resolve references before the Red Team and Judge 
     assert.equal(result.finalDecision?.status,"provisional");
   }
 });
+
+test("exact unique canonical observation can recover a missing URL without approving an altered fact",()=>{
+  const c={...claim,statement:o.statement,evidenceRefs:[]};
+  const [bound]=resolveObservationClaims([c],d);
+  assert.equal(auditClaims([bound!],d.observations,true).records[0]?.status,"supported");
+  const altered={...c,statement:o.statement+" donc aucun risque"};
+  const [notBound]=resolveObservationClaims([altered],d);
+  const result=auditClaims([notBound!],d.observations,true);
+  assert.equal(result.records[0]?.status,"unsupported");
+  assert.ok(result.nextTests[0]?.includes("donc aucun risque"));
+  const conflict={...d,observations:[o,{...o,url:"https://example.org/other"}]};
+  assert.deepEqual(resolveObservationClaims([c],conflict),[c]);
+});

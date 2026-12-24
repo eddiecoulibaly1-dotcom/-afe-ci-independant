@@ -73,3 +73,22 @@ test("bounded PDF retrieval records a digest but makes no content verification c
   const oversized=await retrieveDgfPdf(doc,async()=>new Response("%PDF-"+ "x".repeat(4_000_001),{headers:{"content-type":"application/pdf"}}),AbortSignal.timeout(1000),now);
   assert.equal(oversized.status,"discovered");
 });
+
+test("fiscal balance uses IMF DataMapper WEO catalogue code, preserves negative values and dates",async()=>{
+  const requested:string[]=[];
+  const f:typeof fetch=async input=>{
+    const url=new URL(String(input));requested.push(url.href);
+    if(url.hostname==="api.worldbank.org")return json([{pages:1},[]]);
+    if(url.hostname==="web.dgf.gouv.ci")return htmlResponse(html);
+    if(url.hostname==="www.dgf.gouv.ci")return htmlResponse("");
+    const code=url.pathname.split("/").at(-2)!;
+    if(code==="GGXCNL_NGDP")return json({values:{GGXCNL_NGDP:{CIV:{"2025":-3,"2026":-2.9,"2030":-2.8},GHA:{"2025":999}}}});
+    return json({values:{[code]:{CIV:{"2025":55}}}});
+  };
+  const d=await researchPublicData(question,f,now);
+  assert.ok(requested.some(u=>u.includes("/GGXCNL_NGDP/CIV?")));
+  assert.ok(!requested.some(u=>u.includes("GGXONLB_NGDP")));
+  assert.deepEqual(d.observations.filter(o=>o.indicator==="GGXCNL_NGDP").map(o=>[o.year,o.value,o.nature]),[[2025,-3,"estimation_possible"],[2026,-2.9,"projection"],[2030,-2.8,"projection"]]);
+  assert.ok(d.gaps.some(g=>g.includes("WDI — Dette")&&g.includes("ne remplacent pas automatiquement")));
+  assert.ok(!d.gaps.some(g=>g.includes("FMI — Solde budgétaire")));
+});

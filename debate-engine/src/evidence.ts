@@ -87,6 +87,7 @@ export function auditClaims(claims: Claim[], observations: readonly PublicObserv
   const scored = records.filter(record => record.status !== "not_required");
   const confidence = scored.length === 0 ? 0 : scored.reduce((sum, record) => sum + record.confidence, 0) / scored.length;
 
+  const describe = (id:string) => { const statement=claims.find(c=>c.id===id)?.statement?.trim(); return statement ? id+' (« '+statement.slice(0,300)+(statement.length>300?'…':'')+' »)' : id; };
   return {
     records,
     unsupportedCriticalClaims: [...new Set(unsupportedCriticalClaims)],
@@ -94,7 +95,7 @@ export function auditClaims(claims: Claim[], observations: readonly PublicObserv
     confidence,
     blocking: unsupportedCriticalClaims.length > 0 || unsupportedHighImpactClaims.length > 0,
     nextTests: unresolved.map((record) => record.status === "unverified"
-      ? `Examiner les sources déclarées et vérifier si elles étayent l'affirmation ${record.claimId}.`
-      : `Obtenir une référence exploitable pour l'affirmation ${record.claimId}.`)
+      ? `Examiner les sources déclarées et vérifier si elles étayent l'affirmation ${describe(record.claimId)}.`
+      : `Obtenir une référence exploitable pour l'affirmation ${describe(record.claimId)}.`)
   };
 }

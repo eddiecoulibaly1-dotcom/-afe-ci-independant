@@ -121,7 +121,7 @@ const imfSeries=[
   { code:"GGXWDG_NGDP", label:"Dette brute des administrations publiques (FMI, WEO)", unit:"% du PIB", match:/dette|endett/ },
   { code:"NGDP_RPCH", label:"Croissance réelle du PIB (FMI, WEO)", unit:"%", match:/croissance|pib|econom/ },
   { code:"PCPIPCH", label:"Inflation moyenne des prix à la consommation (FMI, WEO)", unit:"%", match:/inflation|cout de la vie|prix|pouvoir d'achat/ },
-  { code:"GGXONLB_NGDP", label:"Solde budgétaire des administrations publiques (FMI, WEO)", unit:"% du PIB", match:/dette|budget|fisc|financ|econom/ }
+  { code:"GGXCNL_NGDP", label:"Solde budgétaire des administrations publiques (FMI, WEO)", unit:"% du PIB", match:/dette|budget|fisc|financ|econom/ }
 ] as const;
 export async function supplementPublicData(question:string,country:{code:string;name:string},fetcher:typeof fetch,now:Date):Promise<Supplement>{
   const out:Supplement={observations:[],gaps:[],documents:[]};

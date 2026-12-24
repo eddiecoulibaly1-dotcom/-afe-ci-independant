@@ -86,8 +86,8 @@ export async function researchPublicData(question: string, fetcher: typeof fetch
       }
       const years = [...byYear.keys()].sort((a,b) => b-a);
       if (years.some(year => byYear.get(year)!.size > 1)) { gaps.push("Banque mondiale — "+i.label + " : valeurs contradictoires dans la réponse, écartées."); continue; }
-      if (!years.length) { gaps.push(i.label + " : aucune observation exploitable."); continue; }
-      if (years[0]! < endYear - 3) gaps.push(i.label + " : dernière observation ancienne (" + years[0] + ").");
+      if (!years.length) { gaps.push("Banque mondiale — WDI — "+i.label + " : aucune observation exploitable dans cette série."); continue; }
+      if (years[0]! < endYear - 3) gaps.push("Banque mondiale — WDI — "+i.label + " : dernière observation ancienne (" + years[0] + ").");
       for (const year of years.slice(0,2)) {
         const value = [...byYear.get(year)!][0]!;
         const unit = country.code === "CIV" || country.code === "SEN" || country.code === "BEN" ? i.unit.replace("monnaie locale", "FCFA (XOF)") : i.unit;
@@ -103,6 +103,12 @@ export async function researchPublicData(question: string, fetcher: typeof fetch
   // Cross-source values are not averaged or treated as equivalent: differing debt
   // coverage, vintages and methodologies are preserved explicitly.
   observations.push(...extra.observations);gaps.push(...extra.gaps);
+  const debtGap = gaps.findIndex(g=>g.startsWith("Banque mondiale — WDI — Dette de l'administration centrale : aucune observation"));
+  if(debtGap>=0 && extra.observations.some(o=>o.indicator==="DGF.PDF.DEBT.RATIO")){
+    gaps[debtGap]+=" Une observation nationale de dette centrale a toutefois été extraite du bulletin DGF; consulter sa période et son périmètre dans le dossier. La série WDI reste manquante.";
+  }else if(debtGap>=0 && extra.observations.some(o=>o.indicator==="DGF.DEBT.RATIO"||o.indicator==="GGXWDG_NGDP")){
+    gaps[debtGap]+=" Des ratios DGF/FMI sont disponibles dans le dossier, mais ne remplacent pas automatiquement la série de dette centrale.";
+  }
   const provider = extra.observations.length || extra.documents.length ? "multi-source-public" : "world-bank-wdi";
   return { ...base, provider, observations, gaps, documents:extra.documents, status: observations.length ? (gaps.length ? "partial" : "complete") : "unavailable" };
 }
@@ -115,7 +121,8 @@ export function resolveObservationClaims(claims: Claim[], dossier?: ResearchDoss
   const byRef = new Map((dossier?.observations??[]).map(o=>[observationRef(o),o]));
   return claims.map(c=>{
     if(c.type!=="fact")return c;
-    const o=byRef.get(c.statement);
+    const canonical = (dossier?.observations??[]).filter(o=>o.statement===c.statement);
+    const o=byRef.get(c.statement) ?? (canonical.length===1?canonical[0]:undefined);
     if(!o || (c.evidenceRefs??[]).some(ref=>ref!==o.url))return c;
     return {...c,statement:o.statement,evidenceRefs:[o.url],evidenceRequired:true};
   });
