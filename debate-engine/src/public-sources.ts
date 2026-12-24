@@ -1,3 +1,4 @@
+import { readDgfPdf } from "./dgf-pdf.js";
 import { createHash } from "node:crypto";
 /**
  * Source-specific, bounded government/IMF adapters. No arbitrary URL supplied by
@@ -74,22 +75,25 @@ export function discoverDgfPdf(html:string): PublicDocument[] {
 }
 // Read at most one allowlisted PDF, with a strict byte budget. Hash identifies
 // the retrieved revision; it DOES NOT prove the contents were extracted.
-export async function retrieveDgfPdf(document: PublicDocument, fetcher:typeof fetch, signal:AbortSignal, now:Date):Promise<PublicDocument>{
-  if(!discoverDgfPdf('<a href="'+document.url+'">').some(d=>d.url===document.url)) return document;
+async function retrieveDgfPdfData(document: PublicDocument, fetcher:typeof fetch, signal:AbortSignal, now:Date):Promise<{document:PublicDocument;bytes?:Uint8Array}>{
+  if(!discoverDgfPdf('<a href="'+document.url+'">').some(d=>d.url===document.url)) return {document};
   try {
     const response=await fetcher(document.url,opts("application/pdf",signal));
-    if(!response.ok||!response.body||!response.headers.get("content-type")?.toLowerCase().includes("application/pdf"))return document;
-    const reader=response.body.getReader(),hash=createHash("sha256");let size=0,header=Buffer.alloc(0);
+    if(!response.ok||!response.body||!response.headers.get("content-type")?.toLowerCase().includes("application/pdf"))return {document};
+    const reader=response.body.getReader(),hash=createHash("sha256");let size=0,header=Buffer.alloc(0);const chunks:Buffer[]=[];
     try{
       for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;
         if(size>4_000_000)throw Error("limit");
         if(header.length<5)header=Buffer.concat([header,Buffer.from(value.subarray(0,5-header.length))]);
-        hash.update(value);
+        hash.update(value);chunks.push(Buffer.from(value));
       }
       if(header.toString("ascii")!=="%PDF-"||size<10)throw Error("format");
-      return {...document,status:"retrieved",sha256:hash.digest("hex"),byteLength:size,retrievedAt:now.toISOString()};
+      return {document:{...document,status:"retrieved",sha256:hash.digest("hex"),byteLength:size,retrievedAt:now.toISOString()},bytes:Buffer.concat(chunks)};
     }finally{await reader.cancel().catch(()=>{});}
-  }catch{return document;}
+  }catch{return {document};}
+}
+export async function retrieveDgfPdf(document: PublicDocument, fetcher:typeof fetch, signal:AbortSignal, now:Date):Promise<PublicDocument>{
+  return (await retrieveDgfPdfData(document,fetcher,signal,now)).document;
 }
 async function dgfResearch(question:string,fetcher:typeof fetch,now:Date,signal:AbortSignal):Promise<Supplement>{
   const out:Supplement={observations:[],gaps:[],documents:[]};
@@ -99,7 +103,16 @@ async function dgfResearch(question:string,fetcher:typeof fetch,now:Date,signal:
   })()];
   if(/dette|endett/.test(question))jobs.push((async()=>{
     try{out.documents=discoverDgfPdf(await readText(await fetcher(DGF_INDEX,opts("text/html",signal)),"text/html"));if(!out.documents.length)out.gaps.push("DGF : aucun lien PDF reconnu dans le catalogue.");
-      else {out.documents[0]=await retrieveDgfPdf(out.documents[0]!,fetcher,signal,now);out.gaps.push("DGF : bulletins PDF repérés; leur contenu n’a pas été extrait. Ne pas les citer comme preuves chiffrées.");}}
+      else {
+      const fetched=await retrieveDgfPdfData(out.documents[0]!,fetcher,signal,now);
+      out.documents[0]=fetched.document;
+      if(fetched.bytes){
+        const extracted=await readDgfPdf(fetched.bytes,fetched.document,now);
+        out.observations.push(...extracted.observations);out.gaps.push(...extracted.gaps);
+        if(extracted.observations.length)out.documents[0]={...fetched.document,status:"extracted",extractedPages:extracted.pages};
+      }
+      if(out.documents[0]?.status!=="extracted")out.gaps.push("DGF : bulletins PDF repérés; leur contenu n’a pas été extrait. Ne pas les citer comme preuves chiffrées.");
+    }}
     catch{out.gaps.push("DGF : catalogue des bulletins inaccessible.");}
   })());
   await Promise.all(jobs);return out;

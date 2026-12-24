@@ -4,11 +4,11 @@ import { supplementPublicData } from "./public-sources.js";
  * contacted. Neither user text, private context nor model URLs are transmitted.
  */
 export type PublicObservation = {
-  indicator: string; country: string; year: number; value: number; unit: string;
+  indicator: string; country: string; year: number; period?: string; value: number; unit: string;
   statement: string; url: string; retrievedAt: string;
   source?: string; nature?: "observation_publiée" | "publication_officielle" | "estimation_possible" | "projection" | "estimation_modélisée";
 };
-export type PublicDocument = { url: string; source: string; status: "discovered" | "retrieved"; indexUrl: string; byteLength?: number; sha256?: string; retrievedAt?: string };
+export type PublicDocument = { url: string; source: string; status: "discovered" | "retrieved" | "extracted"; indexUrl: string; byteLength?: number; sha256?: string; retrievedAt?: string; extractedPages?: number[] };
 export type ResearchDossier = {
   provider: "world-bank-wdi" | "multi-source-public"; status: "complete" | "partial" | "unavailable" | "not_applicable";
   observations: PublicObservation[]; gaps: string[]; retrievedAt: string; documents?: PublicDocument[];
