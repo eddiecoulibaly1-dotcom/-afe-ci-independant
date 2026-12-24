@@ -7,7 +7,7 @@ import { callModel } from "./providers.js";
 import { ARCHITECT_SYSTEM, RED_TEAM_SYSTEM, JUDGE_SYSTEM, architectPrompt, redTeamPrompt, judgePrompt } from "./prompts.js";
 import { finalizeJudgeScore, scoreDelta } from "./scoring.js";
 import { auditClaims } from "./evidence.js";
-import { researchPublicData, researchContext, type ResearchDossier } from "./public-research.js";
+import { researchPublicData, researchContext, resolveObservationClaims, type ResearchDossier } from "./public-research.js";
 
 function validateRedTeamCritique(critique: Critique, architect: Proposal): void {
   const claimIds = new Set(architect.claims.map(claim => claim.id));
@@ -192,7 +192,7 @@ export async function runDebate(question: string, context: string | undefined, c
 
     architect = { ...architect };
     delete architect.researchDossier;
-    if (dossier) architect.researchDossier = dossier;
+    if (dossier) { architect.researchDossier = dossier; architect.claims = resolveObservationClaims(architect.claims, dossier); }
     const evidenceAudit = auditClaims(architect.claims, dossier?.observations, decisionMode(question) === "macroeconomic");
     const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, decisionMode(question) === "financial_comparison");
     const partial: DebateRound = { round: roundNo, architect, evidenceAudit, quantitativeAudit, redTeam: { verdict: "challenge", attacks: [], unresolvedQuestions: [] }, redTeamCompleted: false, judge: { status: "revise", winner: "neither", architectScore: 0, redTeamScore: 0, architectScorecard: emptyScorecard(), redTeamScorecard: emptyScorecard(), acceptedClaims: [], rejectedClaims: [], criticalDisagreements: [], decision: "", rationale: [], evidenceAudit }, createdAt: new Date().toISOString() };
@@ -255,7 +255,7 @@ export async function runDebateAgentStep(
     });
     const architect: Proposal = { ...rawArchitect };
     delete architect.researchDossier;
-    if (dossier) architect.researchDossier = dossier;
+    if (dossier) { architect.researchDossier = dossier; architect.claims = resolveObservationClaims(architect.claims, dossier); }
     const evidenceAudit = auditClaims(architect.claims, dossier?.observations, decisionMode(debate.question) === "macroeconomic");
     const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, decisionMode(debate.question) === "financial_comparison");
     round = {
