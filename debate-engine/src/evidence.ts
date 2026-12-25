@@ -10,6 +10,8 @@ export interface EvidenceRecord {
   classification: ClaimClassification;
   status: EvidenceStatus;
   evidenceRefs: string[];
+  /** Explicit provenance state; legacy status remains fail-closed for existing readers. */
+  referenceStatus?: "not_required" | "missing" | "declared_unverified";
   rationale: string;
   confidence: number;
   impact: EvidenceImpact;
@@ -42,6 +44,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
         claimId: claim.id,
         classification: claim.type,
         status: "not_required",
+        referenceStatus: "not_required",
         evidenceRefs: refs,
         rationale: "Cette affirmation est une opinion ou ne nécessite explicitement pas de preuve externe.",
         confidence: claim.confidence,
@@ -54,6 +57,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
         claimId: claim.id,
         classification: claim.type,
         status: "unsupported",
+        referenceStatus: "missing",
         evidenceRefs: [],
         rationale: "Aucune référence justificative n'a été fournie. Cette affirmation ne peut pas être considérée comme un fait établi.",
         confidence: 0,
@@ -65,6 +69,7 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
       claimId: claim.id,
       classification: claim.type,
       status: "unsupported",
+      referenceStatus: "declared_unverified",
       evidenceRefs: refs,
       rationale: "Références déclarées, mais ni provenance ni contenu vérifiés indépendamment. Ce sont des pistes, non des preuves établies.",
       confidence: 0,
@@ -86,6 +91,8 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     unsupportedHighImpactClaims: [...new Set(unsupportedHighImpactClaims)],
     confidence,
     blocking: unsupportedCriticalClaims.length > 0 || unsupportedHighImpactClaims.length > 0,
-    nextTests: unsupported.map((record) => `Obtenir ou vérifier une preuve pour l'affirmation ${record.claimId}.`)
+    nextTests: unsupported.map((record) => record.referenceStatus === "declared_unverified"
+      ? `Examiner indépendamment la source déclarée pour l’affirmation ${record.claimId}.`
+      : `Obtenir une référence exploitable pour l’affirmation ${record.claimId}.`)
   };
 }
