@@ -208,12 +208,12 @@ test('declared arrival age is displayed separately and never replaces hatch-deri
 });
 
 test('new feed creation records its positive opening balance in the v4 ledger', () => {
-  assert.match(html, /recordFeedMovement\(feed,'opening',qty,today\(\),'feed-creation'\)/);
+  assert.match(html, /recordFeedMovement\(feed,'opening',qty,today\(\),'feed-creation','',openingOperationId\)/);
   assert.match(html, /kind,direction,quantityGrams:grams,occurredOn,source,reason:reason\|\|null/);
 });
 test('manual feed stock corrections append a signed adjustment with a required reason', () => {
   assert.match(html, /const qty=Number\(v\.qty\),threshold=Number\(v\.threshold\),previous=feedStockKg\(f\),delta=qty-previous/);
-  assert.match(html, /recordFeedMovement\(f,'adjustment',delta,today\(\),'manual-adjustment',v\.reason\.trim\(\)\)/);
+  assert.match(html, /recordFeedMovement\(f,'adjustment',delta,today\(\),'manual-adjustment',v\.reason\.trim\(\),adjustmentOperationId\)/);
   assert.match(html, /!v\.reason\.trim\(\)/);
 });
 test('unchanged feed quantity does not create a zero-value ledger movement', () => {
@@ -257,16 +257,16 @@ test('feed receipt records one positive inbound movement and updates only the co
   assert.ok(ledgerStart >= 0 && ledgerEnd > ledgerStart && start > ledgerEnd && end > start, 'ledger and movement helpers must exist');
   const helper = vm.runInNewContext('const db={feedMovements:[]}; function id(){return "movement-1"};' + html.slice(ledgerStart, ledgerEnd) + html.slice(start, end) + ';({recordFeedMovement,db})');
   const feed = {id:'feed-1',qty:0};
-  const movement = helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18');
+  const movement = helper.recordFeedMovement(feed, 'receipt', 12.345, '2026-12-18', 'receipt-form', 'BL-18', 'receipt-18');
   assert.equal(movement.movement.id, 'movement-1');
   assert.equal(movement.created, true);
   assert.equal(helper.db.feedMovements.length, 1);
   assert.equal(feed.qty, 12.345);
   assert.deepEqual(JSON.parse(JSON.stringify(helper.db.feedMovements[0])), {
     id:'movement-1', feedId:'feed-1', kind:'receipt', direction:'in', quantityGrams:12345,
-    occurredOn:'2026-12-18', source:'receipt-form', reason:'BL-18', operationId:null, lotId:null, createdAt:helper.db.feedMovements[0].createdAt
+    occurredOn:'2026-12-18', source:'receipt-form', reason:'BL-18', operationId:'receipt-18', lotId:null, createdAt:helper.db.feedMovements[0].createdAt
   });
-  assert.equal(helper.recordFeedMovement(feed, 'consumption', -12.346, '2026-12-18', 'consumption-form'), false);
+  assert.equal(helper.recordFeedMovement(feed, 'consumption', -12.346, '2026-12-18', 'consumption-form', '', 'consume-18'), false);
   assert.equal(helper.db.feedMovements.length, 1);
   assert.equal(feed.qty, 12.345);
 });
@@ -297,3 +297,5 @@ test('receipt, consumption, adjustment and creation handlers never write feeds.q
   assert.match(html.slice(addStart,addEnd), /qty:0/);
   assert.match(html.slice(consumeStart,receiptStart), /recordFeedMovement\(f,'consumption',-q/);
 });
+
+ test('P04 rejects missing keys and fractional grams without mutating stock',()=>{const a=html.indexOf('function feedMovementBalanceGrams('),b=html.indexOf('function feedStockGrams(',a),c=html.indexOf('function recordFeedMovement('),d=html.indexOf('function addFeed(){',c);const h=vm.runInNewContext('const db={feedMovements:[]};function id(){return "m"};'+html.slice(a,b)+html.slice(c,d)+';({recordFeedMovement,db})');const f={id:'f',qty:0};const run=(q,k)=>h.recordFeedMovement(f,'receipt',q,'2026-12-25','test','',k);assert.equal(run(10,''),false);assert.equal(run(.0006,'fraction'),false);assert.equal(h.db.feedMovements.length,0);assert.equal(run(10,'valid').created,true);assert.equal(run(10,'valid').created,false);assert.equal(run(11,'valid'),false);assert.equal(f.qty,10);assert.equal(h.db.feedMovements.length,1);});
