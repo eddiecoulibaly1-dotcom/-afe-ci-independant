@@ -54,6 +54,13 @@ if(typeof movement.id!=='string'||!movement.id||movement.id.length>128||typeof m
 if(movement.operationId!==undefined&&movement.operationId!==null&&typeof movement.operationId!=='string')throw new Error('Clé d’opération invalide dans le registre alimentaire.');
 if(movement.lotId!==undefined&&movement.lotId!==null&&typeof movement.lotId!=='string')throw new Error('Référence de lot invalide dans le registre alimentaire.');
 }
+const financeTotals={Recette:0,'Dépense':0};const financeIds=new Set();
+for(const entry of raw.finance||[]){
+const amount=Number(entry.amount);
+if(!['Recette','Dépense'].includes(entry.type)||!Number.isSafeInteger(amount)||amount<=0||!Number.isSafeInteger(financeTotals[entry.type]+amount))throw new Error('Sauvegarde financière invalide : montant ou total hors limite.');
+if(entry.id!==undefined&&entry.id!==null&&entry.id!==''){const key=String(entry.id);if(financeIds.has(key))throw new Error('Sauvegarde financière invalide : écriture en double.');financeIds.add(key);}
+financeTotals[entry.type]+=amount;
+}
 return migrateData(raw);
 }
 function importData(){
