@@ -299,3 +299,17 @@ test('receipt, consumption, adjustment and creation handlers never write feeds.q
 });
 
  test('P04 rejects missing keys and fractional grams without mutating stock',()=>{const a=html.indexOf('function feedMovementBalanceGrams('),b=html.indexOf('function feedStockGrams(',a),c=html.indexOf('function recordFeedMovement('),d=html.indexOf('function addFeed(){',c);const h=vm.runInNewContext('const db={feedMovements:[]};function id(){return "m"};'+html.slice(a,b)+html.slice(c,d)+';({recordFeedMovement,db})');const f={id:'f',qty:0};const run=(q,k)=>h.recordFeedMovement(f,'receipt',q,'2026-12-25','test','',k);assert.equal(run(10,''),false);assert.equal(run(.0006,'fraction'),false);assert.equal(h.db.feedMovements.length,0);assert.equal(run(10,'valid').created,true);assert.equal(run(10,'valid').created,false);assert.equal(run(11,'valid'),false);assert.equal(f.qty,10);assert.equal(h.db.feedMovements.length,1);});
+
+test('P04 finance rejects replay conflicts, fractional amounts and unsafe totals',()=>{
+ const a=html.indexOf('function addFinance(){'),b=html.indexOf('function remove(',a);
+ assert.ok(a>=0&&b>a);
+ const h=vm.runInNewContext("const db={finance:[]};let cb,n=0;const ask=(a,b,c)=>cb=c,sel=()=>'',inp=()=>'',today=()=>'',id=()=>String(++n),save=()=>{},alert=()=>{};"+html.slice(a,b)+";addFinance();({db,submit:v=>cb(v),addFinance})");
+ const v={type:'Recette',amount:'100',date:'2026-12-25',category:'Autre',note:'test'};
+ h.submit(v);h.submit(v);assert.equal(h.db.finance.length,1);
+ assert.equal(h.submit({...v,amount:'101'}),false);
+ h.addFinance();
+ for(const amount of ['1.5','0','-1','Infinity','NaN','9007199254740992'])assert.equal(h.submit({...v,amount}),false);
+ h.submit(v);assert.equal(h.db.finance.length,2);
+ h.addFinance();assert.equal(h.submit({...v,amount:String(Number.MAX_SAFE_INTEGER)}),false);
+ assert.equal(h.db.finance.length,2);
+});
