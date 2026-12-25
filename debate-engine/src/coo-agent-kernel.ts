@@ -39,6 +39,18 @@ export function cooWorkerSystem(mandate: string, instructions: string, departmen
   return agentSystem("Agent opérationnel COO", specialized + "\n" + WORKER_RULES, mandate + "\n" + instructions);
 }
 
+/** Permanent invalid input must be rejected before invoking a paid provider. */
+export function assertCooMissionInput(inputContext: unknown): readonly string[] {
+  const rawTasks = isPlainRecord(inputContext) ? inputContext.cooTasks : undefined;
+  if (rawTasks === undefined) return [];
+  if (!Array.isArray(rawTasks) || rawTasks.length > 100 || rawTasks.some(x => !isPlainRecord(x))) {
+    throw new Error("AGENT_KERNEL_INVALID_TASK_CONTEXT");
+  }
+  const ids = rawTasks.map(x => (x as Record<string,unknown>).id);
+  try { assertExactIds(ids, ids); } catch { throw new Error("AGENT_KERNEL_INVALID_TASK_CONTEXT"); }
+  return ids as string[];
+}
+
 /** Runs before deliberation, deliverable events or review. Input context is not an approval. */
 export function assertCooMissionResult(result: unknown, inputContext: unknown): void {
   if (!isPlainRecord(result)) throw new Error("AGENT_KERNEL_INVALID_RESULT");
@@ -51,11 +63,9 @@ export function assertCooMissionResult(result: unknown, inputContext: unknown): 
     if (!Array.isArray(value) || value.length > 100 || value.some(item => typeof item !== "string" || item.length > 20000)) throw new Error("AGENT_KERNEL_INVALID_REPORT_LIST");
   }
   if (!(result.deliverables as string[]).length || (result.deliverables as string[]).some(text => text.trim().length < 20)) throw new Error("AGENT_KERNEL_MISSING_DELIVERABLE");
-  const rawTasks = isPlainRecord(inputContext) ? inputContext.cooTasks : undefined;
-  if (rawTasks !== undefined && !Array.isArray(rawTasks)) throw new Error("AGENT_KERNEL_INVALID_TASK_CONTEXT");
-  const expected = (rawTasks ?? []) as unknown[];
+  const expected = assertCooMissionInput(inputContext);
   const actual = result.task_results;
-  if (!Array.isArray(actual) || expected.length > 100 || actual.length > 100 || expected.some(x => !isPlainRecord(x))) throw new Error("AGENT_KERNEL_INVALID_TASKS");
+  if (!Array.isArray(actual) || actual.length > 100) throw new Error("AGENT_KERNEL_INVALID_TASKS");
   for (const task of actual) {
     if (!isPlainRecord(task) || Object.keys(task).some(k => !["taskId","status","progressPercent","blockedReason","summary","deliverable"].includes(k)) ||
         !["done","in_progress","blocked"].includes(task.status as string) ||
@@ -66,5 +76,5 @@ export function assertCooMissionResult(result: unknown, inputContext: unknown): 
     if (task.status !== "done" && task.progressPercent === 100) throw new Error("AGENT_KERNEL_INCONSISTENT_PROGRESS");
     if (task.status === "blocked" && !task.blockedReason.trim()) throw new Error("AGENT_KERNEL_MISSING_BLOCK_REASON");
   }
-  assertExactIds(expected.map(x => (x as Record<string,unknown>).id),actual.map(x=>x.taskId));
+  assertExactIds(expected,actual.map(x=>x.taskId));
 }
