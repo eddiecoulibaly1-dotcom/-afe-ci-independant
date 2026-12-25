@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/ferme-hatch-date-local-age
+      - fix/ferme-p04-stock-integrity-*
       - test/ferme-order-reservation-invariants-*
       - feat/ferme-stock-ledger-v4-impl-*
     paths:
