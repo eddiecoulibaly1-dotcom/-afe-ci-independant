@@ -11,6 +11,7 @@ function retryAfterFrom(error: unknown): number | undefined {
 export function classifyRetryFailure(error: unknown): RetryFailureClassification {
   const message = error instanceof Error ? error.message : String(error ?? "");
   const lower = message.toLowerCase();
+  if (message === "AGENT_KERNEL_INVALID_TASK_CONTEXT") return { retryable: false, code: "WORKER_VALIDATION_OR_CONFIGURATION", reason: "Invalid mission task context; correct input before retrying." };
   const statusMatch = message.match(/(?:supabase|http|status|provider)[^\d]*(\d{3})/i) ?? message.match(/\b(\d{3})\b/);
   const status = statusMatch ? Number(statusMatch[1]) : undefined;
   const retryAfterSeconds = retryAfterFrom(error);

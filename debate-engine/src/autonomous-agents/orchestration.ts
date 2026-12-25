@@ -1,3 +1,4 @@
+import { agentSystem } from "../agent-kernel.js";
 import { randomUUID } from "node:crypto";
 import { callModel } from "../providers.js";
 import { collectGitEvidence, type EvidenceArtifact, type EvidencePolicy, type ReadOnlyGitProvider, validateFinding, type AuditFinding } from "./evidence.js";
@@ -152,7 +153,7 @@ const findingSchema={type:"object",additionalProperties:false,properties:{id:{ty
 const decisionSchema={type:"object",additionalProperties:false,properties:{findingId:{type:"string"},decision:{type:"string",enum:["upheld","partially_upheld","rejected","unresolved"]},rationale:{type:"string"},evidenceIds:{type:"array",items:{type:"string"}},dissent:{type:"array",items:{type:"string"}}},required:["findingId","decision","rationale","evidenceIds","dissent"]};
 async function model<T>(agent:Agent,schemaName:string,schema:any,prompt:string):Promise<T>{
  const provider=agent.model_provider==="gemini"?"gemini":"openai";
- return callModel<T>({provider,model:agent.model_id??"",schemaName,system:(agent.mandate??"")+ "\n"+(agent.system_instructions??"")+"\nTu es un participant à une revue contradictoire. N'invente jamais de preuves. Réponds en français.",prompt,schema});
+ return callModel<T>({provider,model:agent.model_id??"",schemaName,system:agentSystem("Participant à une revue contradictoire COO","Analyse les preuves et réponds aux objections sans t'attribuer de droit de validation.",(agent.mandate??"")+"\n"+(agent.system_instructions??"")),prompt,schema});
 }
 async function persistContribution(workspaceId:string,deliberationId:string,c:any,agentId:string,round:number){
  const key="r"+round+":"+agentId+":"+c.kind;
