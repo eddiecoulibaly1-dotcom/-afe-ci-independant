@@ -151,7 +151,7 @@ test('orders reject invalid shipping costs and non-finite totals', () => {
 });
 
 test('finance entries reject NaN and infinite amounts', () => {
-  assert.match(html, /!Number\.isFinite\(amount\)\|\|amount<=0/);
+  assert.match(html, /!Number\.isSafeInteger\(amount\)\|\|amount<=0/);
 });
 
 test('seven-day egg summary uses local calendar date instead of UTC slicing', () => {
