@@ -1,3 +1,4 @@
+import { debateAgentSystem, assertDebateStep, assertDebateRoundLimit } from "./debate-agent-kernel.js";
 import { buildQuantitativeAudit, canDeclareEconomicWinner } from "./quantitative-reasoning.js";
 import { randomUUID } from "node:crypto";
 import type { Debate, DebateConfig, DebateRound, Proposal, Critique, JudgeDecision, Scorecard } from "./types.js";
@@ -19,6 +20,17 @@ function decisionLabel(winner: "architect" | "red_team") { return winner === "ar
 
 function buildActionableDecision(judge: JudgeDecision, evidenceAudit: ReturnType<typeof auditClaims>, finalRound: boolean): JudgeDecision {
   const winner = winnerFromScores(judge);
+  const blockingWithoutRefs = evidenceAudit.records.some(record =>
+    record.status === "unsupported" && (record.impact === "high" || record.impact === "critical") && !record.evidenceRefs.length);
+  if (evidenceAudit.blocking && blockingWithoutRefs) {
+    return { ...judge, evidenceAudit, status: finalRound ? "unresolved" : "revise", winner: "neither", confidence: "low",
+      acceptedClaims: [],
+      decision: "Arbitrage suspendu : des affirmations déterminantes ne disposent d'aucune référence justificative.",
+      rationale: [...judge.rationale, "Le score ne peut pas compenser une absence de preuve déterminante."],
+      tests: [...new Set([...(judge.tests??[]),...evidenceAudit.nextTests])]
+    };
+  }
+  if (evidenceAudit.blocking) judge = { ...judge, acceptedClaims: [] };
   if (!finalRound) return { ...judge, status: "revise", winner, confidence: "low" };
   if (winner === "neither") {
     return {
@@ -32,7 +44,7 @@ function buildActionableDecision(judge: JudgeDecision, evidenceAudit: ReturnType
 
   const evidenceRisk = evidenceAudit.unsupportedCriticalClaims.length + evidenceAudit.unsupportedHighImpactClaims.length;
   const criticalAttacks = (judge.criticalDisagreements ?? []).length;
-  const confidence: "high" | "moderate" | "low" = evidenceRisk === 0 && criticalAttacks === 0 && scoreDelta(judge) >= 8 ? "high" : scoreDelta(judge) >= 4 ? "moderate" : "low";
+  const confidence: "high" | "moderate" | "low" = evidenceRisk > 0 ? "low" : evidenceRisk === 0 && criticalAttacks === 0 && scoreDelta(judge) >= 8 ? "high" : scoreDelta(judge) >= 4 ? "moderate" : "low";
   const provisional = evidenceRisk > 0 || criticalAttacks > 0 || confidence !== "high";
   const status = provisional ? "provisional" : "converged";
   const winnerLabel = decisionLabel(winner);
@@ -50,7 +62,7 @@ function buildActionableDecision(judge: JudgeDecision, evidenceAudit: ReturnType
 
   return {
     ...judge, status, winner, confidence, risks: riskList, tests, reversalConditions,
-    decision: `${status === "provisional" ? "Décision provisoire" : "Décision"} : ${winnerLabel}. ${judge.decision}`,
+    decision: evidenceAudit.blocking ? `Recommandation conditionnelle : ${winnerLabel}. Références déclarées non vérifiées ; aucune conclusion factuelle définitive.` : `${status === "provisional" ? "Décision provisoire" : "Décision"} : ${winnerLabel}. ${judge.decision}`,
     rationale: [...judge.rationale, `Le score comparatif donne l'avantage à ${winnerLabel} de ${scoreDelta(judge)} points.`, provisional ? "Les objections et lacunes de preuve abaissent la confiance mais ne bloquent pas la décision : elles deviennent des risques et des tests." : "Aucune objection restante ne justifie de retarder la décision."]
   };
 }
@@ -61,6 +73,7 @@ export function applyConvergencePolicy(judge: JudgeDecision, unresolvedQuestions
 }
 
 function normalizeTerminalDecision(judge: JudgeDecision): JudgeDecision {
+  if (judge.evidenceAudit?.blocking) return buildActionableDecision(judge,judge.evidenceAudit,true);
   const winner = winnerFromScores(judge);
   if (winner === "neither") {
     return {
@@ -151,12 +164,13 @@ function buildContinuityDebate(question: string, context: string | undefined, co
 }
 
 export async function runDebate(question: string, context: string | undefined, config: DebateConfig, modelCaller: typeof callModel = callModel): Promise<Debate> {
+  assertDebateRoundLimit(config.maxRounds);
   const debate: Debate = { id: randomUUID(), question, context, status: "running", rounds: [], config };
   for (let roundNo = 1; roundNo <= config.maxRounds; roundNo++) {
     const finalRound = roundNo === config.maxRounds;
     let architect: Proposal;
     try {
-      architect = await modelCaller<Proposal>({ ...config.architect, system: ARCHITECT_SYSTEM, prompt: architectPrompt(question, context, debate.rounds, debate.rounds.at(-1)?.judge.nextRoundObjective), schemaName: "architect_proposal", schema: proposalSchema });
+      architect = await modelCaller<Proposal>({ ...config.architect, system: debateAgentSystem("architect", ARCHITECT_SYSTEM), prompt: architectPrompt(question, context, debate.rounds, debate.rounds.at(-1)?.judge.nextRoundObjective), schemaName: "architect_proposal", schema: proposalSchema });
     } catch (error) {
       throw new Error(`ARCHITECT_AGENT_FAILED (tour ${roundNo}): ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -165,12 +179,13 @@ export async function runDebate(question: string, context: string | undefined, c
     const quantitativeAudit = buildQuantitativeAudit(architect.quantitativeOptions, /coût|cout|prix|budget|rentab|marge|revenu|profit|invest|compar|financ|économ/i.test(question));
     const partial: DebateRound = { round: roundNo, architect, evidenceAudit, quantitativeAudit, redTeam: { verdict: "challenge", attacks: [], unresolvedQuestions: [] }, redTeamCompleted: false, judge: { status: "revise", winner: "neither", architectScore: 0, redTeamScore: 0, architectScorecard: emptyScorecard(), redTeamScorecard: emptyScorecard(), acceptedClaims: [], rejectedClaims: [], criticalDisagreements: [], decision: "", rationale: [], evidenceAudit }, createdAt: new Date().toISOString() };
     try {
-      partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: RED_TEAM_SYSTEM, prompt: redTeamPrompt(question, context, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
+      partial.redTeam = await modelCaller<Critique>({ ...config.redTeam, system: debateAgentSystem("red_team", RED_TEAM_SYSTEM), prompt: redTeamPrompt(question, context, partial, debate.rounds.filter(item => item.round < roundNo)), schemaName: "red_team_critique", schema: critiqueSchema });
+      partial.redTeamCompleted = true;
     } catch (error) {
       throw new Error(`RED_TEAM_AGENT_FAILED (tour ${roundNo}): ${error instanceof Error ? error.message : String(error)}`);
     }
     try {
-      const rawJudge = await modelCaller<JudgeDecision>({ ...config.judge, system: JUDGE_SYSTEM, prompt: judgePrompt(question, context, partial, config.convergenceScore, debate.rounds.filter(item => item.round < roundNo)), schemaName: "judge_decision", schema: judgeSchema });
+      const rawJudge = await modelCaller<JudgeDecision>({ ...config.judge, system: debateAgentSystem("judge", JUDGE_SYSTEM), prompt: judgePrompt(question, context, partial, config.convergenceScore, debate.rounds.filter(item => item.round < roundNo)), schemaName: "judge_decision", schema: judgeSchema });
       const arbitrated = applyConvergencePolicy({ ...rawJudge, evidenceAudit }, partial.redTeam.unresolvedQuestions.length, partial.redTeam.attacks.filter((attack) => attack.severity === "critical").length, finalRound);
       const quantitativeGateRequired = quantitativeAudit.applicable;
       partial.judge = quantitativeGateRequired && !canDeclareEconomicWinner(quantitativeAudit)
@@ -188,8 +203,8 @@ export async function runDebate(question: string, context: string | undefined, c
     debate.rounds.push(partial);
     // Always complete the configured debate rounds. An intermediate provisional decision is not a stop condition.
   }
-  debate.status = "unresolved";
   debate.finalDecision = debate.rounds.at(-1)?.judge;
+  debate.status = debate.finalDecision?.status === "converged" || debate.finalDecision?.status === "provisional" ? debate.finalDecision.status : "unresolved";
   return debate;
 }
 
@@ -205,11 +220,12 @@ export async function runDebateAgentStep(
 ): Promise<Debate> {
   const finalRound = roundNo >= (debate.config ?? defaultConfig()).maxRounds;
   const cfg = debate.config ?? defaultConfig();
+  assertDebateStep(debate, role, roundNo, cfg.maxRounds);
   let round = debate.rounds.find(item => item.round === roundNo);
   if (role === "architect") {
     if (round?.architect) throw new Error("STEP_ALREADY_COMPLETED");
     const architect = await modelCaller<Proposal>({
-      ...cfg.architect, system: ARCHITECT_SYSTEM,
+      ...cfg.architect, system: debateAgentSystem("architect", ARCHITECT_SYSTEM),
       prompt: architectPrompt(debate.question, debate.context, debate.rounds, debate.rounds.at(-1)?.judge.nextRoundObjective),
       schemaName: "architect_proposal", schema: proposalSchema
     });
@@ -225,10 +241,12 @@ export async function runDebateAgentStep(
     };
   } else {
     if (!round?.architect) throw new Error("ARCHITECT_STEP_REQUIRED");
+    // Never trust a stale or model-authored proof audit on resume.
+    round = { ...round, evidenceAudit: auditClaims(round.architect.claims) };
     if (role === "red_team") {
       if (round.redTeamCompleted || round.redTeam.attacks.length > 0 || round.redTeam.unresolvedQuestions.length > 0 || round.redTeam.verdict !== "challenge") throw new Error("STEP_ALREADY_COMPLETED");
       const redTeam = await modelCaller<Critique>({
-        ...cfg.redTeam, system: RED_TEAM_SYSTEM,
+        ...cfg.redTeam, system: debateAgentSystem("red_team", RED_TEAM_SYSTEM),
         prompt: redTeamPrompt(debate.question, debate.context, round, debate.rounds.filter(item => item.round < roundNo)),
         schemaName: "red_team_critique", schema: critiqueSchema
       });
@@ -236,7 +254,7 @@ export async function runDebateAgentStep(
     } else {
       if (round.judge.decision) throw new Error("STEP_ALREADY_COMPLETED");
       const rawJudge = await modelCaller<JudgeDecision>({
-        ...cfg.judge, system: JUDGE_SYSTEM,
+        ...cfg.judge, system: debateAgentSystem("judge", JUDGE_SYSTEM),
         prompt: judgePrompt(debate.question, debate.context, round, cfg.convergenceScore, debate.rounds.filter(item => item.round < roundNo)),
         schemaName: "judge_decision", schema: judgeSchema
       });

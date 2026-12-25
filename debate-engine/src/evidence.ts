@@ -1,3 +1,4 @@
+import { assertClaims } from "./debate-agent-kernel.js";
 import type { Claim } from "./types.js";
 
 export type EvidenceStatus = "supported" | "unsupported" | "not_required";
@@ -31,11 +32,12 @@ function impactForClaim(claim: Claim): EvidenceImpact {
 }
 
 export function auditClaims(claims: Claim[]): EvidenceAudit {
+  assertClaims(claims);
   const records: EvidenceRecord[] = claims.map((claim) => {
     const refs = claim.evidenceRefs ?? [];
     const impact = impactForClaim(claim);
 
-    if (claim.type === "opinion" || !claim.evidenceRequired) {
+    if (claim.type === "opinion" || (claim.type === "hypothesis" && !claim.evidenceRequired && claim.confidence < 0.7)) {
       return {
         claimId: claim.id,
         classification: claim.type,
@@ -62,10 +64,10 @@ export function auditClaims(claims: Claim[]): EvidenceAudit {
     return {
       claimId: claim.id,
       classification: claim.type,
-      status: "supported",
+      status: "unsupported",
       evidenceRefs: refs,
-      rationale: "La proposition déclare des références justificatives ; leur vérification externe reste une étape distincte.",
-      confidence: claim.confidence,
+      rationale: "Références déclarées, mais ni provenance ni contenu vérifiés indépendamment. Ce sont des pistes, non des preuves établies.",
+      confidence: 0,
       impact
     };
   });
