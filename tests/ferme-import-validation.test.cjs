@@ -147,3 +147,13 @@ test('the export action serializes the complete current schema and names the bac
   assert.match(html,/afe-ci-sauvegarde-.*\.json/);
   assert.match(html,/function exportData\(\)/);
 });
+
+test('legacy finance without type stays unclassified while invalid amounts and duplicate IDs are rejected',()=>{
+ const valid={id:'legacy',amount:1250};
+ const imported=api.validateImportPayload({finance:[valid]});
+ assert.equal(imported.finance[0].type,undefined);
+ assert.equal(imported.finance[0].amount,1250);
+ for(const entry of [{...valid,amount:1.5},{...valid,amount:true},{...valid,amount:-1},{...valid,type:'unknown'}]) assert.throws(()=>api.validateImportPayload({finance:[entry]}));
+ assert.throws(()=>api.validateImportPayload({finance:[valid,valid]}));
+ assert.throws(()=>api.validateImportPayload({finance:[{amount:Number.MAX_SAFE_INTEGER},{amount:1}]}));
+});
